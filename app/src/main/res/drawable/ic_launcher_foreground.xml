@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer radar ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,22a32,32 0 1,0 0,64a32,32 0 1,0 0,-64z"
+        android:strokeWidth="2.5"
+        android:strokeColor="#00E5FF" />
+    <!-- Mid radar ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,34a20,20 0 1,0 0,40a20,20 0 1,0 0,-40z"
+        android:strokeWidth="2"
+        android:strokeColor="#22C55E" />
+    <!-- Radar sweep wedge -->
+    <path
+        android:fillColor="#4400E5FF"
+        android:pathData="M54,54 L54,22 A32,32 0 0,1 81.7,38 Z" />
+    <!-- Threat blip -->
+    <path
+        android:fillColor="#FF2A3B"
+        android:pathData="M67,37a4.5,4.5 0 1,0 0,9a4.5,4.5 0 1,0 0,-9z" />
+    <!-- Center reticle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,50a4,4 0 1,0 0,8a4,4 0 1,0 0,-8z" />
+</vector>

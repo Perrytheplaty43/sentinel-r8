@@ -1,0 +1,508 @@
+package com.sentinelr8.ui.logs
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sentinelr8.SentinelApp
+import com.sentinelr8.domain.model.LockoutEntry
+import com.sentinelr8.domain.model.SightingRecord
+import com.sentinelr8.ui.hud.StatusBadge
+import com.sentinelr8.ui.theme.SentinelColors
+import com.sentinelr8.ui.theme.SentinelTextStyles
+import com.sentinelr8.ui.theme.accentColor
+import com.sentinelr8.ui.theme.shortLabel
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@Composable
+fun SightingsLogScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val sightings by remember { SentinelApp.repository.observeSightings() }
+        .collectAsState(initial = emptyList())
+    val lockouts by remember { SentinelApp.repository.observeLockouts() }
+        .collectAsState(initial = emptyList())
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showExportMenu by remember { mutableStateOf(false) }
+    var showClearDialog by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(SentinelColors.PitchBlack)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Header + Export / Clear Actions
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "TELEMETRY LOGS",
+                    style = SentinelTextStyles.BannerTitle.copy(fontSize = 18.sp),
+                    color = SentinelColors.TextPrimary
+                )
+                Text(
+                    text = "${sightings.size} sightings • ${lockouts.size} GPS lockouts",
+                    style = SentinelTextStyles.TelemetryMonoSmall,
+                    color = SentinelColors.TextMuted
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box {
+                    Surface(
+                        modifier = Modifier.clickable { showExportMenu = true },
+                        shape = RoundedCornerShape(10.dp),
+                        color = SentinelColors.ElevatedCard,
+                        border = BorderStroke(1.dp, SentinelColors.FixedAlprCyan.copy(alpha = 0.55f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = "Export Sightings",
+                                tint = SentinelColors.FixedAlprCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "EXPORT",
+                                style = SentinelTextStyles.PillLabel,
+                                color = SentinelColors.FixedAlprCyan
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = showExportMenu,
+                        onDismissRequest = { showExportMenu = false },
+                        containerColor = SentinelColors.ElevatedCard
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Export as CSV",
+                                    style = SentinelTextStyles.TelemetryMono,
+                                    color = SentinelColors.TextPrimary
+                                )
+                            },
+                            onClick = {
+                                showExportMenu = false
+                                scope.launch {
+                                    val csv = SentinelApp.repository.exportSightingsCsv()
+                                    shareExportText(context, csv, "text/csv", "Sentinel R8 Sightings (CSV)")
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Export as JSON",
+                                    style = SentinelTextStyles.TelemetryMono,
+                                    color = SentinelColors.TextPrimary
+                                )
+                            },
+                            onClick = {
+                                showExportMenu = false
+                                scope.launch {
+                                    val json = SentinelApp.repository.exportSightingsJson()
+                                    shareExportText(context, json, "application/json", "Sentinel R8 Sightings (JSON)")
+                                }
+                            }
+                        )
+                    }
+                }
+
+                if (selectedTab == 0 && sightings.isNotEmpty()) {
+                    Surface(
+                        modifier = Modifier.clickable { showClearDialog = true },
+                        shape = RoundedCornerShape(10.dp),
+                        color = SentinelColors.ElevatedCard,
+                        border = BorderStroke(1.dp, SentinelColors.PatrolCrimson.copy(alpha = 0.5f))
+                    ) {
+                        Box(modifier = Modifier.padding(8.dp)) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteSweep,
+                                contentDescription = "Clear history",
+                                tint = SentinelColors.PatrolCrimson,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Segmented Tabs
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(SentinelColors.SurfaceDark)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            SegmentedTabButton(
+                title = "SIGHTINGS (${sightings.size})",
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                modifier = Modifier.weight(1f)
+            )
+            SegmentedTabButton(
+                title = "GPS LOCKOUTS (${lockouts.size})",
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        if (selectedTab == 0) {
+            SightingsList(sightings = sightings, modifier = Modifier.weight(1f))
+        } else {
+            LockoutsList(
+                lockouts = lockouts,
+                onDelete = { id ->
+                    scope.launch { SentinelApp.repository.deleteLockout(id) }
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            containerColor = SentinelColors.ElevatedCard,
+            title = {
+                Text(
+                    "Clear Sightings History?",
+                    color = SentinelColors.TextPrimary
+                )
+            },
+            text = {
+                Text(
+                    "This permanently deletes all ${sightings.size} logged RF and crowd sightings. GPS Lockouts will not be affected.",
+                    color = SentinelColors.TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearDialog = false
+                        scope.launch { SentinelApp.repository.clearSightings() }
+                    }
+                ) {
+                    Text("CLEAR ALL", color = SentinelColors.PatrolCrimson)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) {
+                    Text("CANCEL", color = SentinelColors.TextMuted)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SegmentedTabButton(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) SentinelColors.ElevatedCard else SentinelColors.SurfaceDark,
+        border = if (selected) BorderStroke(1.dp, SentinelColors.FixedAlprCyan.copy(alpha = 0.6f)) else null
+    ) {
+        Box(
+            modifier = Modifier.padding(vertical = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = title,
+                style = SentinelTextStyles.PillLabel,
+                color = if (selected) SentinelColors.FixedAlprCyan else SentinelColors.TextMuted
+            )
+        }
+    }
+}
+
+@Composable
+private fun SightingsList(
+    sightings: List<SightingRecord>,
+    modifier: Modifier = Modifier
+) {
+    if (sightings.isEmpty()) {
+        EmptyStateCard(
+            icon = Icons.Rounded.History,
+            title = "No Sightings Logged Yet",
+            subtitle = "Matched RF threats and crowd alerts will automatically record here with peak RSSI and GPS coordinates.",
+            modifier = modifier
+        )
+    } else {
+        LazyColumn(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 10.dp)
+        ) {
+            items(sightings, key = { it.id }) { item ->
+                val accent = item.category.accentColor()
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = SentinelColors.ElevatedCard,
+                    border = BorderStroke(1.dp, SentinelColors.BorderSubtle)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(11.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(accent)
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = item.label,
+                                    style = SentinelTextStyles.TelemetryMono.copy(fontSize = 14.sp),
+                                    color = SentinelColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                StatusBadge(
+                                    text = item.category.shortLabel(),
+                                    color = accent,
+                                    bg = accent.copy(alpha = 0.16f)
+                                )
+                            }
+                            Text(
+                                text = "${item.vendor} • ${item.source.name} • ${item.macOrId}",
+                                style = SentinelTextStyles.TelemetryMonoSmall,
+                                color = SentinelColors.TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = formatTimestamp(item.timestampMs),
+                                    style = SentinelTextStyles.TelemetryMonoSmall,
+                                    color = SentinelColors.TextDim
+                                )
+                                Text(
+                                    text = "${item.peakRssi} dBm • ${item.speedMph.roundToInt()} MPH",
+                                    style = SentinelTextStyles.TelemetryMonoSmall,
+                                    color = accent
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LockoutsList(
+    lockouts: List<LockoutEntry>,
+    onDelete: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (lockouts.isEmpty()) {
+        EmptyStateCard(
+            icon = Icons.Rounded.Block,
+            title = "No GPS Lockouts Saved",
+            subtitle = "Tap the Lockout icon on any active threat in the HUD to mute false positives at that GPS location.",
+            modifier = modifier
+        )
+    } else {
+        LazyColumn(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 10.dp)
+        ) {
+            items(lockouts, key = { it.id }) { entry ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = SentinelColors.ElevatedCard,
+                    border = BorderStroke(1.dp, SentinelColors.RouterAmber.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = entry.label,
+                                style = SentinelTextStyles.TelemetryMono.copy(fontSize = 14.sp),
+                                color = SentinelColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${entry.macOrId} • Radius ${entry.radiusMeters.roundToInt()}m",
+                                style = SentinelTextStyles.TelemetryMonoSmall,
+                                color = SentinelColors.RouterAmber
+                            )
+                            Text(
+                                text = "${"%.5f".format(entry.latitude)}, ${"%.5f".format(entry.longitude)} • ${formatTimestamp(entry.createdAtMs)}",
+                                style = SentinelTextStyles.TelemetryMonoSmall,
+                                color = SentinelColors.TextDim
+                            )
+                        }
+                        IconButton(onClick = { onDelete(entry.id) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = "Delete Lockout",
+                                tint = SentinelColors.PatrolCrimson
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyStateCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(14.dp),
+        color = SentinelColors.SurfaceDark,
+        border = BorderStroke(1.dp, SentinelColors.BorderSubtle)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = SentinelColors.TextDim,
+                modifier = Modifier.size(36.dp)
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = title,
+                style = SentinelTextStyles.TelemetryMono.copy(fontSize = 15.sp),
+                color = SentinelColors.TextPrimary
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                style = SentinelTextStyles.TelemetryMonoSmall,
+                color = SentinelColors.TextMuted
+            )
+        }
+    }
+}
+
+private fun formatTimestamp(ms: Long): String {
+    val sdf = SimpleDateFormat("MMM d, HH:mm:ss", Locale.US)
+    return sdf.format(Date(ms))
+}
+
+private fun shareExportText(context: Context, payload: String, mimeType: String, subject: String) {
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = mimeType
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        putExtra(Intent.EXTRA_TEXT, payload)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val chooser = Intent.createChooser(sendIntent, subject).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    context.startActivity(chooser)
+}
