@@ -25,3 +25,9 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 
 ### Recommended Android Setup (Unrooted)
 For highway-speed Wi-Fi scanning (~3s interval instead of Android's 4-scans-per-2-minutes cap), turn **OFF** **Wi-Fi scan throttling** in Android **Developer Options** (accessible directly from the in-app **Setup** tab).
+
+## Disclaimer
+Sentinel R8 passively listens to standard, unencrypted public Wi-Fi and Bluetooth Low Energy (BLE) advertisement broadcasts using stock Android APIs. Wireless signatures (MAC OUIs, SSIDs, BLE UUIDs) indicate nearby hardware broadcasts for situational awareness only—they are contextual clues, not definitive proof of ownership or vehicle identity, and commercial fleets may share hardware vendors. Drive safely and obey local traffic laws.
+
+## License
+Released under the [MIT License](LICENSE).
