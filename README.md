@@ -1,12 +1,53 @@
 # Sentinel R8
 
-An offline-first Android (Kotlin + Jetpack Compose) BLE & Wi-Fi patrol/ALPR signal radar app built for Pixel devices to run as a second detection layer alongside a radar detector (e.g., Uniden R8).
+An offline-first Android (Kotlin + Jetpack Compose) BLE & Wi-Fi patrol and ALPR signal radar built for unrooted Pixel devices to run as a multi-layer companion alongside a radar detector (such as a Uniden R8).
 
-## Key Features
-- **Offline-First Local RF Scanning (BLE + Wi-Fi):** Continuous low-latency BLE scanning plus high-frequency Wi-Fi scanning for mobile patrol gear (Axon Signal/Body/Fleet, Cradlepoint, Sierra Wireless/AirLink, Peplink, Motorola Solutions, WatchGuard, Panasonic/Getac) and fixed ALPR/surveillance cameras (Flock Safety, Vigilant, ELSAG, Verkada).
-- **Uniden R8-Style Intelligence:** Multi-factor confidence scoring (`HIGH` / `MEDIUM` / `LOW`), EWMA RSSI smoothing & approach trend (`APPROACHING` / `STEADY` / `RECEDING`), 1-tap GPS + MAC Lockouts (Mute Memory), and Quiet Ride speed-based auto-mute.
-- **Optional Waze Live Crowd Alerts:** Toggleable online police-alert feed (Highway Radar style) with distance & heading filtering, gracefully degrading when offline.
-- **Tactical OLED HUD & Dark OSM Map:** Pitch-black OLED dashboard (portrait & landscape) with an animated radar sweep, 8-segment threat bar, background foreground service, distinct TTS + synthesized tone audio with Bluetooth music ducking, zero-API-key dark OpenStreetMap (`osmdroid`) map, and CSV/JSON sightings export.
+---
+
+## Features
+
+### 1. Offline-First RF Detection (BLE 5.0 + High-Frequency Wi-Fi)
+- **Continuous BLE 5.0 Scanning:** Low-latency aggressive scanning with Extended Advertising / Coded PHY support and automatic 25-minute scan cycling to prevent Android's 30-minute opportunistic downgrade on long highway trips.
+- **High-Frequency Wi-Fi Scanning:** 3-second sweep loop (when Wi-Fi scan throttling is disabled in Developer Options) with real `ScanResult.timestamp` age filtering so stale cached entries never linger on the HUD.
+- **Verified Patrol & ALPR Signature Catalog:**
+  - **Mobile Patrol BLE & Dual-Radio:** Axon Enterprise (`0x034D` BT SIG Company ID, `FE6B`/`FE6C`/`FC81` Service UUIDs, `00:25:DF` BLE+Wi-Fi OUI, `BWCDEVICE` payload tag), WatchGuard Video (`00:1D:96`), Motorola Solutions, Stalker Radar (`1C:82:59:D`), Kustom Signals (`58:E8:76:C`), Federal Signal (`08:3C:03:0`), Utility BodyWorn/RocketIoT (`00:16:ED`), Digital Ally (`00:23:BD`), Safe Fleet / Coban, Pro-Vision, i-PRO / Arbitrator, Whelen/SoundOff.
+  - **In-Car Fleet Routers & MDTs:** Ericsson Cradlepoint (`00:30:44`, `00:E0:1C`), Sierra Wireless / Semtech AirLink (7 verified OUIs), Peplink, Digi, Getac, Panasonic Toughbook.
+  - **Fixed & Mobile ALPR / Surveillance:** Flock Safety (`B4:1E:52`, Accessory GATT UUID `E8CCBB38-9532-46A8-9FE5-1814DF172E6F`, `FS Ext Battery` / `Penguin` / `0x09C8` battery pack), Genetec AutoVu (`0C:BF:15`, `00:BF:15`), Vigilant / Motorola LPR, Leonardo ELSAG (`00:40:DE`), Verkada (`E0:A7:00`).
+  - **Custom Rules:** Add, toggle, or delete your own MAC OUIs, SSID/BLE regexes, Service UUIDs, or Manufacturer IDs in-app.
+
+### 2. How Direction & Distance Estimation Works
+Sentinel R8 fuses up to **3 independent directional tiers** into a Uniden R8-style Arrow Cluster (`▲` / `◀ ▶` / `▼` / `↕`) and a **4-mode honest Radar Canvas** (pinpoint blip, 2D uncertainty wedge, 1D directional arc, or 360° range ring — never fake random dots):
+
+1. **Tier 1 — Exact GPS Bearing & Countdown (`EXACT_GPS`):**
+   - **Waze Live Crowd Alerts (Optional):** Toggleable Highway Radar-style poller for live police reports 1–3+ miles ahead with exact relative bearing and distance (`1.2 mi`, `420 ft`). Degrades silently when offline.
+   - **Auto-Learned Known Local Sites (`KnownSiteIndex`):** Sentinel R8 saves peak-RSSI GPS coordinates of fixed ALPRs (e.g., Flock poles) locally in Room. On every repeat drive, it projects those exact coordinates **up to 800 m (0.5 mi) ahead completely offline**, displaying an exact countdown (`▲ 420 ft`) before RF is even in range and co-fusing with live RF once detected.
+2. **Tier 2 — Single-Phone Kinematic RF & Hardware Telemetry (`KINEMATIC_RF`):**
+   - **Weighted Quadratic Regression:** Combines your car's GPS velocity with timestamped RSSI samples over a speed-adaptive window to compute denoised signal strength, slope (`dRSSI/dt`), and curvature (`d²RSSI/dt²`), classifying **`▲ AHEAD`**, **`▲⚡ ONCOMING`**, **`◀ ▶ BESIDE / PASSING`**, **`▼ BEHIND`**, and **`⇄ PACING`** while moving (≥ 8 mph).
+   - **Bayesian Curve Left/Right Solver:** For stationary emitters during significant turns (≥ 15° heading change + lateral trajectory spread), a profile-likelihood grid search resolves `AHEAD_LEFT` vs. `AHEAD_RIGHT` only when side confidence is high.
+   - **Calibrated Distance (`~75 ft`, `~150 ft`, `~300 ft`):** Uses advertised BLE `txPower` / `txPowerLevel` and Wi-Fi 802.11h TPC Report (IE 35) when present—falling back to class-calibrated path-loss models—and fuses stationary kinematic scaling when available.
+   - **Optional Wi-Fi One-Sided RTT (Active Ranging):** Opt-in toggle (off by default to keep scanning 100% passive). Uses Android's public `WifiRttManager` one-sided RTT API (`addNon80211mcCapableAccessPoint`) against matched patrol routers; `d(RTT)/dt` cancels the unknown AP turnaround offset to yield ~2–4 m closing/receding velocity.
+3. **Tier 3 — Uniden R8 / R8w BLE Bridge (`UNIDEN_R8`, Experimental / Opt-In):**
+   - Connects to a bonded Uniden R8/R8w (`R8@XX`) over BLE GATT (`6eb675ab-8bd1-1b9a-7444-621e52ec6823`) to mirror live Ka/K/X/Laser/MRCD arrows into Sentinel R8's HUD while keeping audio strictly on the physical R8 so it never double-beeps.
+
+### 3. Uniden R8-Style Smart Driving Ergonomics
+- **1-Tap GPS + MAC Lockouts (Mute Memory):** Silence recurring false positives (commercial vans, stationary store routers) from the HUD, notification, or Android Quick Settings tile, plus automatic `LockoutSuggester` prompts for repeat stationary hits.
+- **Quiet Ride Auto-Mute:** Suppresses low/medium audio below a configurable speed threshold (default 15 MPH).
+- **Audio Engine:** Distinct synthesized non-R8 PCM tones + directional TTS callouts (*"Axon signal ahead, about 150 feet"*, *"Axon signal passing"*, *"Flock camera ahead, 400 feet"*), immediate Geiger cutoff once `BEHIND`, **Alert Volume (0–100%)** slider, and clean Bluetooth music ducking (`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`).
+- **Dark OLED HUD & Zero-Key Map:** Pitch-black OLED portrait/landscape dashboard, zero-API-key dark-filtered OpenStreetMap (`MAPNIK`) map with offline area caching, and formula-safe CSV/JSON sightings export.
+
+---
+
+## Honest Limitations (What Physics & Stock Android Can't Do)
+
+- **RF-Silent Vehicles:** Passive phone scanning can only detect wireless broadcasts. Cruisers running wired Ethernet-only modems with Wi-Fi APs disabled and no active BLE bodycam/trigger will not emit detectable BLE/Wi-Fi signals. Use Sentinel R8 as one layer alongside a dedicated radar detector and crowd alerts.
+- **Short RF Range vs. Radar:** Phone BLE/Wi-Fi range is typically **50–150 meters** (up to ~250 m line-of-sight). Waze live alerts and `KnownSiteIndex` provide longer-range advance warning.
+- **Oncoming vs. Parked & Pacing Ambiguities:** On a straight road with a single omnidirectional phone antenna, scalar signal strength alone cannot distinguish a fast cruiser overtaking from behind from a slower/parked one ahead (both produce rising RSSI), nor pacing ahead from pacing behind (`⇄ PACING`).
+- **Conservative Curve Left/Right:** Curve-resolved Left/Right triggers intentionally rarely—only when turn geometry strongly separates the two sides—because an honest 1D forward arc is far safer than a wrong left/right arrow.
+- **Approximate RSSI Distance:** Wireless path-loss distance varies with traffic, glass, and multipath fading (±35–55%+), which is why RF distances are always displayed as coarse rounded bands (`~150 ft`).
+- **GPS Dropouts:** When GPS is lost (e.g., tunnels or underground garages), kinematic direction falls back to `UNKNOWN` rather than dead-reckoning.
+- **Uniden R8 BLE Bridge:** The GATT framing is based on community documentation and has not yet been verified against every R8/R8w firmware revision; check the live R8 status badge in **Setup**.
+
+---
 
 ## Building & Installing
 
@@ -23,11 +64,14 @@ Requires Android SDK (API 35) and JDK 17/21 (e.g., Android Studio's JBR).
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-### Recommended Android Setup (Unrooted)
-For highway-speed Wi-Fi scanning (~3s interval instead of Android's 4-scans-per-2-minutes cap), turn **OFF** **Wi-Fi scan throttling** in Android **Developer Options** (accessible directly from the in-app **Setup** tab).
+### Recommended Pixel / Android Setup (No Root Required)
+1. **Disable Wi-Fi Scan Throttling:** Open **Setup → Dev Options** in Sentinel R8 and turn **OFF** *Wi-Fi scan throttling* so Wi-Fi sweeps run every ~3 seconds instead of Android's default 4-scans-per-2-minutes cap.
+2. **Unrestricted Battery:** Set Sentinel R8 to **Unrestricted** in Android battery settings (shortcut in **Setup**) so background scanning survives long highway drives behind Google Maps or Waze.
+
+---
 
 ## Disclaimer
-Sentinel R8 passively listens to standard, unencrypted public Wi-Fi and Bluetooth Low Energy (BLE) advertisement broadcasts using stock Android APIs. Wireless signatures (MAC OUIs, SSIDs, BLE UUIDs) indicate nearby hardware broadcasts for situational awareness only—they are contextual clues, not definitive proof of ownership or vehicle identity, and commercial fleets may share hardware vendors. Drive safely and obey local traffic laws.
+Sentinel R8 passively listens to standard, unencrypted public Wi-Fi and Bluetooth Low Energy (BLE) broadcasts using stock Android APIs (with optional user-enabled active Wi-Fi RTT). Wireless signatures (MAC OUIs, SSIDs, BLE UUIDs/Manufacturer IDs) indicate nearby hardware broadcasts for situational awareness only—they are contextual clues, not proof of ownership or vehicle identity, and commercial fleets share many hardware vendors. Drive safely and obey local traffic laws.
 
 ## License
 Released under the [MIT License](LICENSE).
