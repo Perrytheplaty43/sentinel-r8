@@ -152,7 +152,7 @@ object SentinelServiceController {
         )
         val simulatedFlock = DetectedThreat(
             id = "TEST:FLOCK_ALPR",
-            macOrId = "58:8E:81:00:00:02",
+            macOrId = "B4:1E:52:00:00:02",
             displayName = "Flock Safety ALPR (TEST)",
             vendor = "Flock Safety",
             category = ThreatCategory.FIXED_ALPR,
@@ -232,6 +232,7 @@ class SentinelScanService : Service() {
     private var scanningStarted = false
     private var tickJob: Job? = null
     private var wazeJob: Job? = null
+    private var bleRefreshJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -392,6 +393,17 @@ class SentinelScanService : Service() {
             }
         }
 
+        // Periodic 25-min BLE scan refresh to prevent Android's 30-min opportunistic downgrade
+        bleRefreshJob?.cancel()
+        bleRefreshJob = serviceScope.launch {
+            while (isActive && scanningStarted) {
+                delay(BLE_REFRESH_INTERVAL_MS)
+                if (scanningStarted) {
+                    bleScanner.refreshScan()
+                }
+            }
+        }
+
         // Optional Waze crowd police polling loop
         wazeJob?.cancel()
         wazeJob = serviceScope.launch(Dispatchers.IO) {
@@ -442,6 +454,8 @@ class SentinelScanService : Service() {
         tickJob = null
         wazeJob?.cancel()
         wazeJob = null
+        bleRefreshJob?.cancel()
+        bleRefreshJob = null
 
         bleScanner.stop()
         wifiScanner.stop()
@@ -630,6 +644,7 @@ class SentinelScanService : Service() {
         private const val NOTIFICATION_ID = 8088
         private const val WAZE_POLL_INTERVAL_MS = 20_000L
         private const val SIGHTING_LOG_COOLDOWN_MS = 60_000L
+        private const val BLE_REFRESH_INTERVAL_MS = 25 * 60 * 1_000L
 
         const val ACTION_START = "com.sentinelr8.action.START_SCAN"
         const val ACTION_STOP = "com.sentinelr8.action.STOP_SCAN"

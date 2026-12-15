@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.sentinelr8.domain.model.RawSignalObservation
@@ -188,10 +189,20 @@ class WifiThreatScanner(
         }
 
         val now = System.currentTimeMillis()
+        val nowElapsedUs = SystemClock.elapsedRealtimeNanos() / 1_000L
         _scanCount.value = _scanCount.value + 1L
 
         for (sr in results) {
             val bssid = sr.BSSID?.uppercase(Locale.US)?.takeIf { it.isNotBlank() } ?: continue
+            val ageMs = if (sr.timestamp > 0L) {
+                ((nowElapsedUs - sr.timestamp).coerceAtLeast(0L)) / 1_000L
+            } else {
+                0L
+            }
+            if (ageMs > MAX_SCAN_RESULT_AGE_MS) {
+                continue
+            }
+            val obsTimeMs = (now - ageMs).coerceAtMost(now)
             val ssid = extractSsid(sr)
             val obs = RawSignalObservation(
                 macOrId = bssid,
@@ -201,7 +212,7 @@ class WifiThreatScanner(
                 serviceUuids = emptyList(),
                 manufacturerIds = emptyList(),
                 frequencyMhz = sr.frequency,
-                timestampMs = now
+                timestampMs = obsTimeMs
             )
             _observations.tryEmit(obs)
             onObservationCallback?.invoke(obs)
@@ -210,17 +221,19 @@ class WifiThreatScanner(
 
     @Suppress("DEPRECATION")
     private fun extractSsid(sr: ScanResult): String? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             sr.wifiSsid?.toString()?.trim('"')?.takeIf { it.isNotBlank() }
                 ?: sr.SSID?.takeIf { it.isNotBlank() }
         } else {
             sr.SSID?.takeIf { it.isNotBlank() }
         }
+        return raw?.takeUnless { it.equals("<unknown ssid>", ignoreCase = true) }
     }
 
     companion object {
         private const val TAG = "WifiThreatScanner"
         const val SCAN_INTERVAL_MS = 3_000L
         private const val THROTTLE_THRESHOLD = 2
+        private const val MAX_SCAN_RESULT_AGE_MS = 15_000L
     }
 }

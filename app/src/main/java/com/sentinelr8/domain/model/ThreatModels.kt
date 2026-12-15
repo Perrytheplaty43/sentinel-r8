@@ -61,6 +61,7 @@ data class SignatureRule(
     val ssidOrNameRegex: String? = null,
     val bleServiceUuids: List<String> = emptyList(),
     val bleManufacturerIds: List<Int> = emptyList(),
+    val allowedSources: Set<SignalSource> = setOf(SignalSource.BLE, SignalSource.WIFI),
     val isCustom: Boolean = false,
     val enabled: Boolean = true
 )
@@ -122,7 +123,7 @@ data class SentinelSettings(
     val quietRideMph: Int = 15,
     val wazeEnabled: Boolean = true,
     val wazeRadiusMiles: Double = 3.0,
-    val minRssiThreshold: Int = -92,
+    val minRssiThreshold: Int = -98,
     val lockoutRadiusMeters: Double = 150.0,
     val masterMuted: Boolean = false
 )

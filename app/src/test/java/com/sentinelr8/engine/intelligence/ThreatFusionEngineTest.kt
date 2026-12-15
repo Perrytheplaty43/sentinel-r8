@@ -48,16 +48,17 @@ class ThreatFusionEngineTest {
     private val defaultSettings = SentinelSettings(
         quietRideEnabled = true,
         quietRideMph = 15,
-        minRssiThreshold = -95
+        minRssiThreshold = -98
     )
 
     @Test
     fun ewmaSmoothingAndSignalBarsMapping() {
-        assertEquals(1, ThreatFusionEngine.rssiToSignalBars(-95.0))
+        assertEquals(-98, SentinelSettings().minRssiThreshold)
+        assertEquals(1, ThreatFusionEngine.rssiToSignalBars(-98.0))
         assertEquals(1, ThreatFusionEngine.rssiToSignalBars(-110.0))
         assertEquals(8, ThreatFusionEngine.rssiToSignalBars(-40.0))
         assertEquals(8, ThreatFusionEngine.rssiToSignalBars(-25.0))
-        val midBars = ThreatFusionEngine.rssiToSignalBars(-67.5)
+        val midBars = ThreatFusionEngine.rssiToSignalBars(-69.0)
         assertTrue("Expected mid bars between 4 and 5, got $midBars", midBars in 4..5)
 
         val engine = ThreatFusionEngine(ewmaAlpha = 0.35)
@@ -321,5 +322,165 @@ class ThreatFusionEngineTest {
             nowMs = 2_600L
         )
         assertEquals("11:22:33:44:55:66", afterMute.topThreat?.macOrId)
+    }
+
+    @Test
+    fun detectsHighwayEdgeSignalsAtMinus98DbmAndRejectsMinus99Dbm() {
+        val engine = ThreatFusionEngine()
+        val highwaySettings = SentinelSettings()
+
+        val tooWeak = engine.processObservation(
+            observation = RawSignalObservation(
+                macOrId = "AA:BB:CC:99:00:01",
+                nameOrSsid = "Axon-Body-4",
+                rssi = -99,
+                source = SignalSource.BLE,
+                timestampMs = 1_000L
+            ),
+            settings = highwaySettings,
+            rules = testRules,
+            lockouts = emptyList(),
+            currentLat = null,
+            currentLng = null,
+            speedMph = 75f,
+            nowMs = 1_000L
+        )
+        assertTrue(tooWeak.activeThreats.isEmpty())
+
+        val edgeHit = engine.processObservation(
+            observation = RawSignalObservation(
+                macOrId = "AA:BB:CC:98:00:02",
+                nameOrSsid = "Axon-Body-4",
+                rssi = -98,
+                source = SignalSource.BLE,
+                timestampMs = 2_000L
+            ),
+            settings = highwaySettings,
+            rules = testRules,
+            lockouts = emptyList(),
+            currentLat = null,
+            currentLng = null,
+            speedMph = 75f,
+            nowMs = 2_000L
+        )
+        assertEquals(1, edgeHit.activeThreats.size)
+        assertEquals(1, edgeHit.activeThreats.first().signalBars)
+    }
+
+    @Test
+    fun boostsLowMdtWithPatrolBleAndMediumAlprWithColocatedAlpr() {
+        val engine = ThreatFusionEngine()
+        val mdtRule = SignatureRule(
+            id = "toughbook-mdt",
+            label = "Panasonic Toughbook MDT",
+            vendor = "Panasonic",
+            category = ThreatCategory.MOBILE_PATROL_ROUTER,
+            baseConfidence = ConfidenceLevel.LOW,
+            ssidOrNameRegex = "(?i)^toughbook.*"
+        )
+        val flockBatteryRule = SignatureRule(
+            id = "flock-battery",
+            label = "Flock Ext Battery",
+            vendor = "Flock Safety",
+            category = ThreatCategory.FIXED_ALPR,
+            baseConfidence = ConfidenceLevel.MEDIUM,
+            bleManufacturerIds = listOf(0x09C8),
+            allowedSources = setOf(SignalSource.BLE)
+        )
+        val flockWifiRule = SignatureRule(
+            id = "flock-wifi",
+            label = "Flock Safety ALPR",
+            vendor = "Flock Safety",
+            category = ThreatCategory.FIXED_ALPR,
+            baseConfidence = ConfidenceLevel.HIGH,
+            ouiPrefixes = listOf("B4:1E:52")
+        )
+        val rules = listOf(axonBleRule, mdtRule, flockBatteryRule, flockWifiRule)
+
+        // LOW MDT alone -> LOW
+        val mdtOnly = engine.processObservation(
+            observation = RawSignalObservation(
+                macOrId = "10:20:30:40:50:60",
+                nameOrSsid = "Toughbook-55",
+                rssi = -78,
+                source = SignalSource.WIFI,
+                timestampMs = 1_000L
+            ),
+            settings = defaultSettings,
+            rules = rules,
+            lockouts = emptyList(),
+            currentLat = null,
+            currentLng = null,
+            speedMph = 60f,
+            nowMs = 1_000L
+        )
+        assertEquals(ConfidenceLevel.LOW, mdtOnly.activeThreats.first().confidence)
+
+        // Axon BLE co-occurs within 10s -> LOW MDT boosted to HIGH
+        val mdtBoosted = engine.processObservation(
+            observation = RawSignalObservation(
+                macOrId = "AA:11:22:33:44:55",
+                nameOrSsid = "Axon-Body-4",
+                rssi = -72,
+                source = SignalSource.BLE,
+                timestampMs = 4_000L
+            ),
+            settings = defaultSettings,
+            rules = rules,
+            lockouts = emptyList(),
+            currentLat = null,
+            currentLng = null,
+            speedMph = 60f,
+            nowMs = 4_000L
+        )
+        assertEquals(
+            ConfidenceLevel.HIGH,
+            mdtBoosted.activeThreats.first { it.macOrId == "10:20:30:40:50:60" }.confidence
+        )
+
+        // MEDIUM Flock Battery BLE alone -> MEDIUM (does not self-boost)
+        val batteryAlone = engine.processObservation(
+            observation = RawSignalObservation(
+                macOrId = "DE:AD:BE:EF:00:10",
+                nameOrSsid = null,
+                rssi = -80,
+                source = SignalSource.BLE,
+                manufacturerIds = listOf(0x09C8),
+                timestampMs = 20_000L
+            ),
+            settings = defaultSettings,
+            rules = rules,
+            lockouts = emptyList(),
+            currentLat = null,
+            currentLng = null,
+            speedMph = 45f,
+            nowMs = 20_000L
+        )
+        assertEquals(
+            ConfidenceLevel.MEDIUM,
+            batteryAlone.activeThreats.first { it.macOrId == "DE:AD:BE:EF:00:10" }.confidence
+        )
+
+        // Co-located Flock Wi-Fi within 10s -> MEDIUM Flock Battery BLE promoted to HIGH
+        val batteryBoosted = engine.processObservation(
+            observation = RawSignalObservation(
+                macOrId = "B4:1E:52:AA:BB:CC",
+                nameOrSsid = null,
+                rssi = -72,
+                source = SignalSource.WIFI,
+                timestampMs = 23_000L
+            ),
+            settings = defaultSettings,
+            rules = rules,
+            lockouts = emptyList(),
+            currentLat = null,
+            currentLng = null,
+            speedMph = 45f,
+            nowMs = 23_000L
+        )
+        assertEquals(
+            ConfidenceLevel.HIGH,
+            batteryBoosted.activeThreats.first { it.macOrId == "DE:AD:BE:EF:00:10" }.confidence
+        )
     }
 }

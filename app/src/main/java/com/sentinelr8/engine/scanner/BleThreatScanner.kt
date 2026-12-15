@@ -40,6 +40,7 @@ class BleThreatScanner(
 
     private var scanner: BluetoothLeScanner? = null
     private var activeCallback: ScanCallback? = null
+    private var lastOnObservation: ((RawSignalObservation) -> Unit)? = null
 
     fun hasRequiredPermissions(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -80,12 +81,10 @@ class BleThreatScanner(
             return false
         }
 
-        val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-            .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
-            .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
-            .setReportDelay(0L)
-            .build()
+        val useExtended = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            (adapter.isLeExtendedAdvertisingSupported || adapter.isLeCodedPhySupported)
+
+        val settings = buildScanSettings(useExtended = useExtended)
 
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
@@ -104,6 +103,8 @@ class BleThreatScanner(
             }
         }
 
+        lastOnObservation = onObservation
+
         return try {
             bleScanner.startScan(null, settings, callback)
             scanner = bleScanner
@@ -115,10 +116,54 @@ class BleThreatScanner(
             _isScanning.value = false
             false
         } catch (t: Throwable) {
-            Log.e(TAG, "Unexpected error starting BLE scan", t)
-            _isScanning.value = false
-            false
+            if (useExtended) {
+                Log.w(TAG, "Extended BLE scan failed; falling back to legacy scan settings", t)
+                try {
+                    val legacySettings = buildScanSettings(useExtended = false)
+                    bleScanner.startScan(null, legacySettings, callback)
+                    scanner = bleScanner
+                    activeCallback = callback
+                    _isScanning.value = true
+                    true
+                } catch (fallbackErr: Throwable) {
+                    Log.e(TAG, "Fallback legacy BLE scan also failed", fallbackErr)
+                    _isScanning.value = false
+                    false
+                }
+            } else {
+                Log.e(TAG, "Unexpected error starting BLE scan", t)
+                _isScanning.value = false
+                false
+            }
         }
+    }
+
+    /**
+     * Cycles the active BLE scan session to prevent Android from silently
+     * downgrading continuous scans (>30 min) to opportunistic mode.
+     */
+    fun refreshScan(): Boolean {
+        if (!_isScanning.value) return false
+        val savedCallback = lastOnObservation
+        Log.i(TAG, "Refreshing BLE scan session to avoid 30-min opportunistic downgrade")
+        stop()
+        return start(savedCallback)
+    }
+
+    private fun buildScanSettings(useExtended: Boolean): ScanSettings {
+        val builder = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
+            .setNumOfMatches(ScanSettings.MATCH_NUM_MAX_ADVERTISEMENT)
+            .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
+            .setReportDelay(0L)
+
+        if (useExtended && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            builder
+                .setLegacy(false)
+                .setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
+        }
+        return builder.build()
     }
 
     @SuppressLint("MissingPermission")
@@ -177,6 +222,12 @@ class BleThreatScanner(
                 val uuidStr = parcelUuid.uuid.toString().uppercase(Locale.US)
                 if (!contains(uuidStr)) add(uuidStr)
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                record?.serviceSolicitationUuids?.forEach { parcelUuid ->
+                    val uuidStr = parcelUuid.uuid.toString().uppercase(Locale.US)
+                    if (!contains(uuidStr)) add(uuidStr)
+                }
+            }
         }
 
         val manufacturerIds = buildList {
@@ -188,7 +239,13 @@ class BleThreatScanner(
             }
         }
 
-        val resolvedName = deviceName ?: extractKnownPayloadTag(record)
+        val payloadTag = extractKnownPayloadTag(record)
+        val resolvedName = when {
+            deviceName == null -> payloadTag
+            payloadTag != null && !deviceName.contains(payloadTag, ignoreCase = true) ->
+                "$deviceName $payloadTag"
+            else -> deviceName
+        }
 
         val observation = RawSignalObservation(
             macOrId = mac,
@@ -212,6 +269,16 @@ class BleThreatScanner(
             val ascii = bytes.toString(Charsets.US_ASCII)
             if (ascii.contains("BWCDEVICE", ignoreCase = true)) {
                 return "BWCDEVICE"
+            }
+        }
+        val mfgData = record.manufacturerSpecificData
+        if (mfgData != null) {
+            for (i in 0 until mfgData.size()) {
+                val bytes = mfgData.valueAt(i) ?: continue
+                val ascii = bytes.toString(Charsets.US_ASCII)
+                if (ascii.contains("BWCDEVICE", ignoreCase = true)) {
+                    return "BWCDEVICE"
+                }
             }
         }
         return null

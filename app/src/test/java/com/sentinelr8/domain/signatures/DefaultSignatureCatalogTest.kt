@@ -30,17 +30,65 @@ class DefaultSignatureCatalogTest {
     }
 
     @Test
-    fun matchesAxonBleByShortOrFullServiceUuid() {
-        val obs = RawSignalObservation(
+    fun matchesAxonBleByShort32BitAndFullServiceUuid() {
+        val short16Obs = RawSignalObservation(
             macOrId = "12:34:56:78:9A:BC",
             nameOrSsid = null,
             rssi = -70,
             source = SignalSource.BLE,
-            serviceUuids = listOf("0000fe61-0000-1000-8000-00805f9b34fb")
+            serviceUuids = listOf("0000fe6c-0000-1000-8000-00805f9b34fb")
         )
-        val match = SignatureMatcher.match(obs, defaultRules)
+        assertEquals("axon_signal_ble", SignatureMatcher.match(short16Obs, defaultRules)?.id)
+
+        val fc81Obs = RawSignalObservation(
+            macOrId = "12:34:56:78:9A:BD",
+            nameOrSsid = null,
+            rssi = -72,
+            source = SignalSource.BLE,
+            serviceUuids = listOf("0000FC81-0000-1000-8000-00805F9B34FB")
+        )
+        assertEquals("axon_signal_ble", SignatureMatcher.match(fc81Obs, defaultRules)?.id)
+
+        // 32-bit UUID expansion support
+        val custom32Rule = SignatureRule(
+            id = "custom_32bit_uuid",
+            label = "Custom 32-bit UUID",
+            vendor = "Test",
+            category = ThreatCategory.CUSTOM,
+            baseConfidence = ConfidenceLevel.HIGH,
+            bleServiceUuids = listOf("12345678")
+        )
+        val obs32 = RawSignalObservation(
+            macOrId = "12:34:56:78:9A:BE",
+            nameOrSsid = null,
+            rssi = -71,
+            source = SignalSource.BLE,
+            serviceUuids = listOf("12345678-0000-1000-8000-00805f9b34fb")
+        )
+        assertEquals("custom_32bit_uuid", SignatureMatcher.match(obs32, listOf(custom32Rule))?.id)
+    }
+
+    @Test
+    fun matchesDualRadioAxonWifiByOuiAndRegex() {
+        val axonWifiOui = RawSignalObservation(
+            macOrId = "00:25:DF:11:22:33",
+            nameOrSsid = null,
+            rssi = -76,
+            source = SignalSource.WIFI,
+            frequencyMhz = 5180
+        )
+        val match = SignatureMatcher.match(axonWifiOui, defaultRules)
         assertNotNull(match)
         assertEquals("axon_signal_ble", match?.id)
+        assertEquals(ConfidenceLevel.HIGH, match?.baseConfidence)
+
+        val axonOutpost = RawSignalObservation(
+            macOrId = "AA:BB:CC:11:22:34",
+            nameOrSsid = "Axon-Outpost-04",
+            rssi = -80,
+            source = SignalSource.WIFI
+        )
+        assertEquals("axon_signal_ble", SignatureMatcher.match(axonOutpost, defaultRules)?.id)
     }
 
     @Test
@@ -60,9 +108,9 @@ class DefaultSignatureCatalogTest {
     }
 
     @Test
-    fun matchesFlockSafetyAlprByOuiAndSsid() {
+    fun matchesFlockSafetyAlprByOuiUuidAndSsid() {
         val ouiObs = RawSignalObservation(
-            macOrId = "58:8E:81:01:02:03",
+            macOrId = "B4:1E:52:01:02:03",
             nameOrSsid = "",
             rssi = -68,
             source = SignalSource.WIFI
@@ -71,6 +119,15 @@ class DefaultSignatureCatalogTest {
         assertNotNull(ouiMatch)
         assertEquals("flock_safety_alpr", ouiMatch?.id)
         assertEquals(ThreatCategory.FIXED_ALPR, ouiMatch?.category)
+
+        val uuidObs = RawSignalObservation(
+            macOrId = "DE:AD:BE:EF:00:02",
+            nameOrSsid = null,
+            rssi = -74,
+            source = SignalSource.BLE,
+            serviceUuids = listOf("e8ccbb38-9532-46a8-9fe5-1814df172e6f")
+        )
+        assertEquals("flock_safety_alpr", SignatureMatcher.match(uuidObs, defaultRules)?.id)
 
         val bleObs = RawSignalObservation(
             macOrId = "DE:AD:BE:EF:00:01",
@@ -81,6 +138,292 @@ class DefaultSignatureCatalogTest {
         val bleMatch = SignatureMatcher.match(bleObs, defaultRules)
         assertNotNull(bleMatch)
         assertEquals("flock_safety_alpr", bleMatch?.id)
+
+        val flockBatteryMfg = RawSignalObservation(
+            macOrId = "DE:AD:BE:EF:00:03",
+            nameOrSsid = null,
+            rssi = -81,
+            source = SignalSource.BLE,
+            manufacturerIds = listOf(0x09C8)
+        )
+        val batteryMatch = SignatureMatcher.match(flockBatteryMfg, defaultRules)
+        assertNotNull(batteryMatch)
+        assertEquals("flock_battery_ble", batteryMatch?.id)
+        assertEquals(ConfidenceLevel.MEDIUM, batteryMatch?.baseConfidence)
+        assertEquals(ThreatCategory.FIXED_ALPR, batteryMatch?.category)
+    }
+
+    @Test
+    fun rejectsKnownFalsePositiveOuisUuidsAndManufacturerIds() {
+        // Logitech FE61 UUID
+        assertNull(
+            SignatureMatcher.match(
+                RawSignalObservation(
+                    macOrId = "AA:BB:CC:DD:EE:01",
+                    nameOrSsid = null,
+                    rssi = -60,
+                    source = SignalSource.BLE,
+                    serviceUuids = listOf("0000FE61-0000-1000-8000-00805F9B34FB")
+                ),
+                defaultRules
+            )
+        )
+        // Android/Samsung Nearby UUID
+        assertNull(
+            SignatureMatcher.match(
+                RawSignalObservation(
+                    macOrId = "AA:BB:CC:DD:EE:02",
+                    nameOrSsid = null,
+                    rssi = -60,
+                    source = SignalSource.BLE,
+                    serviceUuids = listOf("A49EAA15-CB06-495C-9F4F-BB80A90CDF00")
+                ),
+                defaultRules
+            )
+        )
+        // Cambium 00:04:56 & Cisco 00:24:97
+        assertNull(
+            SignatureMatcher.match(
+                RawSignalObservation(
+                    macOrId = "00:04:56:11:22:33",
+                    nameOrSsid = "ISP-Backhaul",
+                    rssi = -65,
+                    source = SignalSource.WIFI
+                ),
+                defaultRules
+            )
+        )
+        assertNull(
+            SignatureMatcher.match(
+                RawSignalObservation(
+                    macOrId = "00:24:97:11:22:33",
+                    nameOrSsid = "Corp-Cisco-AP",
+                    rssi = -65,
+                    source = SignalSource.WIFI
+                ),
+                defaultRules
+            )
+        )
+        // Tokyo Electron Device 0x04EC
+        assertNull(
+            SignatureMatcher.match(
+                RawSignalObservation(
+                    macOrId = "6E:11:22:33:44:55",
+                    nameOrSsid = null,
+                    rssi = -73,
+                    source = SignalSource.BLE,
+                    manufacturerIds = listOf(0x04EC)
+                ),
+                defaultRules
+            )
+        )
+        // WatchGuard commercial firewall 00:90:7F
+        assertNull(
+            SignatureMatcher.match(
+                RawSignalObservation(
+                    macOrId = "00:90:7F:AA:BB:CC",
+                    nameOrSsid = "Office-Guest",
+                    rssi = -62,
+                    source = SignalSource.WIFI
+                ),
+                defaultRules
+            )
+        )
+        // iControl smart-home 00:1A:DD
+        assertNull(
+            SignatureMatcher.match(
+                RawSignalObservation(
+                    macOrId = "00:1A:DD:11:22:33",
+                    nameOrSsid = "HomeSecurity",
+                    rssi = -68,
+                    source = SignalSource.WIFI
+                ),
+                defaultRules
+            )
+        )
+        // Silicon Labs IoT OUIs (previously false-positive Flock)
+        for (mac in listOf("58:8E:81:01:02:03", "EC:1B:BD:01:02:03", "CC:CC:CC:01:02:03")) {
+            assertNull(
+                "Expected $mac to be rejected",
+                SignatureMatcher.match(
+                    RawSignalObservation(
+                        macOrId = mac,
+                        nameOrSsid = "",
+                        rssi = -68,
+                        source = SignalSource.WIFI
+                    ),
+                    defaultRules
+                )
+            )
+        }
+        // Consumer Panasonic TVs 00:80:45 & 08:00:23
+        for (mac in listOf("00:80:45:11:22:33", "08:00:23:11:22:33")) {
+            assertNull(
+                "Expected $mac to be rejected",
+                SignatureMatcher.match(
+                    RawSignalObservation(
+                        macOrId = mac,
+                        nameOrSsid = "LivingRoom-TV",
+                        rssi = -60,
+                        source = SignalSource.WIFI
+                    ),
+                    defaultRules
+                )
+            )
+        }
+    }
+
+    @Test
+    fun matches28BitRadarLightbarAndNineStatePatrolSignatures() {
+        // Stalker Radar 28-bit MA-M 1C:82:59:D
+        assertEquals(
+            "radar_lightbar_ble",
+            SignatureMatcher.match(
+                RawSignalObservation(
+                    macOrId = "1C:82:59:D4:12:34",
+                    nameOrSsid = null,
+                    rssi = -78,
+                    source = SignalSource.BLE
+                ),
+                defaultRules
+            )?.id
+        )
+        // Non-matching nibble under 1C:82:59 should NOT match Stalker Radar
+        assertNull(
+            SignatureMatcher.match(
+                RawSignalObservation(
+                    macOrId = "1C:82:59:A4:12:34",
+                    nameOrSsid = null,
+                    rssi = -78,
+                    source = SignalSource.BLE
+                ),
+                defaultRules
+            )
+        )
+        // Kustom Signals 28-bit MA-M 58:E8:76:C
+        assertEquals(
+            "radar_lightbar_ble",
+            SignatureMatcher.match(
+                RawSignalObservation(
+                    macOrId = "58:E8:76:C1:22:33",
+                    nameOrSsid = null,
+                    rssi = -76,
+                    source = SignalSource.WIFI
+                ),
+                defaultRules
+            )?.id
+        )
+        // Federal Signal 28-bit MA-M 08:3C:03:0
+        assertEquals(
+            "radar_lightbar_ble",
+            SignatureMatcher.match(
+                RawSignalObservation(
+                    macOrId = "08:3C:03:0F:AA:BB",
+                    nameOrSsid = null,
+                    rssi = -74,
+                    source = SignalSource.BLE
+                ),
+                defaultRules
+            )?.id
+        )
+        // WatchGuard Video LLC 00:1D:96
+        assertEquals(
+            "watchguard_video",
+            SignatureMatcher.match(
+                RawSignalObservation(
+                    macOrId = "00:1D:96:11:22:33",
+                    nameOrSsid = null,
+                    rssi = -72,
+                    source = SignalSource.WIFI
+                ),
+                defaultRules
+            )?.id
+        )
+        // Verified Motorola Solutions OUI 4C:CC:34
+        assertEquals(
+            "motorola_solutions_wifi",
+            SignatureMatcher.match(
+                RawSignalObservation(
+                    macOrId = "4C:CC:34:11:22:33",
+                    nameOrSsid = null,
+                    rssi = -75,
+                    source = SignalSource.WIFI
+                ),
+                defaultRules
+            )?.id
+        )
+        // Utility 00:16:ED, Digital Ally 00:23:BD, SafeFleet/Coban 00:1B:C5:0B:4, Pro-Vision 9C:83:BF, i-PRO D4:2D:C5
+        assertEquals(
+            "utility_bodyworn_ble",
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "00:16:ED:11:22:33", nameOrSsid = null, rssi = -75, source = SignalSource.WIFI),
+                defaultRules
+            )?.id
+        )
+        assertEquals(
+            "digital_ally_video",
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "00:23:BD:11:22:33", nameOrSsid = null, rssi = -75, source = SignalSource.BLE),
+                defaultRules
+            )?.id
+        )
+        assertEquals(
+            "safefleet_coban_video",
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "00:1B:C5:0B:49:11", nameOrSsid = null, rssi = -75, source = SignalSource.WIFI),
+                defaultRules
+            )?.id
+        )
+        assertEquals(
+            "provision_video",
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "9C:83:BF:11:22:33", nameOrSsid = null, rssi = -75, source = SignalSource.BLE),
+                defaultRules
+            )?.id
+        )
+        assertEquals(
+            "ipro_arbitrator",
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "D4:2D:C5:11:22:33", nameOrSsid = null, rssi = -75, source = SignalSource.WIFI),
+                defaultRules
+            )?.id
+        )
+        // Peplink verified OUI, Digi, Genetec AutoVu, Leonardo ELSAG, Verkada
+        assertEquals(
+            "peplink_router",
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "10:56:CA:11:22:33", nameOrSsid = null, rssi = -77, source = SignalSource.WIFI),
+                defaultRules
+            )?.id
+        )
+        assertEquals(
+            "digi_router",
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "00:40:9D:11:22:33", nameOrSsid = null, rssi = -77, source = SignalSource.WIFI),
+                defaultRules
+            )?.id
+        )
+        assertEquals(
+            "genetec_autovu_alpr",
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "00:50:C2:BE:71:23", nameOrSsid = null, rssi = -77, source = SignalSource.WIFI),
+                defaultRules
+            )?.id
+        )
+        assertEquals(
+            "leonardo_elsag_alpr",
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "00:40:DE:11:22:33", nameOrSsid = null, rssi = -77, source = SignalSource.WIFI),
+                defaultRules
+            )?.id
+        )
+        assertEquals(
+            "verkada_surveillance",
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "E0:A7:00:11:22:33", nameOrSsid = null, rssi = -77, source = SignalSource.WIFI),
+                defaultRules
+            )?.id
+        )
     }
 
     @Test
@@ -168,15 +511,6 @@ class DefaultSignatureCatalogTest {
 
     @Test
     fun matchesExpandedPatrolAndFlockSignatures() {
-        val motoMfg = RawSignalObservation(
-            macOrId = "6E:11:22:33:44:55",
-            nameOrSsid = null,
-            rssi = -73,
-            source = SignalSource.BLE,
-            manufacturerIds = listOf(0x04EC)
-        )
-        assertEquals("motorola_apx_watchguard_ble", SignatureMatcher.match(motoMfg, defaultRules)?.id)
-
         val flockOfficialOui = RawSignalObservation(
             macOrId = "B4:1E:52:11:22:33",
             nameOrSsid = "",

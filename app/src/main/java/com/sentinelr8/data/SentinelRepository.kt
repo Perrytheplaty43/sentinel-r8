@@ -124,7 +124,7 @@ class SentinelRepository(context: Context) {
             quietRideMph = prefs.getInt(KEY_QUIET_RIDE_MPH, 15),
             wazeEnabled = prefs.getBoolean(KEY_WAZE_ENABLED, true),
             wazeRadiusMiles = prefs.getFloat(KEY_WAZE_RADIUS_MILES, 3.0f).toDouble(),
-            minRssiThreshold = prefs.getInt(KEY_MIN_RSSI_THRESHOLD, -92),
+            minRssiThreshold = prefs.getInt(KEY_MIN_RSSI_THRESHOLD, -98),
             lockoutRadiusMeters = prefs.getFloat(KEY_LOCKOUT_RADIUS_METERS, 150.0f).toDouble(),
             masterMuted = prefs.getBoolean(KEY_MASTER_MUTED, false)
         )

@@ -150,7 +150,7 @@ class ThreatFusionEngine(
             }
         }
 
-        // Determine if any active HIGH-confidence MOBILE_PATROL_BLE signal exists for multi-signal boost
+        // Determine active HIGH-confidence MOBILE_PATROL_BLE & FIXED_ALPR signals for multi-signal boost
         val activePatrolBleTimes = tracked.values
             .filter {
                 it.rule.category == ThreatCategory.MOBILE_PATROL_BLE &&
@@ -158,15 +158,25 @@ class ThreatFusionEngine(
             }
             .map { it.lastSeenMs }
 
+        val activeAlprEntries = tracked.values
+            .filter { it.rule.category == ThreatCategory.FIXED_ALPR }
+
         val rfThreats = tracked.values.map { entry ->
-            val boostedConfidence = if (
+            val boostedConfidence = when {
                 entry.rule.category == ThreatCategory.MOBILE_PATROL_ROUTER &&
-                entry.rule.baseConfidence == ConfidenceLevel.MEDIUM &&
-                activePatrolBleTimes.any { bleTime -> abs(entry.lastSeenMs - bleTime) <= coOccurrenceWindowMs }
-            ) {
-                ConfidenceLevel.HIGH
-            } else {
-                entry.rule.baseConfidence
+                    entry.rule.baseConfidence != ConfidenceLevel.HIGH &&
+                    activePatrolBleTimes.any { bleTime ->
+                        abs(entry.lastSeenMs - bleTime) <= coOccurrenceWindowMs
+                    } -> ConfidenceLevel.HIGH
+
+                entry.rule.category == ThreatCategory.FIXED_ALPR &&
+                    entry.rule.baseConfidence == ConfidenceLevel.MEDIUM &&
+                    activeAlprEntries.any { other ->
+                        other.id != entry.id &&
+                            abs(entry.lastSeenMs - other.lastSeenMs) <= coOccurrenceWindowMs
+                    } -> ConfidenceLevel.HIGH
+
+                else -> entry.rule.baseConfidence
             }
 
             val lockedOut = isThreatLockedOut(
@@ -312,7 +322,7 @@ class ThreatFusionEngine(
         const val DEFAULT_TEMP_MUTE_MS = 300_000L
         private const val MAX_TREND_SAMPLES = 10
 
-        private const val MIN_RSSI_BAR_DBM = -95.0
+        private const val MIN_RSSI_BAR_DBM = -98.0
         private const val MAX_RSSI_BAR_DBM = -40.0
 
         fun rssiToSignalBars(smoothedRssi: Double): Int {
