@@ -6,7 +6,9 @@ import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
-import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
@@ -18,52 +20,60 @@ import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.ThreatCategory
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
 
+/**
+ * Alert audio.
+ *
+ *  - Tones play through one streaming [AudioTrack] "session" that stays open (writing silence
+ *    between beeps) while alerts are active. That keeps a car Bluetooth (A2DP) stream awake so
+ *    short beeps are not swallowed, gives sample-accurate Geiger timing, and holds a single
+ *    transient-duck focus request instead of ducking music up and down every second.
+ *  - Focus is reference counted (session + speech) and only abandoned by the last holder.
+ *  - Beeps are suppressed while TTS is speaking; nothing plays during calls or when focus is denied.
+ */
 class SentinelAudioEngine(
     context: Context
 ) {
     private val appContext = context.applicationContext
     private val audioManager =
         appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private val mainHandler = Handler(Looper.getMainLooper())
 
-    private val toneExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "SentinelAudioTone").apply { isDaemon = true }
-    }
+    private val policy = AlertPolicy()
+    private val lock = Any()
 
-    private val voiceCooldownMap = ConcurrentHashMap<String, Long>()
-    @Volatile
-    private var lastGlobalVoiceMs = 0L
-    @Volatile
-    private var lastGeigerPulseMs = 0L
-    @Volatile
-    private var ttsReady = false
-    @Volatile
-    private var released = false
+    @Volatile private var latest: DetectedThreat? = null
+    @Volatile private var released = false
+    @Volatile private var ttsReady = false
+    @Volatile private var speaking = false
+    @Volatile private var speakingSinceMs = 0L
+    @Volatile private var lastGlobalVoiceMs = 0L
+    @Volatile private var nextBeepAtMs = 0L
+    @Volatile private var viaCarAudio = true
+    private val speechHoldsFocus = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    private val audioAttributes: AudioAttributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-        .build()
-
-    private val toneAttributes: AudioAttributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-        .build()
-
-    private val focusRequest: AudioFocusRequest =
-        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            .setAudioAttributes(audioAttributes)
-            .setAcceptsDelayedFocusGain(false)
-            .setWillPauseWhenDucked(false)
-            .setOnAudioFocusChangeListener { }
-            .build()
-
+    private val focusHolders = AtomicInteger(0)
+    private var activeFocusRequest: AudioFocusRequest? = null
+    private var session: ToneSession? = null
     private var tts: TextToSpeech? = null
+
+    private val pcmCache = HashMap<Pair<ThreatCategory, Boolean>, ShortArray>()
+
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                Log.i(TAG, "Audio focus lost ($change); silencing alerts")
+                endSession()
+                stopSpeech()
+            }
+        }
+    }
 
     init {
         try {
@@ -71,21 +81,15 @@ class SentinelAudioEngine(
                 if (status == TextToSpeech.SUCCESS && !released) {
                     val result = tts?.setLanguage(Locale.US)
                     tts?.setSpeechRate(1.12f)
-                    tts?.setAudioAttributes(audioAttributes)
+                    tts?.setAudioAttributes(attributesFor(viaCarAudio, speech = true))
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) = Unit
-                        override fun onDone(utteranceId: String?) {
-                            abandonAudioFocus()
-                        }
+                        override fun onDone(utteranceId: String?) = onSpeechFinished()
 
                         @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) {
-                            abandonAudioFocus()
-                        }
+                        override fun onError(utteranceId: String?) = onSpeechFinished()
 
-                        override fun onError(utteranceId: String?, errorCode: Int) {
-                            abandonAudioFocus()
-                        }
+                        override fun onError(utteranceId: String?, errorCode: Int) = onSpeechFinished()
                     })
                     ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
                         result != TextToSpeech.LANG_NOT_SUPPORTED
@@ -99,48 +103,62 @@ class SentinelAudioEngine(
         }
     }
 
+    /**
+     * Called on the 1 s tick and when a new threat appears, from different coroutines: serialized
+     * so two callers can't both decide to announce the same threat.
+     */
+    @Synchronized
     fun onTopThreatUpdate(
         threat: DetectedThreat?,
         settings: SentinelSettings,
         quietRideActive: Boolean,
         nowMs: Long = System.currentTimeMillis()
     ) {
-        if (released || threat == null) return
-        if (settings.masterMuted) return
-        if (settings.audioMode == AudioMode.VISUAL_ONLY) return
-        if (threat.isLockedOut || threat.isMuted) return
+        if (released) return
+        applyRouting(settings.alertsViaCarAudio)
 
-        // Quiet Ride suppresses audio for LOW and MEDIUM threats
-        if (quietRideActive && threat.confidence != ConfidenceLevel.HIGH) {
+        if (threat == null || !isAudible(threat, settings, quietRideActive)) {
+            latest = null
+            if (isInCall()) {
+                endSession()
+                stopSpeech()
+            }
             return
         }
+        latest = threat
+        if (speaking && SystemClock.elapsedRealtime() - speakingSinceMs > MAX_SPEECH_MS) {
+            onSpeechFinished()
+        }
 
-        val lastVoiceForThreat = voiceCooldownMap[threat.id] ?: 0L
-        val canSpeak = settings.audioMode == AudioMode.VOICE_AND_TONES &&
-            ttsReady &&
-            (nowMs - lastVoiceForThreat >= VOICE_COOLDOWN_PER_THREAT_MS) &&
-            (nowMs - lastGlobalVoiceMs >= GLOBAL_VOICE_SPACING_MS)
-
-        if (canSpeak) {
-            voiceCooldownMap[threat.id] = nowMs
+        if (policy.shouldAnnounce(threat, nowMs) && nowMs - lastGlobalVoiceMs >= GLOBAL_VOICE_SPACING_MS) {
+            if (!ensureSession()) return
+            policy.markAnnounced(threat, nowMs)
             lastGlobalVoiceMs = nowMs
-            lastGeigerPulseMs = nowMs
-            val phrase = buildSpokenCallout(threat)
-            playToneAndSpeak(threat.category, phrase)
+            nextBeepAtMs = nowMs + geigerIntervalForBars(threat.signalBars)
+            val chime = pcmFor(threat.category, shortPulse = false)
+            session?.enqueue(chime)
+            if (settings.audioMode == AudioMode.VOICE_AND_TONES && ttsReady) {
+                speaking = true
+                speakingSinceMs = SystemClock.elapsedRealtime()
+                val phrase = buildSpokenCallout(threat)
+                val chimeMs = chime.size * 1000L / SAMPLE_RATE
+                mainHandler.postDelayed({ speak(phrase) }, chimeMs + 60L)
+            }
             return
         }
 
-        // Geiger ramp-up pulse interval driven by signalBars (1..8)
-        val geigerIntervalMs = geigerIntervalForBars(threat.signalBars)
-        if (nowMs - lastGeigerPulseMs >= geigerIntervalMs) {
-            lastGeigerPulseMs = nowMs
-            playCategoryToneAsync(threat.category, shortPulse = true)
+        if (policy.beepsAllowed(threat, nowMs) && nowMs >= nextBeepAtMs - BEEP_LOOKAHEAD_MS) {
+            ensureSession()
         }
     }
 
+    @Synchronized
     fun shutdown() {
         released = true
         ttsReady = false
+        latest = null
+        mainHandler.removeCallbacksAndMessages(null)
+        endSession()
         try {
             tts?.stop()
             tts?.shutdown()
@@ -148,215 +166,277 @@ class SentinelAudioEngine(
             Log.w(TAG, "Error shutting down TTS", t)
         }
         tts = null
-        abandonAudioFocus()
-        toneExecutor.shutdownNow()
+        speaking = false
+        while (focusHolders.get() > 0) releaseFocus()
+        policy.clear()
     }
 
-    private fun playToneAndSpeak(category: ThreatCategory, phrase: String) {
-        if (released) return
-        toneExecutor.execute {
-            if (released) return@execute
-            requestAudioFocus()
-            playCategoryToneSync(category, shortPulse = false)
-            if (!released && ttsReady) {
-                val utteranceId = UUID.randomUUID().toString()
-                val params = Bundle().apply {
-                    putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
+    // ---------------------------------------------------------------- gating
+
+    private fun isAudible(threat: DetectedThreat, settings: SentinelSettings, quietRideActive: Boolean): Boolean {
+        if (settings.masterMuted || settings.audioMode == AudioMode.VISUAL_ONLY) return false
+        if (threat.isLockedOut || threat.isMuted) return false
+        if (quietRideActive && threat.confidence != ConfidenceLevel.HIGH) return false
+        // Crowd reports behind the car are shown on the HUD only.
+        if (threat.category == ThreatCategory.CROWD_POLICE && threat.trend == ApproachTrend.RECEDING) return false
+        if (isInCall()) return false
+        return true
+    }
+
+    private fun isInCall(): Boolean {
+        val mode = audioManager?.mode ?: return false
+        return mode == AudioManager.MODE_IN_CALL ||
+            mode == AudioManager.MODE_IN_COMMUNICATION ||
+            mode == AudioManager.MODE_RINGTONE
+    }
+
+    private fun applyRouting(carAudio: Boolean) {
+        if (carAudio == viaCarAudio) return
+        viaCarAudio = carAudio
+        endSession()
+        try {
+            tts?.setAudioAttributes(attributesFor(carAudio, speech = true))
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unable to update TTS audio attributes", t)
+        }
+    }
+
+    // ---------------------------------------------------------------- speech
+
+    private fun speak(phrase: String) {
+        if (released || !ttsReady || !speaking) {
+            onSpeechFinished()
+            return
+        }
+        if (acquireFocus()) speechHoldsFocus.set(true)
+        val result = try {
+            tts?.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+        } catch (t: Throwable) {
+            Log.w(TAG, "TTS speak failed", t)
+            TextToSpeech.ERROR
+        }
+        if (result != TextToSpeech.SUCCESS) onSpeechFinished()
+    }
+
+    private fun onSpeechFinished() {
+        if (speaking) {
+            speaking = false
+            // Give the next Geiger pulse a little breathing room after the utterance.
+            nextBeepAtMs = System.currentTimeMillis() + 600L
+        }
+        if (speechHoldsFocus.getAndSet(false)) releaseFocus()
+    }
+
+    private fun stopSpeech() {
+        try {
+            tts?.stop()
+        } catch (_: Throwable) {
+        }
+        if (speaking) onSpeechFinished()
+    }
+
+    // ---------------------------------------------------------------- focus
+
+    private fun acquireFocus(): Boolean {
+        synchronized(lock) {
+            if (focusHolders.get() == 0) {
+                val manager = audioManager ?: return false
+                val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(attributesFor(viaCarAudio, speech = false))
+                    .setAcceptsDelayedFocusGain(false)
+                    .setWillPauseWhenDucked(false)
+                    .setOnAudioFocusChangeListener(focusListener, mainHandler)
+                    .build()
+                val granted = try {
+                    manager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Error requesting audio focus", t)
+                    false
                 }
-                val queued = tts?.speak(phrase, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
-                if (queued != TextToSpeech.SUCCESS) {
-                    abandonAudioFocus()
+                if (!granted) return false
+                activeFocusRequest = request
+            }
+            focusHolders.incrementAndGet()
+            return true
+        }
+    }
+
+    private fun releaseFocus() {
+        synchronized(lock) {
+            if (focusHolders.get() <= 0) return
+            if (focusHolders.decrementAndGet() == 0) {
+                activeFocusRequest?.let { req ->
+                    try {
+                        audioManager?.abandonAudioFocusRequest(req)
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "Error abandoning audio focus", t)
+                    }
                 }
-            } else {
-                abandonAudioFocus()
+                activeFocusRequest = null
             }
         }
     }
 
-    private fun playCategoryToneAsync(category: ThreatCategory, shortPulse: Boolean) {
-        if (released) return
-        toneExecutor.execute {
-            if (released) return@execute
-            requestAudioFocus()
+    // ---------------------------------------------------------------- tone session
+
+    private fun ensureSession(): Boolean {
+        synchronized(lock) {
+            if (released) return false
+            if (session?.isAlive == true) return true
+            if (isInCall()) return false
+            if (!acquireFocus()) return false
+            val created = ToneSession.create(attributesFor(viaCarAudio, speech = false), ToneSessionHooks())
+            if (created == null) {
+                releaseFocus()
+                return false
+            }
+            session = created
+            created.start()
+            return true
+        }
+    }
+
+    private fun endSession() {
+        val s = synchronized(lock) { session.also { session = null } }
+        s?.requestStop()
+    }
+
+    /** Runs on the session writer thread roughly every 20 ms. */
+    private fun onWriterTick(s: ToneSession) {
+        val threat = latest ?: return
+        if (speaking) return
+        val now = System.currentTimeMillis()
+        if (now < nextBeepAtMs) return
+        if (!policy.beepsAllowed(threat, now)) return
+        s.enqueue(pcmFor(threat.category, shortPulse = true))
+        nextBeepAtMs = now + geigerIntervalForBars(threat.signalBars)
+    }
+
+    private fun onSessionEnded(s: ToneSession) {
+        synchronized(lock) {
+            if (session === s) session = null
+        }
+        releaseFocus()
+    }
+
+    private inner class ToneSessionHooks : ToneSession.Hooks {
+        override fun onTick(session: ToneSession) = onWriterTick(session)
+        override fun canIdleOut(): Boolean = !speaking
+        override fun onEnded(session: ToneSession) = onSessionEnded(session)
+    }
+
+    private class ToneSession private constructor(
+        private val track: AudioTrack,
+        private val hooks: Hooks
+    ) : Thread("SentinelToneSession") {
+
+        interface Hooks {
+            fun onTick(session: ToneSession)
+            fun canIdleOut(): Boolean
+            fun onEnded(session: ToneSession)
+        }
+
+        private val queue = ConcurrentLinkedQueue<ShortArray>()
+        @Volatile private var stopRequested = false
+
+        fun enqueue(pcm: ShortArray) {
+            if (pcm.isNotEmpty()) queue.add(pcm)
+        }
+
+        fun requestStop() {
+            stopRequested = true
+        }
+
+        override fun run() {
+            val silence = ShortArray(CHUNK_SAMPLES)
+            var lastSoundMs = SystemClock.elapsedRealtime()
             try {
-                playCategoryToneSync(category, shortPulse)
+                track.play()
+                // Lead-in silence lets a sleeping Bluetooth stream wake before the first sound.
+                track.write(ShortArray(LEAD_IN_SAMPLES), 0, LEAD_IN_SAMPLES)
+                while (!stopRequested) {
+                    hooks.onTick(this)
+                    val tone = queue.poll()
+                    if (tone != null) {
+                        track.write(tone, 0, tone.size)
+                        lastSoundMs = SystemClock.elapsedRealtime()
+                    } else {
+                        track.write(silence, 0, silence.size)
+                        val idleMs = SystemClock.elapsedRealtime() - lastSoundMs
+                        if (idleMs > IDLE_TIMEOUT_MS && hooks.canIdleOut()) break
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Tone session error", t)
             } finally {
-                abandonAudioFocus()
-            }
-        }
-    }
-
-    private fun playCategoryToneSync(category: ThreatCategory, shortPulse: Boolean) {
-        // Distinct non-R8 tonal signatures so Sentinel R8 never confuses with Ka-band radar alerts
-        val notes: List<Pair<Double, Int>> = when (category) {
-            ThreatCategory.MOBILE_PATROL_BLE -> if (shortPulse) {
-                listOf(880.0 to 55)
-            } else {
-                listOf(587.33 to 80, 0.0 to 35, 880.0 to 100)
-            }
-            ThreatCategory.MOBILE_PATROL_ROUTER -> if (shortPulse) {
-                listOf(659.25 to 55)
-            } else {
-                listOf(523.25 to 75, 0.0 to 35, 659.25 to 90)
-            }
-            ThreatCategory.FIXED_ALPR -> if (shortPulse) {
-                listOf(440.0 to 50)
-            } else {
-                listOf(440.0 to 110)
-            }
-            ThreatCategory.CROWD_POLICE -> if (shortPulse) {
-                listOf(783.99 to 50)
-            } else {
-                listOf(698.46 to 65, 0.0 to 25, 523.25 to 65, 0.0 to 25, 783.99 to 85)
-            }
-            ThreatCategory.CUSTOM -> if (shortPulse) {
-                listOf(622.25 to 50)
-            } else {
-                listOf(622.25 to 90)
+                try {
+                    track.pause()
+                    track.flush()
+                    track.stop()
+                } catch (_: Throwable) {
+                }
+                try {
+                    track.release()
+                } catch (_: Throwable) {
+                }
+                hooks.onEnded(this)
             }
         }
 
-        val pcm = synthesizeSequence(notes)
-        if (pcm.isEmpty()) return
-
-        var track: AudioTrack? = null
-        try {
-            val minBuf = AudioTrack.getMinBufferSize(
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_OUT_MONO,
-                AudioFormat.ENCODING_PCM_16BIT
-            )
-            val bufferBytes = maxOf(minBuf, pcm.size * 2)
-            track = AudioTrack.Builder()
-                .setAudioAttributes(toneAttributes)
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
+        companion object {
+            fun create(attributes: AudioAttributes, hooks: Hooks): ToneSession? = try {
+                val minBuf = AudioTrack.getMinBufferSize(
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
                 )
-                .setBufferSizeInBytes(bufferBytes)
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .build()
-
-            track.write(pcm, 0, pcm.size)
-            track.play()
-            val totalDurationMs = notes.sumOf { it.second }.toLong()
-            Thread.sleep(totalDurationMs + 25L)
-            track.stop()
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        } catch (t: Throwable) {
-            Log.w(TAG, "Error playing synthesized alert tone", t)
-        } finally {
-            try {
-                track?.release()
-            } catch (_: Throwable) {
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(attributes)
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(maxOf(minBuf, CHUNK_SAMPLES * 2 * 3))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+                ToneSession(track, hooks).apply { isDaemon = true }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Unable to create tone AudioTrack", t)
+                null
             }
         }
     }
 
-    private fun synthesizeSequence(notes: List<Pair<Double, Int>>): ShortArray {
-        val totalSamples = notes.sumOf { (SAMPLE_RATE * it.second) / 1000 }
-        if (totalSamples <= 0) return ShortArray(0)
-        val out = ShortArray(totalSamples)
-        var offset = 0
-
-        for ((freqHz, durationMs) in notes) {
-            val count = (SAMPLE_RATE * durationMs) / 1000
-            if (freqHz <= 0.0) {
-                offset += count
-                continue
-            }
-            val fadeSamples = min(count / 5, (SAMPLE_RATE * 8) / 1000).coerceAtLeast(1)
-            for (i in 0 until count) {
-                val env = when {
-                    i < fadeSamples -> i.toDouble() / fadeSamples
-                    i > count - fadeSamples -> (count - i).toDouble() / fadeSamples
-                    else -> 1.0
-                }
-                val angle = 2.0 * PI * freqHz * i / SAMPLE_RATE
-                val sample = sin(angle) * env * TONE_AMPLITUDE * Short.MAX_VALUE
-                if (offset + i < out.size) {
-                    out[offset + i] = sample.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-                }
-            }
-            offset += count
+    private fun pcmFor(category: ThreatCategory, shortPulse: Boolean): ShortArray =
+        synchronized(pcmCache) {
+            pcmCache.getOrPut(category to shortPulse) { synthesizeSequence(notesFor(category, shortPulse)) }
         }
-        return out
-    }
-
-    private fun buildSpokenCallout(threat: DetectedThreat): String {
-        val strengthWord = when {
-            threat.signalBars >= 6 -> "strong"
-            threat.trend == ApproachTrend.APPROACHING -> "approaching"
-            else -> "nearby"
-        }
-
-        return when (threat.category) {
-            ThreatCategory.MOBILE_PATROL_BLE -> {
-                val name = if (threat.displayName.contains("Axon", ignoreCase = true)) {
-                    "Axon signal"
-                } else {
-                    threat.displayName
-                }
-                "$name, $strengthWord"
-            }
-            ThreatCategory.MOBILE_PATROL_ROUTER -> {
-                val label = if (threat.displayName.contains("Fleet", ignoreCase = true)) {
-                    "Fleet router"
-                } else {
-                    "Patrol router"
-                }
-                "$label, $strengthWord"
-            }
-            ThreatCategory.FIXED_ALPR -> {
-                if (threat.displayName.contains("Flock", ignoreCase = true)) {
-                    "Flock camera nearby"
-                } else {
-                    "ALPR camera nearby"
-                }
-            }
-            ThreatCategory.CROWD_POLICE -> {
-                val distMiles = (threat.distanceMeters ?: 0.0) / 1609.344
-                val prefix = when (threat.subtype?.uppercase(Locale.US)) {
-                    "POLICE_HIDING" -> "Police hiding"
-                    "POLICE_WITH_MOBILE_CAMERA" -> "Mobile speed camera"
-                    else -> "Police reported"
-                }
-                if (distMiles >= 0.1) {
-                    String.format(Locale.US, "%s %.1f miles ahead", prefix, distMiles)
-                } else {
-                    "$prefix ahead"
-                }
-            }
-            ThreatCategory.CUSTOM -> "${threat.displayName}, $strengthWord"
-        }
-    }
-
-    private fun requestAudioFocus() {
-        try {
-            audioManager?.requestAudioFocus(focusRequest)
-        } catch (t: Throwable) {
-            Log.w(TAG, "Error requesting audio focus", t)
-        }
-    }
-
-    private fun abandonAudioFocus() {
-        try {
-            audioManager?.abandonAudioFocusRequest(focusRequest)
-        } catch (t: Throwable) {
-            Log.w(TAG, "Error abandoning audio focus", t)
-        }
-    }
 
     companion object {
         private const val TAG = "SentinelAudioEngine"
         private const val SAMPLE_RATE = 44_100
         private const val TONE_AMPLITUDE = 0.42
-        private const val VOICE_COOLDOWN_PER_THREAT_MS = 10_000L
         private const val GLOBAL_VOICE_SPACING_MS = 3_500L
+        private const val BEEP_LOOKAHEAD_MS = 1_000L
+        private const val MAX_SPEECH_MS = 8_000L
+        private const val CHUNK_SAMPLES = SAMPLE_RATE / 50 // 20 ms
+        private const val LEAD_IN_SAMPLES = SAMPLE_RATE * 150 / 1000
+        private const val IDLE_TIMEOUT_MS = 4_000L
+
+        fun attributesFor(viaCarAudio: Boolean, speech: Boolean): AudioAttributes =
+            AudioAttributes.Builder()
+                .setUsage(
+                    if (viaCarAudio) AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
+                    else AudioAttributes.USAGE_ALARM
+                )
+                .setContentType(
+                    if (speech) AudioAttributes.CONTENT_TYPE_SPEECH
+                    else AudioAttributes.CONTENT_TYPE_SONIFICATION
+                )
+                .build()
 
         fun geigerIntervalForBars(signalBars: Int): Long = when (signalBars.coerceIn(1, 8)) {
             8 -> 450L
@@ -367,6 +447,87 @@ class SentinelAudioEngine(
             3 -> 2_100L
             2 -> 2_800L
             else -> 3_500L
+        }
+
+        /** Distinct non-R8 tonal signatures so alerts are never confused with Ka-band radar alerts. */
+        fun notesFor(category: ThreatCategory, shortPulse: Boolean): List<Pair<Double, Int>> = when (category) {
+            ThreatCategory.MOBILE_PATROL_BLE ->
+                if (shortPulse) listOf(880.0 to 55) else listOf(587.33 to 80, 0.0 to 35, 880.0 to 100)
+            ThreatCategory.MOBILE_PATROL_ROUTER ->
+                if (shortPulse) listOf(659.25 to 55) else listOf(523.25 to 75, 0.0 to 35, 659.25 to 90)
+            ThreatCategory.FIXED_ALPR ->
+                if (shortPulse) listOf(440.0 to 50) else listOf(440.0 to 110)
+            ThreatCategory.CROWD_POLICE ->
+                if (shortPulse) listOf(783.99 to 50)
+                else listOf(698.46 to 65, 0.0 to 25, 523.25 to 65, 0.0 to 25, 783.99 to 85)
+            ThreatCategory.CUSTOM ->
+                if (shortPulse) listOf(622.25 to 50) else listOf(622.25 to 90)
+        }
+
+        fun synthesizeSequence(notes: List<Pair<Double, Int>>): ShortArray {
+            val totalSamples = notes.sumOf { (SAMPLE_RATE * it.second) / 1000 }
+            if (totalSamples <= 0) return ShortArray(0)
+            val out = ShortArray(totalSamples)
+            var offset = 0
+            for ((freqHz, durationMs) in notes) {
+                val count = (SAMPLE_RATE * durationMs) / 1000
+                if (freqHz > 0.0) {
+                    val fadeSamples = min(count / 5, (SAMPLE_RATE * 8) / 1000).coerceAtLeast(1)
+                    for (i in 0 until count) {
+                        val env = when {
+                            i < fadeSamples -> i.toDouble() / fadeSamples
+                            i > count - fadeSamples -> (count - i).toDouble() / fadeSamples
+                            else -> 1.0
+                        }
+                        val sample = sin(2.0 * PI * freqHz * i / SAMPLE_RATE) * env * TONE_AMPLITUDE * Short.MAX_VALUE
+                        if (offset + i < out.size) {
+                            out[offset + i] = sample.toInt()
+                                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                        }
+                    }
+                }
+                offset += count
+            }
+            return out
+        }
+
+        /** TTS-friendly label: prefers the rule's spoken label, otherwise strips punctuation. */
+        fun spokenName(threat: DetectedThreat): String {
+            threat.spokenLabel?.takeIf { it.isNotBlank() }?.let { return it }
+            return threat.displayName
+                .replace(Regex("\\(.*?\\)"), " ")
+                .replace("/", " or ")
+                .replace(Regex("[^A-Za-z0-9 '\\-]"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        }
+
+        fun buildSpokenCallout(threat: DetectedThreat): String {
+            val strengthWord = when {
+                threat.signalBars >= 6 -> "strong"
+                threat.trend == ApproachTrend.APPROACHING -> "approaching"
+                else -> "nearby"
+            }
+            return when (threat.category) {
+                ThreatCategory.MOBILE_PATROL_BLE,
+                ThreatCategory.MOBILE_PATROL_ROUTER,
+                ThreatCategory.CUSTOM -> "${spokenName(threat)}, $strengthWord"
+                ThreatCategory.FIXED_ALPR -> "${spokenName(threat)} nearby"
+                ThreatCategory.CROWD_POLICE -> {
+                    val distMiles = (threat.distanceMeters ?: 0.0) / 1609.344
+                    val prefix = when (threat.subtype?.uppercase(Locale.US)) {
+                        "POLICE_HIDING" -> "Police hiding"
+                        "POLICE_WITH_MOBILE_CAMERA" -> "Mobile speed camera"
+                        else -> "Police reported"
+                    }
+                    val where = if (threat.trend == ApproachTrend.APPROACHING) "ahead" else "away"
+                    if (distMiles >= 0.1) {
+                        String.format(Locale.US, "%s %.1f miles %s", prefix, distMiles, where)
+                    } else {
+                        if (where == "ahead") "$prefix ahead" else "$prefix nearby"
+                    }
+                }
+            }
         }
     }
 }

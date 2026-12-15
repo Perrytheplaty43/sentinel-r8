@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.sentinelr8.data.db.CustomSignatureEntity
 import com.sentinelr8.data.db.LockoutEntity
+import com.sentinelr8.data.db.RuleOverrideEntity
 import com.sentinelr8.data.db.SentinelDatabase
 import com.sentinelr8.data.db.SightingEntity
 import com.sentinelr8.domain.model.AudioMode
@@ -14,19 +15,28 @@ import com.sentinelr8.domain.model.SightingRecord
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.SignatureRule
 import com.sentinelr8.domain.model.ThreatCategory
+import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class SentinelRepository(context: Context) {
 
-    private val database: SentinelDatabase = SentinelDatabase.getInstance(context)
+    private val appContext = context.applicationContext
+    private val database: SentinelDatabase = SentinelDatabase.getInstance(appContext)
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val json = Json {
         prettyPrint = true
@@ -37,80 +47,109 @@ class SentinelRepository(context: Context) {
     private val settingsFlow = MutableStateFlow(loadSettings())
 
     fun observeLockouts(): Flow<List<LockoutEntry>> =
-        database.lockoutDao().observeAll().map { entities ->
-            entities.map { it.toDomain() }
-        }
+        database.lockoutDao().observeAll().map { entities -> entities.map { it.toDomain() } }
 
     fun observeSightings(): Flow<List<SightingRecord>> =
-        database.sightingDao().observeAll().map { entities ->
-            entities.map { it.toDomain() }
-        }
+        database.sightingDao().observeAll().map { entities -> entities.map { it.toDomain() } }
 
+    fun observeSightingCount(): Flow<Int> = database.sightingDao().observeCount()
+
+    /** User-created signatures only. */
     fun observeCustomSignatures(): Flow<List<SignatureRule>> =
-        database.customSignatureDao().observeAll().map { entities ->
-            entities.map { it.toDomain() }
+        database.customSignatureDao().observeAll().map { entities -> entities.map { it.toDomain() } }
+
+    /** Built-in rule id -> enabled override. Missing ids use the catalog default (enabled). */
+    fun observeRuleOverrides(): Flow<Map<String, Boolean>> =
+        database.ruleOverrideDao().observeAll().map { list -> list.associate { it.ruleId to it.enabled } }
+
+    /** Built-in catalog (with enable overrides applied) followed by user rules. */
+    fun observeEffectiveRules(): Flow<List<SignatureRule>> =
+        combine(observeCustomSignatures(), observeRuleOverrides()) { custom, overrides ->
+            mergeRules(DefaultSignatureCatalog.defaultRules, overrides, custom)
         }
 
     fun observeSettings(): StateFlow<SentinelSettings> = settingsFlow.asStateFlow()
 
-    suspend fun addLockout(entry: LockoutEntry): Long {
-        return database.lockoutDao().insert(entry.toEntity())
-    }
+    fun currentSettings(): SentinelSettings = settingsFlow.value
+
+    suspend fun addLockout(entry: LockoutEntry): Long =
+        database.lockoutDao().insert(entry.toEntity())
 
     suspend fun deleteLockout(id: Long) {
         database.lockoutDao().deleteById(id)
     }
 
-    suspend fun logSighting(record: SightingRecord): Long {
-        return database.sightingDao().insert(record.toEntity())
-    }
+    suspend fun logSighting(record: SightingRecord): Long =
+        database.sightingDao().insert(record.toEntity())
 
     suspend fun clearSightings() {
         database.sightingDao().clearAll()
     }
 
     suspend fun saveCustomSignature(rule: SignatureRule) {
-        database.customSignatureDao().upsert(rule.toEntity())
+        require(rule.id !in DefaultSignatureCatalog.defaultRuleIds) {
+            "Built-in rules are toggled with setBuiltInRuleEnabled, not copied"
+        }
+        database.customSignatureDao().upsert(rule.copy(isCustom = true).toEntity())
     }
 
     suspend fun deleteCustomSignature(id: String) {
         database.customSignatureDao().deleteById(id)
     }
 
-    fun updateSettings(transform: (SentinelSettings) -> SentinelSettings): SentinelSettings {
-        val updated = synchronized(settingsFlow) {
+    suspend fun setBuiltInRuleEnabled(ruleId: String, enabled: Boolean) {
+        if (enabled) {
+            database.ruleOverrideDao().delete(ruleId)
+        } else {
+            database.ruleOverrideDao().upsert(RuleOverrideEntity(ruleId = ruleId, enabled = false))
+        }
+    }
+
+    /**
+     * Applies [transform] to the persisted settings (single source of truth) and returns the result.
+     * Callers must pass absolute values (e.g. `copy(masterMuted = true)`), never toggles of a copy.
+     */
+    fun updateSettings(transform: (SentinelSettings) -> SentinelSettings): SentinelSettings =
+        synchronized(settingsFlow) {
             val next = transform(settingsFlow.value)
-            saveSettings(next)
-            settingsFlow.value = next
+            if (next != settingsFlow.value) {
+                saveSettings(next)
+                settingsFlow.value = next
+            }
             next
         }
-        return updated
+
+    suspend fun suggestLockouts(
+        existingLockouts: List<LockoutEntry>,
+        radiusMeters: Double,
+        lookbackDays: Int = 30
+    ): List<LockoutSuggestion> = withContext(Dispatchers.IO) {
+        val since = System.currentTimeMillis() - lookbackDays * 86_400_000L
+        val records = database.sightingDao().getSlowSightingsSince(10f, since).map { it.toDomain() }
+        LockoutSuggester.suggest(records, existingLockouts, radiusMeters)
     }
 
     suspend fun exportSightingsCsv(): String {
         val records = database.sightingDao().getAllSnapshot().map { it.toDomain() }
-        val sb = StringBuilder()
-        sb.appendLine("id,timestampMs,macOrId,label,vendor,category,confidence,source,peakRssi,latitude,longitude,speedMph")
-        for (r in records) {
-            sb.append(r.id).append(',')
-            sb.append(r.timestampMs).append(',')
-            sb.append(csvEscape(r.macOrId)).append(',')
-            sb.append(csvEscape(r.label)).append(',')
-            sb.append(csvEscape(r.vendor)).append(',')
-            sb.append(r.category.name).append(',')
-            sb.append(r.confidence.name).append(',')
-            sb.append(r.source.name).append(',')
-            sb.append(r.peakRssi).append(',')
-            sb.append(r.latitude?.toString().orEmpty()).append(',')
-            sb.append(r.longitude?.toString().orEmpty()).append(',')
-            sb.append(r.speedMph).append('\n')
-        }
-        return sb.toString()
+        return buildCsv(records)
     }
 
     suspend fun exportSightingsJson(): String {
         val records = database.sightingDao().getAllSnapshot().map { it.toDomain() }
         return json.encodeToString(records)
+    }
+
+    /**
+     * Writes an export to app cache (shared via FileProvider), so arbitrarily large logs never go
+     * through an Intent extra (which crashes with TransactionTooLargeException past ~500 KB).
+     */
+    suspend fun writeExportFile(asJson: Boolean): File = withContext(Dispatchers.IO) {
+        val dir = File(appContext.cacheDir, EXPORT_DIR).apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val file = File(dir, "sentinel-sightings-$stamp.${if (asJson) "json" else "csv"}")
+        file.writeText(if (asJson) exportSightingsJson() else exportSightingsCsv())
+        file
     }
 
     private fun loadSettings(): SentinelSettings {
@@ -126,7 +165,9 @@ class SentinelRepository(context: Context) {
             wazeRadiusMiles = prefs.getFloat(KEY_WAZE_RADIUS_MILES, 3.0f).toDouble(),
             minRssiThreshold = prefs.getInt(KEY_MIN_RSSI_THRESHOLD, -98),
             lockoutRadiusMeters = prefs.getFloat(KEY_LOCKOUT_RADIUS_METERS, 150.0f).toDouble(),
-            masterMuted = prefs.getBoolean(KEY_MASTER_MUTED, false)
+            masterMuted = prefs.getBoolean(KEY_MASTER_MUTED, false),
+            alertsViaCarAudio = prefs.getBoolean(KEY_ALERTS_VIA_CAR_AUDIO, true),
+            reducedMotionHud = prefs.getBoolean(KEY_REDUCED_MOTION_HUD, false)
         )
     }
 
@@ -140,15 +181,9 @@ class SentinelRepository(context: Context) {
             .putInt(KEY_MIN_RSSI_THRESHOLD, settings.minRssiThreshold)
             .putFloat(KEY_LOCKOUT_RADIUS_METERS, settings.lockoutRadiusMeters.toFloat())
             .putBoolean(KEY_MASTER_MUTED, settings.masterMuted)
+            .putBoolean(KEY_ALERTS_VIA_CAR_AUDIO, settings.alertsViaCarAudio)
+            .putBoolean(KEY_REDUCED_MOTION_HUD, settings.reducedMotionHud)
             .apply()
-    }
-
-    private fun csvEscape(value: String): String {
-        return if (value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r')) {
-            "\"${value.replace("\"", "\"\"")}\""
-        } else {
-            value
-        }
     }
 
     private fun LockoutEntity.toDomain() = LockoutEntry(
@@ -183,7 +218,10 @@ class SentinelRepository(context: Context) {
         latitude = latitude,
         longitude = longitude,
         speedMph = speedMph,
-        timestampMs = timestampMs
+        timestampMs = timestampMs,
+        observedName = observedName,
+        ruleId = ruleId,
+        matchEvidence = matchEvidence
     )
 
     private fun SightingRecord.toEntity() = SightingEntity(
@@ -198,7 +236,10 @@ class SentinelRepository(context: Context) {
         latitude = latitude,
         longitude = longitude,
         speedMph = speedMph,
-        timestampMs = timestampMs
+        timestampMs = timestampMs,
+        observedName = observedName,
+        ruleId = ruleId,
+        matchEvidence = matchEvidence
     )
 
     private fun CustomSignatureEntity.toDomain() = SignatureRule(
@@ -210,7 +251,12 @@ class SentinelRepository(context: Context) {
         ouiPrefixes = splitCsv(ouiPrefixesCsv),
         ssidOrNameRegex = ssidOrNameRegex?.takeIf { it.isNotBlank() },
         bleServiceUuids = splitCsv(bleServiceUuidsCsv),
-        bleManufacturerIds = splitCsv(bleManufacturerIdsCsv).mapNotNull { it.toIntOrNull() },
+        bleManufacturerIds = splitCsv(bleManufacturerIdsCsv).mapNotNull { parseIntFlexible(it) },
+        allowedSources = splitCsv(allowedSourcesCsv)
+            .mapNotNull { runCatching { SignalSource.valueOf(it) }.getOrNull() }
+            .filter { it != SignalSource.WAZE }
+            .toSet()
+            .ifEmpty { setOf(SignalSource.BLE, SignalSource.WIFI) },
         isCustom = true,
         enabled = enabled
     )
@@ -225,11 +271,9 @@ class SentinelRepository(context: Context) {
         ssidOrNameRegex = ssidOrNameRegex?.takeIf { it.isNotBlank() },
         bleServiceUuidsCsv = bleServiceUuids.joinToString(","),
         bleManufacturerIdsCsv = bleManufacturerIds.joinToString(","),
-        enabled = enabled
+        enabled = enabled,
+        allowedSourcesCsv = allowedSources.filter { it != SignalSource.WAZE }.joinToString(",") { it.name }
     )
-
-    private fun splitCsv(raw: String): List<String> =
-        raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
     companion object {
         private const val PREFS_NAME = "sentinel_r8_prefs"
@@ -241,5 +285,70 @@ class SentinelRepository(context: Context) {
         private const val KEY_MIN_RSSI_THRESHOLD = "min_rssi_threshold"
         private const val KEY_LOCKOUT_RADIUS_METERS = "lockout_radius_meters"
         private const val KEY_MASTER_MUTED = "master_muted"
+        private const val KEY_ALERTS_VIA_CAR_AUDIO = "alerts_via_car_audio"
+        private const val KEY_REDUCED_MOTION_HUD = "reduced_motion_hud"
+        const val EXPORT_DIR = "exports"
+
+        fun mergeRules(
+            builtIns: List<SignatureRule>,
+            overrides: Map<String, Boolean>,
+            custom: List<SignatureRule>
+        ): List<SignatureRule> {
+            val builtInIds = builtIns.map { it.id }.toSet()
+            val merged = builtIns.map { rule ->
+                overrides[rule.id]?.let { rule.copy(enabled = it) } ?: rule
+            }
+            return merged + custom.filter { it.id !in builtInIds }
+        }
+
+        /** Accepts "4941", "0x1355" or "1355h"-style manufacturer IDs. */
+        fun parseIntFlexible(raw: String): Int? {
+            val t = raw.trim()
+            return when {
+                t.startsWith("0x", ignoreCase = true) -> t.substring(2).toIntOrNull(16)
+                else -> t.toIntOrNull()
+            }
+        }
+
+        private fun splitCsv(raw: String): List<String> =
+            raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+        fun buildCsv(records: List<SightingRecord>): String {
+            val sb = StringBuilder()
+            sb.appendLine("id,timestampMs,macOrId,label,vendor,category,confidence,source,peakRssi,latitude,longitude,speedMph,observedName,ruleId,matchEvidence")
+            for (r in records) {
+                sb.append(r.id).append(',')
+                sb.append(r.timestampMs).append(',')
+                sb.append(csvCell(r.macOrId)).append(',')
+                sb.append(csvCell(r.label)).append(',')
+                sb.append(csvCell(r.vendor)).append(',')
+                sb.append(r.category.name).append(',')
+                sb.append(r.confidence.name).append(',')
+                sb.append(r.source.name).append(',')
+                sb.append(r.peakRssi).append(',')
+                sb.append(r.latitude?.toString().orEmpty()).append(',')
+                sb.append(r.longitude?.toString().orEmpty()).append(',')
+                sb.append(r.speedMph).append(',')
+                sb.append(csvCell(r.observedName.orEmpty())).append(',')
+                sb.append(csvCell(r.ruleId.orEmpty())).append(',')
+                sb.append(csvCell(r.matchEvidence.orEmpty())).append('\n')
+            }
+            return sb.toString()
+        }
+
+        /**
+         * Escapes a text cell. Over-the-air names are attacker-controlled (anyone can name a
+         * hotspot "=HYPERLINK(...)"), so cells starting with a formula trigger are prefixed with '.
+         */
+        fun csvCell(value: String): String {
+            val guarded = if (value.isNotEmpty() && value[0] in FORMULA_TRIGGERS) "'$value" else value
+            return if (guarded.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
+                "\"${guarded.replace("\"", "\"\"")}\""
+            } else {
+                guarded
+            }
+        }
+
+        private val FORMULA_TRIGGERS = charArrayOf('=', '+', '-', '@', '\t', '\r')
     }
 }

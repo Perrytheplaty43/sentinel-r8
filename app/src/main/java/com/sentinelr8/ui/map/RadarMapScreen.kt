@@ -53,10 +53,13 @@ import com.sentinelr8.domain.model.SightingRecord
 import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
 import com.sentinelr8.ui.theme.accentColor
+import org.osmdroid.tileprovider.cachemanager.CacheManager
 import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.CopyrightOverlay
+import org.osmdroid.views.overlay.FolderOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polygon
 import kotlin.math.roundToInt
@@ -94,6 +97,7 @@ fun RadarMapScreen(
     var showLockouts by remember { mutableStateOf(true) }
     var showWaze by remember { mutableStateOf(true) }
     var hasAutoCentered by remember { mutableStateOf(false) }
+    var offlineStatus by remember { mutableStateOf<String?>(null) }
 
     val mapView = remember {
         MapView(context).apply {
@@ -106,6 +110,7 @@ fun RadarMapScreen(
             setBackgroundColor(AndroidColor.BLACK)
         }
     }
+    val layers = remember(mapView) { MapLayers(context, mapView) }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -138,9 +143,7 @@ fun RadarMapScreen(
                     hasAutoCentered = true
                 }
 
-                renderMapOverlays(
-                    context = context,
-                    mapView = view,
+                layers.render(
                     hudState = hudState,
                     sightings = sightings,
                     lockouts = lockouts,
@@ -186,13 +189,24 @@ fun RadarMapScreen(
                 color = SentinelColors.RouterAmber,
                 onClick = { showLockouts = !showLockouts }
             )
+            MapFilterChip(
+                label = offlineStatus ?: "SAVE AREA OFFLINE",
+                selected = offlineStatus != null,
+                color = SentinelColors.ArmedGreen,
+                onClick = {
+                    if (offlineStatus == null) {
+                        offlineStatus = "PREPARING…"
+                        saveVisibleAreaOffline(context, mapView) { status -> offlineStatus = status }
+                    }
+                }
+            )
         }
 
         // Bottom-left GPS/Waze telemetry badge
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(14.dp),
+                .padding(start = 14.dp, end = 14.dp, bottom = 30.dp),
             shape = RoundedCornerShape(10.dp),
             color = SentinelColors.SurfaceDark.copy(alpha = 0.9f),
             border = BorderStroke(1.dp, SentinelColors.BorderSubtle)
@@ -265,139 +279,179 @@ private fun MapFilterChip(
     }
 }
 
-private fun renderMapOverlays(
-    context: Context,
-    mapView: MapView,
-    hudState: SentinelHudState,
-    sightings: List<SightingRecord>,
-    lockouts: List<LockoutEntry>,
-    showRf: Boolean,
-    showSightings: Boolean,
-    showLockouts: Boolean,
-    showWaze: Boolean
-) {
-    mapView.overlays.clear()
+/**
+ * Persistent overlay layers. Static layers (lockouts, sightings) are rebuilt only when their data
+ * or visibility changes, and icons are cached, so a 1 Hz HUD update no longer re-creates every
+ * marker and bitmap on the main thread.
+ */
+private class MapLayers(private val context: Context, private val mapView: MapView) {
+    private val lockoutLayer = FolderOverlay()
+    private val sightingLayer = FolderOverlay()
+    private val liveLayer = FolderOverlay()
+    private val carMarker = Marker(mapView).apply {
+        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+        setInfoWindow(null)
+    }
+    private val iconCache = HashMap<Triple<Int, Int, Float>, Drawable>()
 
-    // 1. Shaded GPS Lockout circles
-    if (showLockouts) {
-        lockouts.forEach { entry ->
-            val circle = Polygon(mapView).apply {
-                points = Polygon.pointsAsCircle(
-                    GeoPoint(entry.latitude, entry.longitude),
-                    entry.radiusMeters.coerceAtLeast(25.0)
-                )
-                fillPaint.color = AndroidColor.argb(55, 255, 176, 32)
-                outlinePaint.color = AndroidColor.argb(180, 255, 176, 32)
-                outlinePaint.strokeWidth = 2.5f
-                title = "Lockout: ${entry.label} (${entry.radiusMeters.roundToInt()}m)"
+    private var lastLockouts: List<LockoutEntry>? = null
+    private var lastShowLockouts: Boolean? = null
+    private var lastSightings: List<SightingRecord>? = null
+    private var lastShowSightings: Boolean? = null
+    private var carAdded = false
+
+    init {
+        mapView.overlays.add(lockoutLayer)
+        mapView.overlays.add(sightingLayer)
+        mapView.overlays.add(liveLayer)
+        // Attribution required by OpenStreetMap / CARTO tile terms.
+        mapView.overlays.add(CopyrightOverlay(context).apply {
+            setTextColor(AndroidColor.argb(170, 200, 200, 200))
+        })
+    }
+
+    fun render(
+        hudState: SentinelHudState,
+        sightings: List<SightingRecord>,
+        lockouts: List<LockoutEntry>,
+        showRf: Boolean,
+        showSightings: Boolean,
+        showLockouts: Boolean,
+        showWaze: Boolean
+    ) {
+        if (lockouts !== lastLockouts || showLockouts != lastShowLockouts) {
+            lastLockouts = lockouts
+            lastShowLockouts = showLockouts
+            lockoutLayer.items.clear()
+            if (showLockouts) lockouts.forEach { lockoutLayer.add(lockoutCircle(it)) }
+        }
+
+        if (sightings !== lastSightings || showSightings != lastShowSightings) {
+            lastSightings = sightings
+            lastShowSightings = showSightings
+            sightingLayer.items.clear()
+            if (showSightings) {
+                // Latest 150 keeps panning smooth.
+                sightings.take(150).forEach { record ->
+                    val lat = record.latitude ?: return@forEach
+                    val lon = record.longitude ?: return@forEach
+                    sightingLayer.add(Marker(mapView).apply {
+                        position = GeoPoint(lat, lon)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        icon = dot(record.category.accentColor().copy(alpha = 0.7f).toArgb(), AndroidColor.BLACK, 5f)
+                        title = "${record.label} (peak ${record.peakRssi} dBm)"
+                        snippet = buildString {
+                            append(record.vendor).append(" • ").append(record.macOrId)
+                            record.observedName?.let { append(" • \"").append(it).append('"') }
+                        }
+                    })
+                }
             }
-            mapView.overlays.add(circle)
         }
-    }
 
-    // 2. Historical Sightings (limit to latest 150 for smooth map rendering)
-    if (showSightings) {
-        sightings.take(150).forEach { record ->
-            val lat = record.latitude ?: return@forEach
-            val lon = record.longitude ?: return@forEach
-            val marker = Marker(mapView).apply {
-                position = GeoPoint(lat, lon)
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                icon = createDotDrawable(
-                    context = context,
-                    fillColor = record.category.accentColor().copy(alpha = 0.7f).toArgb(),
-                    strokeColor = AndroidColor.BLACK,
-                    radiusDp = 5f
-                )
-                title = "${record.label} (${record.peakRssi} dBm)"
-                snippet = "${record.vendor} • ${record.macOrId}"
+        // Live layer: a handful of markers, rebuilt each update with cached icons.
+        liveLayer.items.clear()
+        if (showWaze) {
+            hudState.wazeAlerts.forEach { addThreatMarker(it, null, null, 9f) }
+        }
+        if (showRf) {
+            hudState.activeThreats.forEach {
+                addThreatMarker(it, hudState.currentLatitude, hudState.currentLongitude, 8f)
             }
-            mapView.overlays.add(marker)
         }
+
+        val carLat = hudState.currentLatitude
+        val carLon = hudState.currentLongitude
+        if (carLat != null && carLon != null) {
+            carMarker.position = GeoPoint(carLat, carLon)
+            carMarker.icon = dot(SentinelColors.FixedAlprCyan.toArgb(), AndroidColor.WHITE, 8.5f)
+            if (!carAdded) {
+                // Keep the car above the data layers but below the attribution.
+                mapView.overlays.add(mapView.overlays.size - 1, carMarker)
+                carAdded = true
+            }
+        }
+        mapView.invalidate()
     }
 
-    // 3. Waze Live Police Pins
-    if (showWaze) {
-        hudState.wazeAlerts.forEach { alert ->
-            addThreatMarker(
-                context = context,
-                mapView = mapView,
-                threat = alert,
-                fallbackLat = null,
-                fallbackLon = null,
-                radiusDp = 9f
-            )
-        }
+    private fun lockoutCircle(entry: LockoutEntry) = Polygon(mapView).apply {
+        points = Polygon.pointsAsCircle(
+            GeoPoint(entry.latitude, entry.longitude),
+            entry.radiusMeters.coerceAtLeast(25.0)
+        )
+        fillPaint.color = AndroidColor.argb(55, 255, 176, 32)
+        outlinePaint.color = AndroidColor.argb(180, 255, 176, 32)
+        outlinePaint.strokeWidth = 2.5f
+        title = "Lockout: ${entry.label} (${entry.radiusMeters.roundToInt()}m)"
     }
 
-    // 4. Active RF Threats
-    if (showRf) {
-        hudState.activeThreats.forEach { threat ->
-            addThreatMarker(
-                context = context,
-                mapView = mapView,
-                threat = threat,
-                fallbackLat = hudState.currentLatitude,
-                fallbackLon = hudState.currentLongitude,
-                radiusDp = 8f
-            )
-        }
-    }
-
-    // 5. Current Vehicle Marker
-    val carLat = hudState.currentLatitude
-    val carLon = hudState.currentLongitude
-    if (carLat != null && carLon != null) {
-        val carMarker = Marker(mapView).apply {
-            position = GeoPoint(carLat, carLon)
+    private fun addThreatMarker(threat: DetectedThreat, fallbackLat: Double?, fallbackLon: Double?, radiusDp: Float) {
+        val lat = threat.peakLatitude ?: threat.latitude ?: fallbackLat ?: return
+        val lon = threat.peakLongitude ?: threat.longitude ?: fallbackLon ?: return
+        liveLayer.add(Marker(mapView).apply {
+            position = GeoPoint(lat, lon)
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            icon = createDotDrawable(
-                context = context,
-                fillColor = SentinelColors.FixedAlprCyan.toArgb(),
-                strokeColor = AndroidColor.WHITE,
-                radiusDp = 8.5f
-            )
-            title = "Vehicle (${hudState.speedMph.roundToInt()} MPH)"
-        }
-        mapView.overlays.add(carMarker)
+            icon = dot(threat.category.accentColor().toArgb(), AndroidColor.WHITE, radiusDp)
+            title = threat.displayName
+            snippet = buildString {
+                append(threat.vendor)
+                if (threat.distanceMeters != null) {
+                    append(" • ${"%.1f".format(threat.distanceMeters / 1609.34)} mi")
+                } else {
+                    append(" • ${threat.smoothedRssi.roundToInt()} dBm (strongest here)")
+                }
+                if (!threat.subtype.isNullOrBlank()) {
+                    append(" (${threat.subtype})")
+                }
+            }
+        })
     }
 
-    mapView.invalidate()
+    private fun dot(fill: Int, stroke: Int, radiusDp: Float): Drawable =
+        iconCache.getOrPut(Triple(fill, stroke, radiusDp)) { createDotDrawable(context, fill, stroke, radiusDp) }
 }
 
-private fun addThreatMarker(
-    context: Context,
-    mapView: MapView,
-    threat: DetectedThreat,
-    fallbackLat: Double?,
-    fallbackLon: Double?,
-    radiusDp: Float
-) {
-    val lat = threat.latitude ?: fallbackLat ?: return
-    val lon = threat.longitude ?: fallbackLon ?: return
-    val marker = Marker(mapView).apply {
-        position = GeoPoint(lat, lon)
-        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-        icon = createDotDrawable(
-            context = context,
-            fillColor = threat.category.accentColor().toArgb(),
-            strokeColor = AndroidColor.WHITE,
-            radiusDp = radiusDp
-        )
-        title = threat.displayName
-        snippet = buildString {
-            append(threat.vendor)
-            if (threat.distanceMeters != null) {
-                append(" • ${"%.1f".format(threat.distanceMeters / 1609.34)} mi")
-            } else {
-                append(" • ${threat.smoothedRssi.roundToInt()} dBm")
-            }
-            if (!threat.subtype.isNullOrBlank()) {
-                append(" (${threat.subtype})")
-            }
-        }
+private const val OFFLINE_MAX_TILES = 2_500
+private const val OFFLINE_MAX_ZOOM = 16
+
+/**
+ * Downloads the visible area for offline use, from the current zoom up to two levels deeper
+ * (capped at z16 and 2,500 tiles so the request stays a modest personal prefetch, not bulk
+ * scraping of the tile server).
+ */
+private fun saveVisibleAreaOffline(context: Context, mapView: MapView, onStatus: (String?) -> Unit) {
+    val box = mapView.boundingBox
+    val zMin = mapView.zoomLevelDouble.toInt().coerceIn(3, OFFLINE_MAX_ZOOM)
+    val manager = CacheManager(mapView)
+    var zMax = (zMin + 2).coerceAtMost(OFFLINE_MAX_ZOOM)
+    while (zMax > zMin && manager.possibleTilesInArea(box, zMin, zMax) > OFFLINE_MAX_TILES) zMax--
+    val total = manager.possibleTilesInArea(box, zMin, zMax)
+    if (total > OFFLINE_MAX_TILES) {
+        onStatus("ZOOM IN TO SAVE")
+        mapView.postDelayed({ onStatus(null) }, 3_000L)
+        return
     }
-    mapView.overlays.add(marker)
+    manager.downloadAreaAsyncNoUI(context, box, zMin, zMax, object : CacheManager.CacheManagerCallback {
+        override fun onTaskComplete() {
+            mapView.post { onStatus("SAVED z$zMin–$zMax") }
+            mapView.postDelayed({ onStatus(null) }, 4_000L)
+        }
+
+        override fun onTaskFailed(errors: Int) {
+            mapView.post { onStatus("SAVED ($errors FAILED)") }
+            mapView.postDelayed({ onStatus(null) }, 4_000L)
+        }
+
+        override fun updateProgress(progress: Int, currentZoomLevel: Int, zoomMin: Int, zoomMax: Int) {
+            mapView.post { onStatus("SAVING ${(100 * progress / total.coerceAtLeast(1)).coerceAtMost(100)}%") }
+        }
+
+        override fun downloadStarted() {
+            mapView.post { onStatus("SAVING 0%") }
+        }
+
+        override fun setPossibleTilesInArea(total: Int) = Unit
+    })
 }
 
 private fun createDotDrawable(

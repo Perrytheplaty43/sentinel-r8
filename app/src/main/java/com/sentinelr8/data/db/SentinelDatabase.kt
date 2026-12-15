@@ -1,15 +1,20 @@
 package com.sentinelr8.data.db
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "lockouts")
@@ -23,7 +28,10 @@ data class LockoutEntity(
     val createdAtMs: Long
 )
 
-@Entity(tableName = "sightings")
+@Entity(
+    tableName = "sightings",
+    indices = [Index(value = ["timestampMs"])]
+)
 data class SightingEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val macOrId: String,
@@ -36,9 +44,13 @@ data class SightingEntity(
     val latitude: Double?,
     val longitude: Double?,
     val speedMph: Float,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val observedName: String? = null,
+    val ruleId: String? = null,
+    val matchEvidence: String? = null
 )
 
+/** User-created signatures only. Built-in rules are never copied here (see [RuleOverrideEntity]). */
 @Entity(tableName = "custom_signatures")
 data class CustomSignatureEntity(
     @PrimaryKey val id: String,
@@ -50,6 +62,15 @@ data class CustomSignatureEntity(
     val ssidOrNameRegex: String?,
     val bleServiceUuidsCsv: String,
     val bleManufacturerIdsCsv: String,
+    val enabled: Boolean,
+    @ColumnInfo(defaultValue = "BLE,WIFI")
+    val allowedSourcesCsv: String = "BLE,WIFI"
+)
+
+/** Enable/disable override for a built-in rule, so catalog updates still reach the user. */
+@Entity(tableName = "rule_overrides")
+data class RuleOverrideEntity(
+    @PrimaryKey val ruleId: String,
     val enabled: Boolean
 )
 
@@ -73,6 +94,12 @@ interface SightingDao {
     @Query("SELECT * FROM sightings ORDER BY timestampMs DESC")
     suspend fun getAllSnapshot(): List<SightingEntity>
 
+    @Query("SELECT COUNT(*) FROM sightings")
+    fun observeCount(): Flow<Int>
+
+    @Query("SELECT * FROM sightings WHERE speedMph < :maxSpeedMph AND latitude IS NOT NULL AND timestampMs >= :sinceMs")
+    suspend fun getSlowSightingsSince(maxSpeedMph: Float, sinceMs: Long): List<SightingEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: SightingEntity): Long
 
@@ -92,23 +119,66 @@ interface CustomSignatureDao {
     suspend fun deleteById(id: String)
 }
 
+@Dao
+interface RuleOverrideDao {
+    @Query("SELECT * FROM rule_overrides")
+    fun observeAll(): Flow<List<RuleOverrideEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: RuleOverrideEntity)
+
+    @Query("DELETE FROM rule_overrides WHERE ruleId = :ruleId")
+    suspend fun delete(ruleId: String)
+}
+
 @Database(
     entities = [
         LockoutEntity::class,
         SightingEntity::class,
-        CustomSignatureEntity::class
+        CustomSignatureEntity::class,
+        RuleOverrideEntity::class
     ],
-    version = 1,
-    exportSchema = false
+    version = 2,
+    exportSchema = true
 )
 abstract class SentinelDatabase : RoomDatabase() {
     abstract fun lockoutDao(): LockoutDao
     abstract fun sightingDao(): SightingDao
     abstract fun customSignatureDao(): CustomSignatureDao
+    abstract fun ruleOverrideDao(): RuleOverrideDao
 
     companion object {
         @Volatile
         private var instance: SentinelDatabase? = null
+
+        /**
+         * v1 -> v2:
+         *  - custom_signatures gains allowedSourcesCsv;
+         *  - new rule_overrides table; v1 stored full stale copies of built-in rules in
+         *    custom_signatures whenever the user toggled them, so those rows become plain
+         *    enabled/disabled overrides and are removed from custom_signatures;
+         *  - sightings gains observedName / ruleId / matchEvidence and an index on timestampMs.
+         */
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrationStatements(DefaultSignatureCatalog.defaultRuleIds).forEach { db.execSQL(it) }
+            }
+        }
+
+        /** Exposed for the JVM migration test. */
+        fun migrationStatements(builtInRuleIds: Collection<String>): List<String> {
+            val idList = builtInRuleIds.joinToString(",") { "'" + it.replace("'", "''") + "'" }
+            return listOf(
+                "ALTER TABLE `custom_signatures` ADD COLUMN `allowedSourcesCsv` TEXT NOT NULL DEFAULT 'BLE,WIFI'",
+                "CREATE TABLE IF NOT EXISTS `rule_overrides` (`ruleId` TEXT NOT NULL, `enabled` INTEGER NOT NULL, PRIMARY KEY(`ruleId`))",
+                "INSERT OR REPLACE INTO `rule_overrides` (`ruleId`, `enabled`) SELECT `id`, `enabled` FROM `custom_signatures` WHERE `id` IN ($idList)",
+                "DELETE FROM `custom_signatures` WHERE `id` IN ($idList)",
+                "ALTER TABLE `sightings` ADD COLUMN `observedName` TEXT",
+                "ALTER TABLE `sightings` ADD COLUMN `ruleId` TEXT",
+                "ALTER TABLE `sightings` ADD COLUMN `matchEvidence` TEXT",
+                "CREATE INDEX IF NOT EXISTS `index_sightings_timestampMs` ON `sightings` (`timestampMs`)"
+            )
+        }
 
         fun getInstance(context: Context): SentinelDatabase {
             return instance ?: synchronized(this) {
@@ -117,7 +187,7 @@ abstract class SentinelDatabase : RoomDatabase() {
                     SentinelDatabase::class.java,
                     "sentinel_r8.db"
                 )
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(MIGRATION_1_2)
                     .build()
                     .also { instance = it }
             }

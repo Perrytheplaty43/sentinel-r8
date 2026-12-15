@@ -9,7 +9,6 @@ plugins {
 android {
     namespace = "com.sentinelr8"
     compileSdk = 35
-    buildToolsVersion = "34.0.0"
 
     defaultConfig {
         applicationId = "com.sentinelr8"
@@ -56,6 +55,15 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    sourceSets {
+        // Exported Room schemas are read by the JVM migration test.
+        getByName("test").resources.srcDir("$projectDir/schemas")
+    }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -90,4 +98,6 @@ dependencies {
     // Unit testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    // Real SQLite for the Room migration test (Room's own compiler already pulls this version).
+    testImplementation("org.xerial:sqlite-jdbc:3.41.2.2")
 }

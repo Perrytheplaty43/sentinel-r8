@@ -149,7 +149,8 @@ class DefaultSignatureCatalogTest {
         val batteryMatch = SignatureMatcher.match(flockBatteryMfg, defaultRules)
         assertNotNull(batteryMatch)
         assertEquals("flock_battery_ble", batteryMatch?.id)
-        assertEquals(ConfidenceLevel.MEDIUM, batteryMatch?.baseConfidence)
+        // 0x09C8 is registered to XUNTONG (a generic BLE module maker), not Flock: LOW on its own.
+        assertEquals(ConfidenceLevel.LOW, batteryMatch?.baseConfidence)
         assertEquals(ThreatCategory.FIXED_ALPR, batteryMatch?.category)
     }
 
@@ -352,7 +353,7 @@ class DefaultSignatureCatalogTest {
                 defaultRules
             )?.id
         )
-        // Utility 00:16:ED, Digital Ally 00:23:BD, SafeFleet/Coban 00:1B:C5:0B:4, Pro-Vision 9C:83:BF, i-PRO D4:2D:C5
+        // Utility 00:16:ED, Digital Ally 00:23:BD, Safe Fleet/Safety Vision E4:1E:0A:B, Pro-Vision 9C:83:BF, i-PRO D4:2D:C5
         assertEquals(
             "utility_bodyworn_ble",
             SignatureMatcher.match(
@@ -370,9 +371,16 @@ class DefaultSignatureCatalogTest {
         assertEquals(
             "safefleet_coban_video",
             SignatureMatcher.match(
-                RawSignalObservation(macOrId = "00:1B:C5:0B:49:11", nameOrSsid = null, rssi = -75, source = SignalSource.WIFI),
+                RawSignalObservation(macOrId = "E4:1E:0A:B1:22:33", nameOrSsid = null, rssi = -75, source = SignalSource.WIFI),
                 defaultRules
             )?.id
+        )
+        // 00:1B:C5:0B:4 is registered to "Coban Srl" (an unrelated company), so it must not match.
+        assertNull(
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "00:1B:C5:0B:49:11", nameOrSsid = null, rssi = -75, source = SignalSource.WIFI),
+                defaultRules
+            )
         )
         assertEquals(
             "provision_video",
@@ -542,5 +550,77 @@ class DefaultSignatureCatalogTest {
             source = SignalSource.WIFI
         )
         assertEquals("sierra_airlink_router", SignatureMatcher.match(sierraNewOui, defaultRules)?.id)
+    }
+
+    @Test
+    fun everydayNamesFromTheFieldDoNotMatch() {
+        // Real-world names that matched the old unanchored regexes.
+        val wifiNames = listOf(
+            "HelpRequest", "Kelpr-Guest", "ALPRazolam", "Fleetwood RV", "FleetPass", "AB3 Speaker",
+            "WatchGuard", "MDTechWiFi", "AmdTV", "R7000", "R6400 Home", "E1200", "Flocktown Cafe",
+            "Penguin42", "Edge HD TV", "Focus H2", "SmartReach", "Coban HQ", "EVO HD Cam", "bc-03 bike",
+            "NETGEAR38", "xfinitywifi", "DIRECT-roku-123", "Starbucks WiFi", "Tesla Model 3"
+        )
+        for (name in wifiNames) {
+            for (source in listOf(SignalSource.WIFI, SignalSource.BLE)) {
+                val hit = SignatureMatcher.match(
+                    RawSignalObservation(macOrId = "02:00:00:00:00:01", nameOrSsid = name, rssi = -60, source = source),
+                    defaultRules
+                )
+                assertNull("'$name' ($source) should not match, got ${hit?.id}", hit)
+            }
+        }
+    }
+
+    @Test
+    fun builtInNameOnlyMatchesAreDowngradedAndEvidenceIsReported() {
+        val obs = RawSignalObservation(macOrId = "02:00:00:00:00:02", nameOrSsid = "Axon-Body-4", rssi = -60, source = SignalSource.BLE)
+        val result = SignatureMatcher.matchDetailed(obs, defaultRules)
+        assertNotNull(result)
+        assertEquals(com.sentinelr8.domain.model.MatchEvidence.NAME, result!!.evidence)
+        assertEquals(
+            SignatureMatcher.confidenceRank(result.rule.baseConfidence) - 1,
+            SignatureMatcher.confidenceRank(result.effectiveConfidence)
+        )
+
+        val byMfg = SignatureMatcher.matchDetailed(
+            obs.copy(nameOrSsid = null, manufacturerIds = listOf(0x034D)), defaultRules
+        )
+        assertEquals(com.sentinelr8.domain.model.MatchEvidence.MANUFACTURER_ID, byMfg?.evidence)
+        assertEquals(byMfg?.rule?.baseConfidence, byMfg?.effectiveConfidence)
+    }
+
+    @Test
+    fun ouiIsIgnoredForRandomBleAddresses() {
+        val publicAddr = RawSignalObservation(macOrId = "00:30:44:11:22:33", nameOrSsid = null, rssi = -60, source = SignalSource.BLE)
+        val randomAddr = publicAddr.copy(isRandomAddress = true)
+        val rules = listOf(
+            SignatureRule(
+                id = "oui-rule", label = "OUI", vendor = "v", category = ThreatCategory.MOBILE_PATROL_ROUTER,
+                baseConfidence = ConfidenceLevel.MEDIUM, ouiPrefixes = listOf("00:30:44")
+            )
+        )
+        assertEquals("oui-rule", SignatureMatcher.match(publicAddr, rules)?.id)
+        assertNull("A random address has no real OUI", SignatureMatcher.match(randomAddr, rules))
+    }
+
+    @Test
+    fun validatesUserInput() {
+        assertNull(SignatureMatcher.validateRegex("(?i)^unit[-_ ]?[0-9]+$"))
+        assertNotNull(SignatureMatcher.validateRegex("(unclosed"))
+        assertEquals("003044", SignatureMatcher.normalizeOuiPrefix("00:30:44"))
+        assertEquals("E41E0AB", SignatureMatcher.normalizeOuiPrefix("e4-1e-0a-b"))
+        assertNull(SignatureMatcher.normalizeOuiPrefix("00:30"))
+        assertNull(SignatureMatcher.normalizeOuiPrefix("zz:zz:zz"))
+    }
+
+    @Test
+    fun everyBuiltInRegexCompilesAndIdsAreUnique() {
+        val ids = defaultRules.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+        assertEquals(ids.toSet(), DefaultSignatureCatalog.defaultRuleIds)
+        defaultRules.forEach { rule ->
+            rule.ssidOrNameRegex?.let { assertNull("${rule.id}: ${SignatureMatcher.validateRegex(it)}", SignatureMatcher.validateRegex(it)) }
+        }
     }
 }

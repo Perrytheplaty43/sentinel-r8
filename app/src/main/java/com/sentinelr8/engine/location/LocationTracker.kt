@@ -2,13 +2,19 @@ package com.sentinelr8.engine.location
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,8 +32,104 @@ data class LocationUpdate(
     val speedMph: Float,
     val bearingDegrees: Float,
     val accuracyMeters: Float,
-    val timestampMs: Long = System.currentTimeMillis()
+    val timestampMs: Long = System.currentTimeMillis(),
+    /** False when bearing is meaningless (stopped / crawling or never reported). */
+    val headingValid: Boolean = false,
+    val provider: String = LocationManager.GPS_PROVIDER
 )
+
+/** Raw fix as delivered by a provider; plain values so [LocationFixMerger] is JVM-testable. */
+data class RawFix(
+    val provider: String,
+    val latitude: Double,
+    val longitude: Double,
+    val speedMps: Float?,
+    val bearingDegrees: Float?,
+    val accuracyMeters: Float?,
+    /** Monotonic receive time (elapsedRealtime) in ms. */
+    val elapsedMs: Long,
+    /** Wall-clock receive time in ms. */
+    val wallMs: Long
+)
+
+/**
+ * Merges GPS and network fixes so a speed-less network fix can never knock speed to 0 at highway
+ * speed (which used to flicker Quiet Ride on), and so a coarse network position never overrides a
+ * fresh GPS one.
+ */
+class LocationFixMerger(
+    private val gpsPreferenceWindowMs: Long = 5_000L,
+    private val speedHoldMs: Long = 10_000L,
+    private val headingMinMph: Float = 5f
+) {
+    private var lastGpsElapsedMs: Long? = null
+    private var lastAccepted: RawFix? = null
+    private var lastSpeedMph: Float = 0f
+    private var lastSpeedElapsedMs: Long? = null
+    private var lastBearing: Float? = null
+
+    fun reset() {
+        lastGpsElapsedMs = null
+        lastAccepted = null
+        lastSpeedMph = 0f
+        lastSpeedElapsedMs = null
+        lastBearing = null
+    }
+
+    /** Returns the merged update, or null when the fix should be ignored. */
+    fun accept(fix: RawFix): LocationUpdate? {
+        val isGps = fix.provider == LocationManager.GPS_PROVIDER
+        val gpsAge = lastGpsElapsedMs?.let { fix.elapsedMs - it }
+        if (!isGps && gpsAge != null && gpsAge in 0..gpsPreferenceWindowMs) {
+            return null
+        }
+
+        val prev = lastAccepted
+        val measuredMph: Float? = when {
+            fix.speedMps != null -> (fix.speedMps * MPS_TO_MPH).coerceAtLeast(0f)
+            prev != null && (fix.elapsedMs - prev.elapsedMs) in 500L..10_000L &&
+                (fix.accuracyMeters ?: 50f) <= 25f && (prev.accuracyMeters ?: 50f) <= 25f -> {
+                val meters = GeoMath.distanceMeters(prev.latitude, prev.longitude, fix.latitude, fix.longitude)
+                val seconds = (fix.elapsedMs - prev.elapsedMs) / 1000.0
+                (meters / seconds * MPS_TO_MPH).toFloat()
+            }
+            else -> null
+        }
+        val speedMph: Float = when {
+            measuredMph != null -> {
+                lastSpeedMph = measuredMph
+                lastSpeedElapsedMs = fix.elapsedMs
+                measuredMph
+            }
+            // No speed in this fix: hold the last measured speed briefly instead of reporting 0.
+            lastSpeedElapsedMs != null && fix.elapsedMs - lastSpeedElapsedMs!! <= speedHoldMs -> lastSpeedMph
+            else -> 0f
+        }
+
+        if (fix.bearingDegrees != null && speedMph >= headingMinMph) {
+            lastBearing = ((fix.bearingDegrees % 360f) + 360f) % 360f
+        }
+        val headingValid = lastBearing != null && speedMph >= headingMinMph
+
+        if (isGps) lastGpsElapsedMs = fix.elapsedMs
+        lastAccepted = fix
+
+        return LocationUpdate(
+            latitude = fix.latitude,
+            longitude = fix.longitude,
+            speedMph = speedMph,
+            bearingDegrees = lastBearing ?: 0f,
+            accuracyMeters = fix.accuracyMeters ?: 50f,
+            timestampMs = fix.wallMs,
+            headingValid = headingValid,
+            provider = fix.provider
+        )
+    }
+
+    companion object {
+        const val MPS_TO_MPH = 2.2369363f
+    }
+}
 
 /**
  * Pure Kotlin geographic math utilities safe to call from JVM unit tests without Android runtime.
@@ -74,8 +176,17 @@ class LocationTracker(
     private val _location = MutableStateFlow<LocationUpdate?>(null)
     val location: StateFlow<LocationUpdate?> = _location.asStateFlow()
 
+    private val _locationEnabled = MutableStateFlow(true)
+    /** Mirrors the system Location toggle; BLE and Wi-Fi scans return nothing while it is off. */
+    val locationEnabled: StateFlow<Boolean> = _locationEnabled.asStateFlow()
+
+    private val merger = LocationFixMerger()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var activeListener: LocationListener? = null
-    private var isTracking = false
+    private var providersReceiver: BroadcastReceiver? = null
+    private var onUpdateCallback: ((LocationUpdate) -> Unit)? = null
+    private val registeredProviders = mutableSetOf<String>()
+    private var wanted = false
 
     fun hasLocationPermission(): Boolean {
         val fine = ContextCompat.checkSelfPermission(
@@ -89,120 +200,178 @@ class LocationTracker(
         return fine || coarse
     }
 
-    @SuppressLint("MissingPermission")
-    fun start(onUpdate: ((LocationUpdate) -> Unit)? = null): Boolean {
-        if (isTracking) return true
-        if (!hasLocationPermission()) {
-            Log.w(TAG, "Missing location permissions; skipping LocationTracker start")
-            return false
-        }
-
+    fun isLocationServiceEnabled(): Boolean {
         val manager = locationManager ?: return false
-
-        val listener = object : LocationListener {
-            override fun onLocationChanged(loc: Location) {
-                val update = loc.toLocationUpdate()
-                _location.value = update
-                onUpdate?.invoke(update)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                manager.isLocationEnabled
+            } else {
+                manager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                    manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
             }
+        } catch (_: Throwable) {
+            false
+        }
+    }
 
-            @Deprecated("Deprecated in Android API 29")
-            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
-            override fun onProviderEnabled(provider: String) = Unit
-            override fun onProviderDisabled(provider: String) = Unit
+    /**
+     * Starts tracking. Returns true if at least one provider is registered now; if none is (e.g.
+     * Location toggle off) tracking stays armed and providers are registered as soon as they
+     * become available.
+     */
+    fun start(onUpdate: ((LocationUpdate) -> Unit)? = null): Boolean {
+        runOnMain {
+            if (wanted) return@runOnMain
+            wanted = true
+            onUpdateCallback = onUpdate
+            merger.reset()
+            registerProvidersReceiver()
+            refreshProviders()
+            seedLastKnown()
+        }
+        return hasLocationPermission()
+    }
+
+    fun stop() {
+        runOnMain {
+            wanted = false
+            onUpdateCallback = null
+            unregisterAllProviders()
+            providersReceiver?.let { r ->
+                try {
+                    context.unregisterReceiver(r)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Error unregistering providers receiver", t)
+                }
+            }
+            providersReceiver = null
+        }
+    }
+
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
+    }
+
+    private val listener = object : LocationListener {
+        override fun onLocationChanged(loc: Location) {
+            val update = merger.accept(loc.toRawFix()) ?: return
+            _location.value = update
+            onUpdateCallback?.invoke(update)
         }
 
-        var registeredAny = false
-        val looper = Looper.getMainLooper()
+        @Deprecated("Deprecated in Android API 29")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+        override fun onProviderEnabled(provider: String) {
+            refreshProviders()
+        }
+        override fun onProviderDisabled(provider: String) {
+            refreshProviders()
+        }
+    }
 
+    private fun registerProvidersReceiver() {
+        if (providersReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                refreshProviders()
+            }
+        }
+        val filter = IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION).apply {
+            addAction(LocationManager.MODE_CHANGED_ACTION)
+        }
         try {
-            if (manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                manager.requestLocationUpdates(
-                    LocationManager.GPS_PROVIDER,
-                    1_000L,
-                    0f,
-                    listener,
-                    looper
-                )
-                registeredAny = true
-            }
+            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            providersReceiver = receiver
         } catch (t: Throwable) {
-            Log.w(TAG, "Unable to request GPS_PROVIDER updates", t)
+            Log.w(TAG, "Unable to register providers receiver", t)
         }
+    }
 
+    @SuppressLint("MissingPermission")
+    private fun refreshProviders() {
+        _locationEnabled.value = isLocationServiceEnabled()
+        if (!wanted) return
+        val manager = locationManager ?: return
+        if (!hasLocationPermission()) {
+            unregisterAllProviders()
+            return
+        }
+        val desired = listOf(
+            LocationManager.GPS_PROVIDER to 1_000L,
+            LocationManager.NETWORK_PROVIDER to 2_000L
+        )
+        for ((provider, intervalMs) in desired) {
+            val enabled = runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
+            if (enabled && provider !in registeredProviders) {
+                try {
+                    manager.requestLocationUpdates(provider, intervalMs, 0f, listener, Looper.getMainLooper())
+                    registeredProviders += provider
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Unable to request $provider updates", t)
+                }
+            }
+        }
+        activeListener = if (registeredProviders.isNotEmpty()) listener else null
+    }
+
+    private fun unregisterAllProviders() {
+        if (registeredProviders.isEmpty() && activeListener == null) return
         try {
-            if (manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                manager.requestLocationUpdates(
-                    LocationManager.NETWORK_PROVIDER,
-                    2_000L,
-                    0f,
-                    listener,
-                    looper
-                )
-                registeredAny = true
-            }
+            locationManager?.removeUpdates(listener)
         } catch (t: Throwable) {
-            Log.w(TAG, "Unable to request NETWORK_PROVIDER updates", t)
+            Log.w(TAG, "Error removing location updates", t)
         }
+        registeredProviders.clear()
+        activeListener = null
+    }
 
-        // Seed with best last known location immediately
+    @SuppressLint("MissingPermission")
+    private fun seedLastKnown() {
+        val manager = locationManager ?: return
+        if (!hasLocationPermission()) return
         try {
             val lastGps = runCatching { manager.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
             val lastNet = runCatching { manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
-            val best = pickBetterLocation(lastGps, lastNet)
-            if (best != null) {
-                val update = best.toLocationUpdate()
-                _location.value = update
-                onUpdate?.invoke(update)
-            }
+            val best = pickBetterLocation(lastGps, lastNet) ?: return
+            // Only seed position; a stale seed must not look like a fresh fix, so it carries its
+            // original fix time and no speed.
+            val ageMs = (SystemClock.elapsedRealtimeNanos() - best.elapsedRealtimeNanos) / 1_000_000L
+            val update = LocationUpdate(
+                latitude = best.latitude,
+                longitude = best.longitude,
+                speedMph = 0f,
+                bearingDegrees = 0f,
+                accuracyMeters = if (best.hasAccuracy()) best.accuracy else 50f,
+                timestampMs = System.currentTimeMillis() - ageMs.coerceAtLeast(0L),
+                headingValid = false,
+                provider = best.provider ?: LocationManager.NETWORK_PROVIDER
+            )
+            _location.value = update
+            onUpdateCallback?.invoke(update)
         } catch (t: Throwable) {
             Log.w(TAG, "Error reading lastKnownLocation", t)
         }
-
-        if (registeredAny) {
-            activeListener = listener
-            isTracking = true
-        }
-        return registeredAny
     }
 
-    @SuppressLint("MissingPermission")
-    fun stop() {
-        val listener = activeListener
-        activeListener = null
-        isTracking = false
-        if (listener != null) {
-            try {
-                locationManager?.removeUpdates(listener)
-            } catch (t: Throwable) {
-                Log.w(TAG, "Error stopping LocationTracker", t)
-            }
-        }
-    }
-
-    private fun Location.toLocationUpdate(): LocationUpdate {
-        val mph = if (hasSpeed()) speed * MPS_TO_MPH else 0f
-        val bearing = if (hasBearing()) bearing else (_location.value?.bearingDegrees ?: 0f)
-        val acc = if (hasAccuracy()) accuracy else 50f
-        return LocationUpdate(
-            latitude = latitude,
-            longitude = longitude,
-            speedMph = mph.coerceAtLeast(0f),
-            bearingDegrees = ((bearing % 360f) + 360f) % 360f,
-            accuracyMeters = acc,
-            timestampMs = System.currentTimeMillis()
-        )
-    }
+    private fun Location.toRawFix(): RawFix = RawFix(
+        provider = provider ?: LocationManager.GPS_PROVIDER,
+        latitude = latitude,
+        longitude = longitude,
+        speedMps = if (hasSpeed()) speed else null,
+        bearingDegrees = if (hasBearing()) bearing else null,
+        accuracyMeters = if (hasAccuracy()) accuracy else null,
+        elapsedMs = SystemClock.elapsedRealtime(),
+        wallMs = System.currentTimeMillis()
+    )
 
     private fun pickBetterLocation(a: Location?, b: Location?): Location? {
         if (a == null) return b
         if (b == null) return a
-        return if (a.time >= b.time) a else b
+        return if (a.elapsedRealtimeNanos >= b.elapsedRealtimeNanos) a else b
     }
 
     companion object {
         private const val TAG = "LocationTracker"
-        private const val MPS_TO_MPH = 2.2369363f
 
         fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double =
             GeoMath.distanceMeters(lat1, lon1, lat2, lon2)

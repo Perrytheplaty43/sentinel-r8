@@ -1,7 +1,12 @@
 package com.sentinelr8
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
@@ -22,7 +27,9 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -40,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sentinelr8.service.SentinelServiceController
@@ -90,19 +98,47 @@ private fun SentinelRootApp(
     val hudState by SentinelServiceController.hudState.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableStateOf(SentinelTab.HUD) }
     var pendingStartAfterPermission by remember { mutableStateOf(false) }
+    var permissionProblem by remember { mutableStateOf<String?>(null) }
 
     val requiredPermissions = remember { buildRequiredPermissions() }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        val anyGranted = results.values.any { it }
-        if (pendingStartAfterPermission && anyGranted) {
-            pendingStartAfterPermission = false
-            SentinelServiceController.startScanning(context)
-        } else {
-            pendingStartAfterPermission = false
+    ) { _ ->
+        val wantedStart = pendingStartAfterPermission
+        pendingStartAfterPermission = false
+        // Scanning needs precise location: without it Wi-Fi results are empty, BLE results are
+        // withheld and the location-type foreground service cannot start.
+        if (hasFineLocation(context)) {
+            if (wantedStart) SentinelServiceController.startScanning(context)
+        } else if (wantedStart) {
+            val activity = context as? Activity
+            val permanentlyDenied = activity != null &&
+                !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_FINE_LOCATION)
+            permissionProblem = if (permanentlyDenied) {
+                "Precise location was denied. Sentinel R8 needs it to receive BLE and Wi-Fi scan results. " +
+                    "Open App settings > Permissions > Location and choose \"Allow only while using the app\" with Precise on."
+            } else {
+                "Precise location is required to scan. Tap START again and allow precise location."
+            }
         }
+    }
+
+    permissionProblem?.let { message ->
+        AlertDialog(
+            onDismissRequest = { permissionProblem = null },
+            title = { Text("Location permission needed") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = {
+                    permissionProblem = null
+                    openAppSettings(context)
+                }) { Text("APP SETTINGS") }
+            },
+            dismissButton = {
+                TextButton(onClick = { permissionProblem = null }) { Text("CLOSE") }
+            }
+        )
     }
 
     // Request missing permissions once on initial launch for smooth Pixel 10a onboarding
@@ -187,15 +223,25 @@ private fun SentinelRootApp(
                             if (missing.isNotEmpty()) {
                                 pendingStartAfterPermission = true
                                 permissionLauncher.launch(missing.toTypedArray())
-                            } else {
+                            } else if (hasFineLocation(context)) {
                                 SentinelServiceController.startScanning(context)
                             }
                         }
                     },
                     onToggleMasterMute = { SentinelServiceController.toggleMasterMute() },
                     onToggleWaze = { enabled -> SentinelServiceController.toggleWaze(enabled) },
-                    onMuteThreat = { mac -> SentinelServiceController.muteThreatTemporarily(mac) },
-                    onLockoutThreat = { threat -> SentinelServiceController.lockoutThreat(threat) },
+                    onMuteThreat = { mac -> SentinelServiceController.toggleThreatMute(mac) },
+                    onLockoutThreat = { threat ->
+                        when (SentinelServiceController.lockoutThreat(threat)) {
+                            com.sentinelr8.service.LockoutResult.PENDING_GPS -> android.widget.Toast.makeText(
+                                context, "No GPS fix yet: lockout will be saved at the next fix", android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            com.sentinelr8.service.LockoutResult.REMOVED -> android.widget.Toast.makeText(
+                                context, "Lockout removed", android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            else -> Unit
+                        }
+                    },
                     onTriggerTestAlert = { SentinelServiceController.triggerTestAlert() }
                 )
 
@@ -214,6 +260,16 @@ private fun SentinelRootApp(
             }
         }
     }
+}
+
+private fun hasFineLocation(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+
+fun openAppSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
 }
 
 private fun buildRequiredPermissions(): Array<String> {

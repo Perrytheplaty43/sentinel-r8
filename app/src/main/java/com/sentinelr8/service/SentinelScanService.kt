@@ -1,35 +1,46 @@
 package com.sentinelr8.service
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.sentinelr8.MainActivity
-import com.sentinelr8.SentinelApp
+import com.sentinelr8.data.LockoutSuggestion
+import com.sentinelr8.data.SentinelRepository
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.LockoutEntry
+import com.sentinelr8.domain.model.RawSignalObservation
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SentinelSettings
-import com.sentinelr8.domain.model.SightingRecord
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.SignatureRule
 import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
 import com.sentinelr8.engine.audio.SentinelAudioEngine
 import com.sentinelr8.engine.crowd.WazeCrowdClient
+import com.sentinelr8.engine.intelligence.FusionSnapshot
+import com.sentinelr8.engine.intelligence.ObservationOutcome
+import com.sentinelr8.engine.intelligence.SightingAccumulator
 import com.sentinelr8.engine.intelligence.ThreatFusionEngine
+import com.sentinelr8.engine.location.GeoMath
 import com.sentinelr8.engine.location.LocationTracker
+import com.sentinelr8.engine.location.LocationUpdate
 import com.sentinelr8.engine.scanner.BleThreatScanner
 import com.sentinelr8.engine.scanner.WifiThreatScanner
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +48,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,23 +58,55 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 
+enum class LockoutResult { SAVED, PENDING_GPS, REMOVED }
+
+/**
+ * App-wide controller. Bound to the repository at process start ([bind]) so settings, rules and
+ * lockouts are correct before the service ever runs; the repository is the single source of truth.
+ */
 object SentinelServiceController {
     private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _hudState = MutableStateFlow(SentinelHudState())
     val hudState: StateFlow<SentinelHudState> = _hudState.asStateFlow()
 
+    private val _rules = MutableStateFlow(DefaultSignatureCatalog.defaultRules)
+    val rules: StateFlow<List<SignatureRule>> = _rules.asStateFlow()
+
     internal val fusionEngine = ThreatFusionEngine()
-    internal var latestLockouts: List<LockoutEntry> = emptyList()
-    internal var latestRules: List<SignatureRule> = DefaultSignatureCatalog.defaultRules
-    internal var latestWazeAlerts: List<DetectedThreat> = emptyList()
 
-    @Volatile
-    internal var activeService: SentinelScanService? = null
+    @Volatile internal var latestLockouts: List<LockoutEntry> = emptyList()
+    @Volatile internal var latestWazeAlerts: List<DetectedThreat> = emptyList()
+    @Volatile internal var activeService: SentinelScanService? = null
 
+    private var repository: SentinelRepository? = null
+    private val pendingLockouts = mutableListOf<DetectedThreat>()
     private var testAlertCleanupJob: Job? = null
+
+    val latestRules: List<SignatureRule> get() = _rules.value
+
+    fun bind(repo: SentinelRepository) {
+        if (repository != null) return
+        repository = repo
+        _hudState.update { it.copy(settings = repo.currentSettings()) }
+
+        controllerScope.launch {
+            repo.observeSettings().collect { settings ->
+                _hudState.update { it.copy(settings = settings) }
+                activeService?.onSettingsChanged()
+            }
+        }
+        controllerScope.launch {
+            repo.observeLockouts().collect { lockouts ->
+                latestLockouts = lockouts
+                refreshHudFromEngine()
+            }
+        }
+        controllerScope.launch {
+            repo.observeEffectiveRules().collect { rules -> _rules.value = rules }
+        }
+    }
 
     fun startScanning(context: Context) {
         val intent = Intent(context, SentinelScanService::class.java).apply {
@@ -71,6 +116,10 @@ object SentinelServiceController {
     }
 
     fun stopScanning(context: Context) {
+        if (activeService == null) {
+            _hudState.update { it.copy(isScanning = false) }
+            return
+        }
         val intent = Intent(context, SentinelScanService::class.java).apply {
             action = SentinelScanService.ACTION_STOP
         }
@@ -82,28 +131,73 @@ object SentinelServiceController {
     }
 
     fun toggleMasterMute() {
-        updateSettings { it.copy(masterMuted = !it.masterMuted) }
+        val target = !_hudState.value.settings.masterMuted
+        updateSettings { it.copy(masterMuted = target) }
     }
 
-    fun muteThreatTemporarily(macOrId: String) {
-        fusionEngine.muteThreatTemporarily(macOrId)
+    /** Tap once to mute for 5 minutes; tap again to unmute. */
+    fun toggleThreatMute(macOrId: String) {
+        if (fusionEngine.isMuted(macOrId)) fusionEngine.unmuteThreat(macOrId) else fusionEngine.muteThreatTemporarily(macOrId)
         refreshHudFromEngine()
     }
 
-    fun lockoutThreat(threat: DetectedThreat) {
+    /**
+     * Toggles a lockout: removes it when the threat is already locked out here, otherwise saves
+     * one at the threat's peak position. Without any GPS fix the lockout is queued and saved at
+     * the next fix instead of being stored at 0,0.
+     */
+    fun lockoutThreat(threat: DetectedThreat): LockoutResult {
         val state = _hudState.value
-        val entry = LockoutEntry(
-            macOrId = threat.macOrId.uppercase(Locale.US),
-            label = threat.displayName,
-            latitude = threat.latitude ?: state.currentLatitude ?: 0.0,
-            longitude = threat.longitude ?: state.currentLongitude ?: 0.0,
-            radiusMeters = state.settings.lockoutRadiusMeters
-        )
+        val radius = state.settings.lockoutRadiusMeters
+        val mac = threat.macOrId.uppercase(Locale.US)
+
+        val here = usablePosition(state)
+        val existing = latestLockouts.filter { l ->
+            l.macOrId.equals(mac, ignoreCase = true) && (here == null ||
+                GeoMath.distanceMeters(here.first, here.second, l.latitude, l.longitude) <= l.radiusMeters)
+        }
+        if (threat.isLockedOut && existing.isNotEmpty()) {
+            latestLockouts = latestLockouts - existing.toSet()
+            refreshHudFromEngine()
+            controllerScope.launch {
+                existing.forEach { l -> runCatching { repository?.deleteLockout(l.id) } }
+            }
+            return LockoutResult.REMOVED
+        }
+        if (existing.isNotEmpty()) return LockoutResult.SAVED
+
+        val lat = threat.peakLatitude ?: threat.latitude ?: here?.first
+        val lng = threat.peakLongitude ?: threat.longitude ?: here?.second
+        if (lat == null || lng == null) {
+            synchronized(pendingLockouts) {
+                if (pendingLockouts.none { it.macOrId.equals(mac, true) }) pendingLockouts += threat
+                _hudState.update { it.copy(pendingLockoutCount = pendingLockouts.size) }
+            }
+            return LockoutResult.PENDING_GPS
+        }
+        saveLockout(mac, threat.displayName, lat, lng, radius)
+        return LockoutResult.SAVED
+    }
+
+    fun lockoutTopThreat(): LockoutResult? {
+        val top = _hudState.value.topThreat ?: return null
+        if (top.source == SignalSource.WAZE) return null
+        return lockoutThreat(top.copy(isLockedOut = false))
+    }
+
+    fun acceptLockoutSuggestion(s: LockoutSuggestion) {
+        saveLockout(s.macOrId, s.label, s.latitude, s.longitude, _hudState.value.settings.lockoutRadiusMeters)
+    }
+
+    suspend fun lockoutSuggestions(): List<LockoutSuggestion> =
+        repository?.suggestLockouts(latestLockouts, _hudState.value.settings.lockoutRadiusMeters) ?: emptyList()
+
+    private fun saveLockout(mac: String, label: String, lat: Double, lng: Double, radius: Double) {
+        val entry = LockoutEntry(macOrId = mac, label = label, latitude = lat, longitude = lng, radiusMeters = radius)
         latestLockouts = latestLockouts + entry
         refreshHudFromEngine()
-
         controllerScope.launch {
-            runCatching { SentinelApp.repository.addLockout(entry) }
+            runCatching { repository?.addLockout(entry) }
                 .onFailure { Log.w(TAG, "Failed to persist lockout", it) }
         }
     }
@@ -118,13 +212,35 @@ object SentinelServiceController {
     }
 
     fun updateSettings(transform: (SentinelSettings) -> SentinelSettings) {
-        val updated = transform(_hudState.value.settings)
+        val repo = repository
+        val updated = repo?.updateSettings(transform) ?: transform(_hudState.value.settings)
         _hudState.update { it.copy(settings = updated) }
         refreshHudFromEngine()
+    }
 
-        controllerScope.launch {
-            runCatching { SentinelApp.repository.updateSettings(transform) }
-                .onFailure { Log.w(TAG, "Failed to persist settings", it) }
+    internal fun onLocationUpdate(loc: LocationUpdate) {
+        _hudState.update { state ->
+            state.copy(
+                speedMph = loc.speedMph,
+                headingDegrees = loc.bearingDegrees,
+                headingValid = loc.headingValid,
+                currentLatitude = loc.latitude,
+                currentLongitude = loc.longitude,
+                locationTimestampMs = loc.timestampMs
+            )
+        }
+        val fresh = System.currentTimeMillis() - loc.timestampMs <= GPS_FRESH_MS
+        if (fresh) {
+            val queued = synchronized(pendingLockouts) {
+                pendingLockouts.toList().also { pendingLockouts.clear() }
+            }
+            if (queued.isNotEmpty()) {
+                _hudState.update { it.copy(pendingLockoutCount = 0) }
+                queued.forEach { t ->
+                    saveLockout(t.macOrId.uppercase(Locale.US), t.displayName, loc.latitude, loc.longitude,
+                        _hudState.value.settings.lockoutRadiusMeters)
+                }
+            }
         }
     }
 
@@ -147,8 +263,8 @@ object SentinelServiceController {
             lastSeenMs = now,
             latitude = state.currentLatitude,
             longitude = state.currentLongitude,
-            isLockedOut = false,
-            isMuted = false
+            matchEvidence = "TEST",
+            spokenLabel = "Axon signal test"
         )
         val simulatedFlock = DetectedThreat(
             id = "TEST:FLOCK_ALPR",
@@ -166,21 +282,17 @@ object SentinelServiceController {
             lastSeenMs = now,
             latitude = state.currentLatitude,
             longitude = state.currentLongitude,
-            isLockedOut = false,
-            isMuted = false
+            matchEvidence = "TEST",
+            spokenLabel = "Flock camera test"
         )
 
-        fusionEngine.injectSimulatedThreats(
-            threats = listOf(simulatedAxon, simulatedFlock),
-            durationMs = 8_000L,
-            nowMs = now
-        )
+        fusionEngine.injectSimulatedThreats(listOf(simulatedAxon, simulatedFlock), durationMs = 8_000L, nowMs = now)
         refreshHudFromEngine(triggerAudio = true)
 
         testAlertCleanupJob?.cancel()
         testAlertCleanupJob = controllerScope.launch {
             delay(8_200L)
-            refreshHudFromEngine(triggerAudio = false)
+            refreshHudFromEngine(triggerAudio = true)
         }
     }
 
@@ -188,16 +300,32 @@ object SentinelServiceController {
         _hudState.update(transform)
     }
 
-    internal fun refreshHudFromEngine(triggerAudio: Boolean = false) {
+    /** Position used for lockouts: last fix if it is within the GPS grace period, else null. */
+    private fun usablePosition(state: SentinelHudState, nowMs: Long = System.currentTimeMillis()): Pair<Double, Double>? {
+        val lat = state.currentLatitude ?: return null
+        val lng = state.currentLongitude ?: return null
+        val ts = state.locationTimestampMs ?: return null
+        return if (nowMs - ts <= LOCKOUT_GPS_GRACE_MS) lat to lng else null
+    }
+
+    internal fun evaluateNow(nowMs: Long = System.currentTimeMillis()): FusionSnapshot {
         val current = _hudState.value
-        val snapshot = fusionEngine.evaluate(
+        val pos = usablePosition(current, nowMs)
+        val gpsFresh = current.locationTimestampMs?.let { nowMs - it <= GPS_FRESH_MS } ?: false
+        return fusionEngine.evaluate(
             settings = current.settings,
             lockouts = latestLockouts,
-            currentLat = current.currentLatitude,
-            currentLng = current.currentLongitude,
+            currentLat = pos?.first,
+            currentLng = pos?.second,
             speedMph = current.speedMph,
-            wazeAlerts = latestWazeAlerts
+            wazeAlerts = latestWazeAlerts,
+            nowMs = nowMs,
+            gpsFresh = gpsFresh
         )
+    }
+
+    internal fun refreshHudFromEngine(triggerAudio: Boolean = false): FusionSnapshot {
+        val snapshot = evaluateNow()
         _hudState.update {
             it.copy(
                 activeThreats = snapshot.activeThreats,
@@ -207,15 +335,14 @@ object SentinelServiceController {
             )
         }
         if (triggerAudio) {
-            activeService?.notifyAudioForTopThreat(
-                snapshot.topThreat,
-                current.settings,
-                snapshot.quietRideActive
-            )
+            activeService?.notifyAudioForTopThreat(snapshot.topThreat, _hudState.value.settings, snapshot.quietRideActive)
         }
+        return snapshot
     }
 
     private const val TAG = "SentinelServiceCtrl"
+    const val GPS_FRESH_MS = 10_000L
+    const val LOCKOUT_GPS_GRACE_MS = 120_000L
 }
 
 class SentinelScanService : Service() {
@@ -227,24 +354,29 @@ class SentinelScanService : Service() {
     private lateinit var locationTracker: LocationTracker
     private lateinit var audioEngine: SentinelAudioEngine
     private val wazeClient = WazeCrowdClient()
+    private val sightingAccumulator = SightingAccumulator()
 
-    private val lastSightingLoggedMs = ConcurrentHashMap<String, Long>()
+    /** Packets are matched off the main thread; under a flood the oldest are dropped, never the UI. */
+    private val observationChannel = Channel<RawSignalObservation>(
+        capacity = 1024,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
+
     private var scanningStarted = false
-    private var tickJob: Job? = null
-    private var wazeJob: Job? = null
-    private var bleRefreshJob: Job? = null
+    private var jobs = mutableListOf<Job>()
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var screenReceiver: BroadcastReceiver? = null
+    private var lastNotificationKey: String? = null
 
     override fun onCreate() {
         super.onCreate()
         SentinelServiceController.activeService = this
-
         bleScanner = BleThreatScanner(this)
         wifiScanner = WifiThreatScanner(this)
         locationTracker = LocationTracker(this)
         audioEngine = SentinelAudioEngine(this)
-
         createNotificationChannel()
-        observeRepositoryState()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -255,16 +387,33 @@ class SentinelScanService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            ACTION_TOGGLE_MUTE -> {
-                SentinelServiceController.toggleMasterMute()
-                updateNotification()
+            ACTION_TOGGLE_MUTE, ACTION_LOCKOUT_TOP -> {
+                if (intent.action == ACTION_TOGGLE_MUTE) {
+                    SentinelServiceController.toggleMasterMute()
+                } else {
+                    SentinelServiceController.lockoutTopThreat()
+                }
+                if (!scanningStarted) {
+                    // Woken only by a stale notification action: don't linger as a started service.
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                updateNotification(force = true)
                 return START_STICKY
             }
             else -> {
-                startForegroundCompat(buildNotification())
-                if (!scanningStarted) {
-                    startAllScanning()
+                // ACTION_START, or a null intent when the system restarts a sticky service.
+                // startForeground must be attempted first: a service started with
+                // startForegroundService() that stops without it crashes the process.
+                val foregrounded = startForegroundCompat(buildNotification())
+                if (!foregrounded || !hasFineLocation()) {
+                    Log.w(TAG, "Cannot scan (foreground=$foregrounded, fineLocation=${hasFineLocation()}); stopping")
+                    stopAllScanning()
+                    if (foregrounded) stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                    return START_NOT_STICKY
                 }
+                if (!scanningStarted) startAllScanning()
                 return START_STICKY
             }
         }
@@ -282,90 +431,74 @@ class SentinelScanService : Service() {
         super.onDestroy()
     }
 
-    internal fun notifyAudioForTopThreat(
-        topThreat: DetectedThreat?,
-        settings: SentinelSettings,
-        quietRideActive: Boolean
-    ) {
-        audioEngine.onTopThreatUpdate(
-            threat = topThreat,
-            settings = settings,
-            quietRideActive = quietRideActive
-        )
+    internal fun notifyAudioForTopThreat(topThreat: DetectedThreat?, settings: SentinelSettings, quietRideActive: Boolean) {
+        audioEngine.onTopThreatUpdate(threat = topThreat, settings = settings, quietRideActive = quietRideActive)
     }
 
-    private fun observeRepositoryState() {
-        val repo = runCatching { SentinelApp.repository }.getOrNull() ?: return
-
-        serviceScope.launch {
-            repo.observeSettings().collect { settings ->
-                SentinelServiceController.updateHudState { it.copy(settings = settings) }
-                SentinelServiceController.refreshHudFromEngine()
-                updateNotification()
-            }
-        }
-
-        serviceScope.launch {
-            repo.observeLockouts().collect { lockouts ->
-                SentinelServiceController.latestLockouts = lockouts
-                SentinelServiceController.refreshHudFromEngine()
-            }
-        }
-
-        serviceScope.launch {
-            repo.observeCustomSignatures().collect { customRules ->
-                val merged = LinkedHashMap<String, SignatureRule>()
-                for (rule in DefaultSignatureCatalog.defaultRules) {
-                    merged[rule.id] = rule
-                }
-                for (custom in customRules) {
-                    merged[custom.id] = custom
-                }
-                SentinelServiceController.latestRules = merged.values.toList()
-            }
-        }
+    internal fun onSettingsChanged() {
+        updateNotification()
     }
+
+    private fun hasFineLocation(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun hasAnyLocation(): Boolean = hasFineLocation() ||
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+
+    private fun hasBluetoothScan(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) ==
+            PackageManager.PERMISSION_GRANTED
 
     private fun startAllScanning() {
         scanningStarted = true
-        val bleStarted = bleScanner.start { obs ->
-            handleObservation(obs)
+        acquireWakeLock()
+        registerScreenReceiver()
+
+        val bleStarted = bleScanner.start { obs -> observationChannel.trySend(obs) }
+        val wifiStarted = wifiScanner.start(serviceScope) { obs -> observationChannel.trySend(obs) }
+        locationTracker.start { loc -> SentinelServiceController.onLocationUpdate(loc) }
+
+        SentinelServiceController.updateHudState {
+            it.copy(isScanning = true, bleActive = bleStarted, wifiActive = wifiStarted)
         }
-        val wifiStarted = wifiScanner.start(serviceScope) { obs ->
-            handleObservation(obs)
-        }
-        locationTracker.start { loc ->
-            SentinelServiceController.updateHudState { state ->
-                state.copy(
-                    speedMph = loc.speedMph,
-                    headingDegrees = loc.bearingDegrees,
-                    currentLatitude = loc.latitude,
-                    currentLongitude = loc.longitude
+
+        jobs += serviceScope.launch {
+            for (obs in observationChannel) {
+                val state = SentinelServiceController.hudState.value
+                val outcome = SentinelServiceController.fusionEngine.ingest(
+                    observation = obs,
+                    settings = state.settings,
+                    rules = SentinelServiceController.latestRules,
+                    currentLat = state.currentLatitude,
+                    currentLng = state.currentLongitude
                 )
+                if (outcome == ObservationOutcome.NEW_THREAT) refreshRequests.trySend(Unit)
             }
         }
 
-        SentinelServiceController.updateHudState {
-            it.copy(
-                isScanning = true,
-                bleActive = bleStarted,
-                wifiActive = wifiStarted
-            )
+        // New threats refresh the HUD and audio immediately (at most 4x/s) instead of waiting for the tick.
+        jobs += serviceScope.launch {
+            for (unit in refreshRequests) {
+                SentinelServiceController.refreshHudFromEngine(triggerAudio = true)
+                delay(250L)
+            }
         }
 
-        // Periodic 1s tick for stale expiry, Geiger audio pulse, telemetry counts, and notification refresh
-        tickJob?.cancel()
-        tickJob = serviceScope.launch {
+        jobs += serviceScope.launch {
+            SentinelServiceController.rules.collect { rules ->
+                bleScanner.setScreenOffFilters(BleThreatScanner.buildScreenOffFilters(rules))
+            }
+        }
+
+        jobs += serviceScope.launch {
+            var tick = 0L
             while (isActive && scanningStarted) {
+                val now = System.currentTimeMillis()
+                val snapshot = SentinelServiceController.evaluateNow(now)
                 val current = SentinelServiceController.hudState.value
-                val snapshot = SentinelServiceController.fusionEngine.evaluate(
-                    settings = current.settings,
-                    lockouts = SentinelServiceController.latestLockouts,
-                    currentLat = current.currentLatitude,
-                    currentLng = current.currentLongitude,
-                    speedMph = current.speedMph,
-                    wazeAlerts = SentinelServiceController.latestWazeAlerts
-                )
 
                 SentinelServiceController.updateHudState {
                     it.copy(
@@ -373,8 +506,10 @@ class SentinelScanService : Service() {
                         bleActive = bleScanner.isScanning.value,
                         wifiActive = wifiScanner.isScanning.value,
                         wifiThrottledDetected = wifiScanner.wifiThrottledDetected.value,
-                        blePacketsCount = bleScanner.packetCount.value,
+                        blePacketsCount = bleScanner.packetCount,
                         wifiScansCount = wifiScanner.scanCount.value,
+                        locationServicesEnabled = locationTracker.locationEnabled.value,
+                        bleScreenOffFilteredMode = bleScanner.filteredMode.value,
                         activeThreats = snapshot.activeThreats,
                         wazeAlerts = SentinelServiceController.latestWazeAlerts,
                         topThreat = snapshot.topThreat,
@@ -382,84 +517,84 @@ class SentinelScanService : Service() {
                     )
                 }
 
-                audioEngine.onTopThreatUpdate(
-                    threat = snapshot.topThreat,
-                    settings = current.settings,
-                    quietRideActive = snapshot.quietRideActive
-                )
-
+                audioEngine.onTopThreatUpdate(snapshot.topThreat, current.settings, snapshot.quietRideActive, now)
+                logSightings(sightingAccumulator.onTick(
+                    snapshot.activeThreats, now, current.currentLatitude, current.currentLongitude, current.speedMph
+                ))
                 updateNotification()
+
+                if (tick % 30L == 0L) {
+                    bleScanner.ensureRunning()
+                    SentinelServiceController.updateHudState { it.copy(batteryUnrestricted = isBatteryUnrestricted()) }
+                }
+                if (tick % 3_600L == 0L) acquireWakeLock()
+                tick++
                 delay(1_000L)
             }
         }
 
-        // Periodic 25-min BLE scan refresh to prevent Android's 30-min opportunistic downgrade
-        bleRefreshJob?.cancel()
-        bleRefreshJob = serviceScope.launch {
+        jobs += serviceScope.launch {
             while (isActive && scanningStarted) {
                 delay(BLE_REFRESH_INTERVAL_MS)
-                if (scanningStarted) {
-                    bleScanner.refreshScan()
-                }
+                if (scanningStarted) bleScanner.refreshScan()
             }
         }
 
-        // Optional Waze crowd police polling loop
-        wazeJob?.cancel()
-        wazeJob = serviceScope.launch(Dispatchers.IO) {
-            while (isActive && scanningStarted) {
-                val state = SentinelServiceController.hudState.value
-                if (!state.settings.wazeEnabled) {
-                    if (SentinelServiceController.latestWazeAlerts.isNotEmpty() || state.wazeStatus != "Disabled") {
-                        SentinelServiceController.latestWazeAlerts = emptyList()
-                        SentinelServiceController.updateHudState {
-                            it.copy(wazeAlerts = emptyList(), wazeStatus = "Disabled")
-                        }
-                    }
-                    delay(5_000L)
-                    continue
-                }
+        jobs += serviceScope.launch(Dispatchers.IO) { wazeLoop() }
+    }
 
-                val lat = state.currentLatitude
-                val lng = state.currentLongitude
-                if (lat == null || lng == null) {
-                    SentinelServiceController.updateHudState { it.copy(wazeStatus = "Waiting for GPS") }
-                    delay(4_000L)
-                    continue
+    private suspend fun wazeLoop() {
+        while (serviceScope.isActive && scanningStarted) {
+            val state = SentinelServiceController.hudState.value
+            if (!state.settings.wazeEnabled) {
+                if (SentinelServiceController.latestWazeAlerts.isNotEmpty() || state.wazeStatus != "Disabled") {
+                    SentinelServiceController.latestWazeAlerts = emptyList()
+                    SentinelServiceController.updateHudState { it.copy(wazeAlerts = emptyList(), wazeStatus = "Disabled") }
                 }
-
-                val result = wazeClient.pollPoliceAlerts(
-                    latitude = lat,
-                    longitude = lng,
-                    vehicleHeadingDegrees = state.headingDegrees,
-                    radiusMiles = state.settings.wazeRadiusMiles
-                )
-
-                SentinelServiceController.latestWazeAlerts = result.alerts
-                SentinelServiceController.updateHudState {
-                    it.copy(
-                        wazeAlerts = result.alerts,
-                        wazeStatus = result.status
-                    )
-                }
-                SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
-                delay(WAZE_POLL_INTERVAL_MS)
+                delay(5_000L)
+                continue
             }
+
+            val lat = state.currentLatitude
+            val lng = state.currentLongitude
+            if (lat == null || lng == null) {
+                SentinelServiceController.updateHudState { it.copy(wazeStatus = "Waiting for GPS") }
+                delay(4_000L)
+                continue
+            }
+
+            val result = wazeClient.pollPoliceAlerts(
+                latitude = lat,
+                longitude = lng,
+                vehicleHeadingDegrees = state.headingDegrees,
+                radiusMiles = state.settings.wazeRadiusMiles,
+                headingValid = state.headingValid
+            )
+            SentinelServiceController.latestWazeAlerts = result.alerts
+            SentinelServiceController.updateHudState { it.copy(wazeAlerts = result.alerts, wazeStatus = result.status) }
+            SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
+            delay(WAZE_POLL_INTERVAL_MS)
         }
     }
 
     private fun stopAllScanning() {
+        val wasScanning = scanningStarted
         scanningStarted = false
-        tickJob?.cancel()
-        tickJob = null
-        wazeJob?.cancel()
-        wazeJob = null
-        bleRefreshJob?.cancel()
-        bleRefreshJob = null
+        jobs.forEach { it.cancel() }
+        jobs.clear()
 
-        bleScanner.stop()
-        wifiScanner.stop()
-        locationTracker.stop()
+        while (observationChannel.tryReceive().isSuccess) Unit
+        if (::bleScanner.isInitialized) bleScanner.stop()
+        if (::wifiScanner.isInitialized) wifiScanner.stop()
+        if (::locationTracker.isInitialized) locationTracker.stop()
+        unregisterScreenReceiver()
+        releaseWakeLock()
+
+        if (wasScanning) {
+            val state = SentinelServiceController.hudState.value
+            logSightings(sightingAccumulator.flushAll(System.currentTimeMillis(), state.currentLatitude, state.currentLongitude))
+        }
+        if (::audioEngine.isInitialized) audioEngine.onTopThreatUpdate(null, SentinelServiceController.hudState.value.settings, false)
         SentinelServiceController.fusionEngine.clear()
         SentinelServiceController.latestWazeAlerts = emptyList()
 
@@ -471,88 +606,109 @@ class SentinelScanService : Service() {
                 activeThreats = emptyList(),
                 wazeAlerts = emptyList(),
                 topThreat = null,
-                wazeStatus = "Idle"
+                wazeStatus = "Idle",
+                bleScreenOffFilteredMode = false
             )
         }
     }
 
-    private fun handleObservation(obs: com.sentinelr8.domain.model.RawSignalObservation) {
-        val current = SentinelServiceController.hudState.value
-        val snapshot = SentinelServiceController.fusionEngine.processObservation(
-            observation = obs,
-            settings = current.settings,
-            rules = SentinelServiceController.latestRules,
-            lockouts = SentinelServiceController.latestLockouts,
-            currentLat = current.currentLatitude,
-            currentLng = current.currentLongitude,
-            speedMph = current.speedMph,
-            wazeAlerts = SentinelServiceController.latestWazeAlerts
-        )
-
-        SentinelServiceController.updateHudState {
-            it.copy(
-                blePacketsCount = bleScanner.packetCount.value,
-                wifiScansCount = wifiScanner.scanCount.value,
-                wifiThrottledDetected = wifiScanner.wifiThrottledDetected.value,
-                activeThreats = snapshot.activeThreats,
-                topThreat = snapshot.topThreat,
-                quietRideActive = snapshot.quietRideActive
-            )
-        }
-
-        // Persist sightings with 60s per-device debounce
-        val now = System.currentTimeMillis()
-        for (threat in snapshot.activeThreats) {
-            if (threat.isLockedOut || threat.id.startsWith("TEST:")) continue
-            val lastLogged = lastSightingLoggedMs[threat.macOrId] ?: 0L
-            if (now - lastLogged >= SIGHTING_LOG_COOLDOWN_MS) {
-                lastSightingLoggedMs[threat.macOrId] = now
-                val record = SightingRecord(
-                    macOrId = threat.macOrId,
-                    label = threat.displayName,
-                    vendor = threat.vendor,
-                    category = threat.category,
-                    confidence = threat.confidence,
-                    source = threat.source,
-                    peakRssi = threat.rawRssi,
-                    latitude = threat.latitude ?: current.currentLatitude,
-                    longitude = threat.longitude ?: current.currentLongitude,
-                    speedMph = current.speedMph,
-                    timestampMs = now
-                )
-                serviceScope.launch(Dispatchers.IO) {
-                    runCatching { SentinelApp.repository.logSighting(record) }
-                        .onFailure { Log.w(TAG, "Failed to log sighting", it) }
-                }
+    private fun logSightings(records: List<com.sentinelr8.domain.model.SightingRecord>) {
+        if (records.isEmpty()) return
+        val repo = runCatching { com.sentinelr8.SentinelApp.repository }.getOrNull() ?: return
+        ioScope.launch {
+            for (r in records) {
+                runCatching { repo.logSighting(r) }.onFailure { Log.w(TAG, "Failed to log sighting", it) }
             }
         }
     }
 
-    private fun startForegroundCompat(notification: Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+    private fun acquireWakeLock() {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        val lock = wakeLock ?: pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SentinelR8:scan").also {
+            it.setReferenceCounted(false)
+            wakeLock = it
+        }
+        // Timed so a crashed process can never hold the CPU awake forever; renewed hourly by the tick.
+        lock.acquire(WAKE_LOCK_TIMEOUT_MS)
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            wakeLock?.takeIf { it.isHeld }?.release()
+        } catch (t: Throwable) {
+            Log.w(TAG, "Error releasing wake lock", t)
+        }
+    }
+
+    private fun isBatteryUnrestricted(): Boolean {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    private fun registerScreenReceiver() {
+        if (screenReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_OFF -> bleScanner.setScreenOn(false)
+                    Intent.ACTION_SCREEN_ON -> bleScanner.setScreenOn(true)
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        screenReceiver = receiver
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        bleScanner.setScreenOn(pm?.isInteractive ?: true)
+    }
+
+    private fun unregisterScreenReceiver() {
+        screenReceiver?.let { r ->
             try {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-                )
-            } catch (se: SecurityException) {
-                Log.w(TAG, "Combined FGS type rejected, falling back to LOCATION", se)
-                try {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-                    )
-                } catch (se2: SecurityException) {
-                    Log.w(TAG, "LOCATION FGS type rejected, falling back to default", se2)
-                    startForeground(NOTIFICATION_ID, notification)
-                }
+                unregisterReceiver(r)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Error unregistering screen receiver", t)
             }
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
         }
+        screenReceiver = null
+    }
+
+    /**
+     * Tries LOCATION+CONNECTED_DEVICE, then each alone. Never calls the untyped overload: on API 34+
+     * that uses every manifest type and throws again. Returns false if no variant is allowed.
+     */
+    private fun startForegroundCompat(notification: Notification): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return try {
+                startForeground(NOTIFICATION_ID, notification)
+                true
+            } catch (t: Throwable) {
+                Log.w(TAG, "startForeground failed", t)
+                false
+            }
+        }
+        val location = hasAnyLocation()
+        val bluetooth = hasBluetoothScan()
+        val candidates = buildList {
+            if (location && bluetooth) {
+                add(ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            }
+            if (location) add(ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            if (bluetooth) add(ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        }
+        for (type in candidates) {
+            try {
+                startForeground(NOTIFICATION_ID, notification, type)
+                return true
+            } catch (t: Throwable) {
+                // SecurityException (type prerequisites) or ForegroundServiceStartNotAllowedException.
+                Log.w(TAG, "startForeground rejected for type=$type", t)
+            }
+        }
+        return false
     }
 
     private fun createNotificationChannel() {
@@ -568,21 +724,31 @@ class SentinelScanService : Service() {
         manager.createNotificationChannel(channel)
     }
 
-    private fun updateNotification() {
+    /** Re-posts only when the visible content changed (it used to rebuild every second). */
+    private fun updateNotification(force: Boolean = false) {
+        val content = notificationContent()
+        val key = content.toString()
+        if (!force && key == lastNotificationKey) return
+        lastNotificationKey = key
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        manager.notify(NOTIFICATION_ID, buildNotification())
+        try {
+            manager.notify(NOTIFICATION_ID, buildNotification(content))
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unable to post notification", t)
+        }
     }
 
-    private fun buildNotification(): Notification {
+    private data class NotificationContent(
+        val title: String,
+        val subtitle: String,
+        val muted: Boolean,
+        val canLockout: Boolean
+    )
+
+    private fun notificationContent(): NotificationContent {
         val state = SentinelServiceController.hudState.value
         val top = state.topThreat
-
-        val title = if (top != null) {
-            "ALERT: ${top.displayName} (${top.confidence.name})"
-        } else {
-            "Sentinel R8 · Armed"
-        }
-
+        val title = if (top != null) "ALERT: ${top.displayName} (${top.confidence.name})" else "Sentinel R8 · Armed"
         val subtitle = if (top != null) {
             "Bars ${top.signalBars}/8 · ${top.rawRssi} dBm · ${top.trend.name}"
         } else {
@@ -591,63 +757,53 @@ class SentinelScanService : Service() {
                 if (state.wifiActive) add("Wi-Fi")
             }.joinToString("+").ifEmpty { "Standby" }
             val mutedTag = if (state.settings.masterMuted) " · MUTED" else ""
-            "$radios active · ${state.speedMph.toInt()} MPH$mutedTag"
+            "$radios active · ${(state.speedMph / 5).toInt() * 5} MPH$mutedTag"
         }
+        return NotificationContent(title, subtitle, state.settings.masterMuted, top != null && top.source != SignalSource.WAZE)
+    }
 
+    private fun buildNotification(content: NotificationContent = notificationContent()): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val contentPending = PendingIntent.getActivity(
+            this, 0, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        fun servicePending(requestCode: Int, action: String): PendingIntent = PendingIntent.getService(
             this,
-            0,
-            openIntent,
+            requestCode,
+            Intent(this, SentinelScanService::class.java).apply { this.action = action },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val muteIntent = Intent(this, SentinelScanService::class.java).apply {
-            action = ACTION_TOGGLE_MUTE
-        }
-        val mutePending = PendingIntent.getService(
-            this,
-            1,
-            muteIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val muteLabel = if (state.settings.masterMuted) "Unmute" else "Mute"
-
-        val stopIntent = Intent(this, SentinelScanService::class.java).apply {
-            action = ACTION_STOP
-        }
-        val stopPending = PendingIntent.getService(
-            this,
-            2,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(title)
-            .setContentText(subtitle)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(content.title)
+            .setContentText(content.subtitle)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(contentPending)
-            .addAction(0, muteLabel, mutePending)
-            .addAction(0, "Stop", stopPending)
-            .build()
+            .addAction(0, if (content.muted) "Unmute" else "Mute", servicePending(1, ACTION_TOGGLE_MUTE))
+        if (content.canLockout) builder.addAction(0, "Lock out", servicePending(3, ACTION_LOCKOUT_TOP))
+        builder.addAction(0, "Stop", servicePending(2, ACTION_STOP))
+        return builder.build()
     }
 
     companion object {
         private const val TAG = "SentinelScanService"
+        /** Outlives the service so the final sighting flush on stop is not cancelled with it. */
+        private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private const val CHANNEL_ID = "sentinel_r8_scan"
         private const val NOTIFICATION_ID = 8088
         private const val WAZE_POLL_INTERVAL_MS = 20_000L
-        private const val SIGHTING_LOG_COOLDOWN_MS = 60_000L
         private const val BLE_REFRESH_INTERVAL_MS = 25 * 60 * 1_000L
+        private const val WAKE_LOCK_TIMEOUT_MS = 2 * 60 * 60 * 1_000L
 
         const val ACTION_START = "com.sentinelr8.action.START_SCAN"
         const val ACTION_STOP = "com.sentinelr8.action.STOP_SCAN"
         const val ACTION_TOGGLE_MUTE = "com.sentinelr8.action.TOGGLE_MUTE"
+        const val ACTION_LOCKOUT_TOP = "com.sentinelr8.action.LOCKOUT_TOP"
     }
 }

@@ -2,8 +2,11 @@ package com.sentinelr8.ui.settings
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,7 +48,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,9 +68,12 @@ import com.sentinelr8.domain.model.AudioMode
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SentinelSettings
+import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.SignatureRule
 import com.sentinelr8.domain.model.ThreatCategory
+import com.sentinelr8.data.SentinelRepository
 import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
+import com.sentinelr8.domain.signatures.SignatureMatcher
 import com.sentinelr8.ui.hud.StatusBadge
 import com.sentinelr8.ui.hud.openDeveloperOptions
 import com.sentinelr8.ui.theme.SentinelColors
@@ -90,17 +98,15 @@ fun SettingsAndSignaturesScreen(
 
     val customRules by remember { SentinelApp.repository.observeCustomSignatures() }
         .collectAsState(initial = emptyList())
+    val overrides by remember { SentinelApp.repository.observeRuleOverrides() }
+        .collectAsState(initial = emptyMap())
     val builtInRules = remember { DefaultSignatureCatalog.defaultRules }
 
-    // Merge built-in rules with any custom overrides sharing the same ID
-    val customById = remember(customRules) { customRules.associateBy { it.id } }
-    val mergedBuiltIn = remember(builtInRules, customById) {
-        builtInRules.map { base -> customById[base.id] ?: base }
+    // Built-in rules always come from the current catalog; only their on/off state is stored.
+    val mergedBuiltIn = remember(builtInRules, overrides) {
+        SentinelRepository.mergeRules(builtInRules, overrides, emptyList())
     }
-    val userOnlyRules = remember(customRules, builtInRules) {
-        val builtInIds = builtInRules.map { it.id }.toSet()
-        customRules.filter { it.id !in builtInIds }
-    }
+    val userOnlyRules = customRules
 
     var showAddRuleDialog by remember { mutableStateOf(false) }
 
@@ -151,10 +157,42 @@ fun SettingsAndSignaturesScreen(
                 }
 
                 Text(
-                    text = "For 3-second Wi-Fi sweeps on Pixel 10a, disable 'Wi-Fi scan throttling' in Developer Options.",
+                    text = "For 3-second Wi-Fi sweeps on Pixel 10a, disable 'Wi-Fi scan throttling' in Developer Options > Networking.",
                     style = SentinelTextStyles.TelemetryMonoSmall,
                     color = SentinelColors.TextMuted
                 )
+
+                val batteryOk = remember(hudState.batteryUnrestricted) { isIgnoringBatteryOptimizations(context) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Battery: Unrestricted",
+                        style = SentinelTextStyles.TelemetryMonoSmall,
+                        color = SentinelColors.TextSecondary
+                    )
+                    StatusBadge(
+                        text = if (batteryOk) "OK" else "OPTIMIZED",
+                        color = if (batteryOk) SentinelColors.ArmedGreen else SentinelColors.RouterAmber,
+                        bg = if (batteryOk) SentinelColors.ArmedGreenDim else SentinelColors.RouterAmberDim
+                    )
+                }
+                if (!batteryOk) {
+                    Text(
+                        text = "Battery optimization can stop scans during long drives. Open the list, pick Sentinel R8 and choose \"Unrestricted\" / \"Don't optimize\".",
+                        style = SentinelTextStyles.TelemetryMonoSmall,
+                        color = SentinelColors.TextMuted
+                    )
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }) { Text("BATTERY SETTINGS", color = SentinelColors.RouterAmber) }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -262,12 +300,31 @@ fun SettingsAndSignaturesScreen(
                     )
                 }
 
+                SettingSwitchRow(
+                    title = "Alerts Through Car Audio",
+                    subtitle = if (settings.alertsViaCarAudio) {
+                        "Navigation stream: plays over Bluetooth/CarPlay and ducks music"
+                    } else {
+                        "Alarm stream: phone speaker, independent of media volume"
+                    },
+                    checked = settings.alertsViaCarAudio,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(alertsViaCarAudio = v) } }
+                )
+
+                SettingSwitchRow(
+                    title = "Reduced Motion HUD",
+                    subtitle = "No radar sweep or pulsing (less distraction, less battery)",
+                    checked = settings.reducedMotionHud,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(reducedMotionHud = v) } }
+                )
+
                 LabeledSlider(
                     label = "Quiet Ride Threshold",
                     valueText = "${settings.quietRideMph} MPH",
                     value = settings.quietRideMph.toFloat(),
                     valueRange = 5f..45f,
                     enabled = settings.quietRideEnabled,
+                    format = { "${it.roundToInt()} MPH" },
                     onValueChange = { v ->
                         onUpdateSettings { it.copy(quietRideMph = v.roundToInt()) }
                     }
@@ -278,6 +335,7 @@ fun SettingsAndSignaturesScreen(
                     valueText = "${settings.minRssiThreshold} dBm",
                     value = settings.minRssiThreshold.toFloat(),
                     valueRange = -100f..-55f,
+                    format = { "${it.roundToInt()} dBm" },
                     onValueChange = { v ->
                         onUpdateSettings { it.copy(minRssiThreshold = v.roundToInt()) }
                     }
@@ -288,6 +346,7 @@ fun SettingsAndSignaturesScreen(
                     valueText = "${settings.lockoutRadiusMeters.roundToInt()} m",
                     value = settings.lockoutRadiusMeters.toFloat(),
                     valueRange = 50f..500f,
+                    format = { "${(it / 10f).roundToInt() * 10} m" },
                     onValueChange = { v ->
                         onUpdateSettings { it.copy(lockoutRadiusMeters = (v / 10f).roundToInt() * 10.0) }
                     }
@@ -331,6 +390,7 @@ fun SettingsAndSignaturesScreen(
                     value = settings.wazeRadiusMiles.toFloat(),
                     valueRange = 1f..5f,
                     enabled = settings.wazeEnabled,
+                    format = { "${"%.1f".format((it * 2f).roundToInt() / 2.0)} mi" },
                     onValueChange = { v ->
                         val stepped = (v * 2f).roundToInt() / 2.0
                         onUpdateSettings { it.copy(wazeRadiusMiles = stepped) }
@@ -405,7 +465,7 @@ fun SettingsAndSignaturesScreen(
                 canDelete = false,
                 onToggleEnabled = { enabled ->
                     scope.launch {
-                        SentinelApp.repository.saveCustomSignature(rule.copy(enabled = enabled))
+                        SentinelApp.repository.setBuiltInRuleEnabled(rule.id, enabled)
                     }
                 },
                 onDelete = {}
@@ -521,8 +581,15 @@ private fun LabeledSlider(
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
     enabled: Boolean = true,
+    format: ((Float) -> String)? = null,
     onValueChange: (Float) -> Unit
 ) {
+    // Dragging updates local state only; the setting is written once when the drag ends
+    // (it used to write SharedPreferences on every drag frame).
+    var dragValue by remember { mutableFloatStateOf(value) }
+    var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(value) { if (!dragging) dragValue = value }
+    val shownText = if (dragging && format != null) format(dragValue) else valueText
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -534,14 +601,21 @@ private fun LabeledSlider(
                 color = if (enabled) SentinelColors.TextSecondary else SentinelColors.TextDim
             )
             Text(
-                text = valueText,
+                text = shownText,
                 style = SentinelTextStyles.TelemetryMonoSmall,
                 color = if (enabled) SentinelColors.FixedAlprCyan else SentinelColors.TextDim
             )
         }
         Slider(
-            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
-            onValueChange = onValueChange,
+            value = dragValue.coerceIn(valueRange.start, valueRange.endInclusive),
+            onValueChange = {
+                dragging = true
+                dragValue = it
+            },
+            onValueChangeFinished = {
+                dragging = false
+                onValueChange(dragValue)
+            },
             valueRange = valueRange,
             enabled = enabled,
             colors = SliderDefaults.colors(
@@ -600,6 +674,8 @@ private fun SignatureRuleRow(
                     if (rule.ouiPrefixes.isNotEmpty()) add("OUI: ${rule.ouiPrefixes.take(2).joinToString(",")}")
                     if (!rule.ssidOrNameRegex.isNullOrBlank()) add("Regex: ${rule.ssidOrNameRegex}")
                     if (rule.bleServiceUuids.isNotEmpty()) add("UUID: ${rule.bleServiceUuids.first().take(8)}")
+                    if (rule.bleManufacturerIds.isNotEmpty()) add("MFG: ${rule.bleManufacturerIds.joinToString(",") { "0x%04X".format(it) }}")
+                    add(rule.baseConfidence.name)
                 }.joinToString(" • ").ifBlank { rule.vendor }
 
                 Text(
@@ -612,7 +688,7 @@ private fun SignatureRuleRow(
             }
 
             if (canDelete) {
-                IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
                         contentDescription = "Delete custom rule",
@@ -644,7 +720,19 @@ private fun AddCustomSignatureDialog(
     var ouiInput by remember { mutableStateOf("") }
     var regexInput by remember { mutableStateOf("") }
     var uuidInput by remember { mutableStateOf("") }
+    var mfgInput by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(ThreatCategory.CUSTOM) }
+    var confidence by remember { mutableStateOf(ConfidenceLevel.MEDIUM) }
+    var sources by remember { mutableStateOf(setOf(SignalSource.BLE, SignalSource.WIFI)) }
+
+    val ouiParsed = remember(ouiInput) { splitInput(ouiInput).map { it to SignatureMatcher.normalizeOuiPrefix(it) } }
+    val ouiError = ouiParsed.firstOrNull { it.second == null }?.let { "\"${it.first}\" is not a 6, 7 or 9 hex-digit MAC prefix" }
+    val regexError = remember(regexInput) { regexInput.trim().takeIf { it.isNotEmpty() }?.let { SignatureMatcher.validateRegex(it) } }
+    val uuidParsed = remember(uuidInput) { splitInput(uuidInput) }
+    val uuidError = uuidParsed.firstOrNull { !isValidUuid(it) }?.let { "\"$it\" is not a 16-bit, 32-bit or 128-bit UUID" }
+    val mfgParsed = remember(mfgInput) { splitInput(mfgInput).map { it to SentinelRepository.parseIntFlexible(it) } }
+    val mfgError = mfgParsed.firstOrNull { it.second == null || it.second!! !in 0..0xFFFF }
+        ?.let { "\"${it.first}\" is not a company ID (e.g. 0x034D)" }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = SentinelColors.FixedAlprCyan,
@@ -688,6 +776,8 @@ private fun AddCustomSignatureDialog(
                     onValueChange = { ouiInput = it },
                     label = { Text("MAC OUIs (comma sep, e.g. 00:30:44)") },
                     singleLine = true,
+                    isError = ouiError != null,
+                    supportingText = ouiError?.let { { Text(it) } },
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -696,17 +786,75 @@ private fun AddCustomSignatureDialog(
                     onValueChange = { regexInput = it },
                     label = { Text("SSID / BLE Name Regex") },
                     singleLine = true,
+                    isError = regexError != null,
+                    supportingText = regexError?.let { { Text(it, maxLines = 2) } },
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = uuidInput,
                     onValueChange = { uuidInput = it },
-                    label = { Text("BLE Service UUID (optional)") },
+                    label = { Text("BLE Service UUIDs (optional)") },
                     singleLine = true,
+                    isError = uuidError != null,
+                    supportingText = uuidError?.let { { Text(it) } },
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedTextField(
+                    value = mfgInput,
+                    onValueChange = { mfgInput = it },
+                    label = { Text("BLE Manufacturer IDs (optional, e.g. 0x034D)") },
+                    singleLine = true,
+                    isError = mfgError != null,
+                    supportingText = mfgError?.let { { Text(it) } },
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = "Confidence",
+                    style = SentinelTextStyles.PillLabel,
+                    color = SentinelColors.TextMuted
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(ConfidenceLevel.LOW, ConfidenceLevel.MEDIUM, ConfidenceLevel.HIGH).forEach { level ->
+                        ChoiceChip(
+                            label = level.name,
+                            selected = confidence == level,
+                            color = level.accentColor(),
+                            onClick = { confidence = level },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Radios",
+                    style = SentinelTextStyles.PillLabel,
+                    color = SentinelColors.TextMuted
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        setOf(SignalSource.BLE) to "BLE",
+                        setOf(SignalSource.WIFI) to "WI-FI",
+                        setOf(SignalSource.BLE, SignalSource.WIFI) to "BOTH"
+                    ).forEach { (set, name) ->
+                        ChoiceChip(
+                            label = name,
+                            selected = sources == set,
+                            color = SentinelColors.FixedAlprCyan,
+                            onClick = { sources = set },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
 
                 Text(
                     text = "Category",
@@ -751,27 +899,27 @@ private fun AddCustomSignatureDialog(
             }
         },
         confirmButton = {
-            val canSave = label.isNotBlank() &&
-                (ouiInput.isNotBlank() || regexInput.isNotBlank() || uuidInput.isNotBlank())
+            val noErrors = ouiError == null && regexError == null && uuidError == null && mfgError == null
+            val canSave = label.isNotBlank() && noErrors &&
+                (ouiParsed.isNotEmpty() || regexInput.isNotBlank() || uuidParsed.isNotEmpty() || mfgParsed.isNotEmpty())
             TextButton(
                 enabled = canSave,
                 onClick = {
-                    val ouis = ouiInput.split(",")
-                        .map { it.trim().uppercase() }
-                        .filter { it.isNotEmpty() }
-                    val uuids = uuidInput.split(",")
-                        .map { it.trim().uppercase() }
-                        .filter { it.isNotEmpty() }
+                    val ouis = ouiParsed.mapNotNull { it.second }.map { hex -> hex.chunked(2).joinToString(":") }
+                    val uuids = uuidParsed.map { it.removePrefix("0x").removePrefix("0X").uppercase() }
+                    val mfgIds = mfgParsed.mapNotNull { it.second }
                     onSave(
                         SignatureRule(
                             id = "custom-${UUID.randomUUID().toString().take(8)}",
                             label = label.trim(),
                             vendor = vendor.trim().ifBlank { "Custom" },
                             category = selectedCategory,
-                            baseConfidence = ConfidenceLevel.HIGH,
+                            baseConfidence = confidence,
                             ouiPrefixes = ouis,
                             ssidOrNameRegex = regexInput.trim().ifBlank { null },
                             bleServiceUuids = uuids,
+                            bleManufacturerIds = mfgIds,
+                            allowedSources = sources,
                             isCustom = true,
                             enabled = true
                         )
@@ -790,6 +938,70 @@ private fun AddCustomSignatureDialog(
             }
         }
     )
+}
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = SentinelTextStyles.TelemetryMono, color = SentinelColors.TextPrimary)
+            Text(text = subtitle, style = SentinelTextStyles.TelemetryMonoSmall, color = SentinelColors.TextMuted)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = SentinelColors.PitchBlack,
+                checkedTrackColor = SentinelColors.FixedAlprCyan
+            )
+        )
+    }
+}
+
+@Composable
+private fun ChoiceChip(
+    label: String,
+    selected: Boolean,
+    color: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(6.dp),
+        color = if (selected) color.copy(alpha = 0.25f) else SentinelColors.SurfaceDark,
+        border = BorderStroke(1.dp, if (selected) color else SentinelColors.BorderSubtle)
+    ) {
+        Box(modifier = Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = SentinelTextStyles.PillLabel.copy(fontSize = 9.sp),
+                color = if (selected) color else SentinelColors.TextMuted
+            )
+        }
+    }
+}
+
+private fun splitInput(raw: String): List<String> =
+    raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+private val UUID_16_32 = Regex("^(0x)?[0-9A-Fa-f]{4}([0-9A-Fa-f]{4})?$")
+private val UUID_128 = Regex("^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
+
+private fun isValidUuid(raw: String): Boolean = UUID_16_32.matches(raw) || UUID_128.matches(raw)
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+    return pm.isIgnoringBatteryOptimizations(context.packageName)
 }
 
 private fun hasBluetoothPermissions(context: Context): Boolean {

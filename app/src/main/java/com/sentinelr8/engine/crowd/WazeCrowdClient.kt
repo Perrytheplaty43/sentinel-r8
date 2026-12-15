@@ -42,45 +42,68 @@ class WazeCrowdClient(
         val body: String?
     )
 
+    /** Alert as parsed from the feed; distance/bearing are recomputed from the car's current position. */
+    data class RawWazeAlert(
+        val uuid: String,
+        val latitude: Double,
+        val longitude: Double,
+        val subtype: String?,
+        val street: String?,
+        val pubMillis: Long,
+        val reliability: Int
+    )
+
     private var consecutiveFailures = 0
     private var nextAllowedPollMs = 0L
-    private var lastCachedAlerts: List<DetectedThreat> = emptyList()
+    private var cachedRaw: List<RawWazeAlert> = emptyList()
+    private var cachedAtMs = 0L
 
     fun buildGeoRssUrl(latitude: Double, longitude: Double, radiusMiles: Double): String {
-        val safeRadius = radiusMiles.coerceIn(0.5, 15.0)
+        val safeRadius = radiusMiles.coerceIn(MIN_RADIUS_MILES, MAX_RADIUS_MILES)
         val latDelta = safeRadius / MILES_PER_DEG_LAT
         val cosLat = cos(Math.toRadians(latitude)).coerceAtLeast(0.01)
         val lonDelta = safeRadius / (MILES_PER_DEG_LON_AT_EQUATOR * cosLat)
 
-        val top = latitude + latDelta
-        val bottom = latitude - latDelta
-        val left = longitude - lonDelta
-        val right = longitude + lonDelta
-
         return String.format(
             Locale.US,
             "https://www.waze.com/live-map/api/georss?top=%.5f&bottom=%.5f&left=%.5f&right=%.5f&env=na&types=alerts",
-            top,
-            bottom,
-            left,
-            right
+            latitude + latDelta,
+            latitude - latDelta,
+            longitude - lonDelta,
+            longitude + lonDelta
         )
     }
 
+    /**
+     * @param headingValid false while stopped/crawling: ahead/behind is then unknown (STEADY), so
+     * nothing is called out as "ahead" based on a stale heading.
+     */
     fun pollPoliceAlerts(
         latitude: Double,
         longitude: Double,
         vehicleHeadingDegrees: Float,
         radiusMiles: Double,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        headingValid: Boolean = true
     ): WazePollResult {
+        fun cached(statusPrefix: String, isError: Boolean): WazePollResult {
+            val ageMs = nowMs - cachedAtMs
+            if (cachedRaw.isEmpty() || ageMs > MAX_CACHE_AGE_MS) {
+                return WazePollResult(alerts = emptyList(), status = statusPrefix, isError = isError)
+            }
+            val projected = projectAlerts(
+                cachedRaw, latitude, longitude, vehicleHeadingDegrees, headingValid, radiusMiles, nowMs
+            )
+            return WazePollResult(
+                alerts = projected,
+                status = "$statusPrefix · cached ${(ageMs / 1000L).coerceAtLeast(0L)}s",
+                isError = isError
+            )
+        }
+
         if (nowMs < nextAllowedPollMs) {
             val remainingSec = ((nextAllowedPollMs - nowMs) / 1000L).coerceAtLeast(1L)
-            return WazePollResult(
-                alerts = lastCachedAlerts,
-                status = "Backoff (${remainingSec}s)",
-                isError = false
-            )
+            return cached("Backoff (${remainingSec}s)", isError = false)
         }
 
         val url = buildGeoRssUrl(latitude, longitude, radiusMiles)
@@ -88,43 +111,27 @@ class WazeCrowdClient(
             val response = fetcher(url)
             if (response.code == 429 || response.code == 403) {
                 registerFailure(nowMs, baseBackoffMs = 60_000L)
-                WazePollResult(
-                    alerts = emptyList(),
-                    status = "Rate-limited (${response.code})",
-                    isError = true
-                )
+                cached("Rate-limited (${response.code})", isError = true)
             } else if (response.code !in 200..299 || response.body.isNullOrBlank()) {
                 registerFailure(nowMs, baseBackoffMs = 30_000L)
-                WazePollResult(
-                    alerts = emptyList(),
-                    status = "HTTP ${response.code}",
-                    isError = true
-                )
+                cached("HTTP ${response.code}", isError = true)
             } else {
                 consecutiveFailures = 0
                 nextAllowedPollMs = 0L
-                val parsed = parsePoliceAlerts(
-                    jsonBody = response.body,
-                    userLat = latitude,
-                    userLng = longitude,
-                    vehicleHeadingDegrees = vehicleHeadingDegrees,
-                    radiusMiles = radiusMiles,
-                    nowMs = nowMs
+                cachedRaw = parseRawAlerts(response.body)
+                cachedAtMs = nowMs
+                val parsed = projectAlerts(
+                    cachedRaw, latitude, longitude, vehicleHeadingDegrees, headingValid, radiusMiles, nowMs
                 )
-                lastCachedAlerts = parsed
-                val statusText = if (parsed.isEmpty()) {
-                    "Live · Clear"
-                } else {
-                    "Live · ${parsed.size} Police"
-                }
+                val statusText = if (parsed.isEmpty()) "Live · Clear" else "Live · ${parsed.size} Police"
                 WazePollResult(alerts = parsed, status = statusText, isError = false)
             }
         } catch (_: IOException) {
             registerFailure(nowMs, baseBackoffMs = 20_000L)
-            WazePollResult(alerts = emptyList(), status = "Offline", isError = true)
+            cached("Offline", isError = true)
         } catch (_: Throwable) {
             registerFailure(nowMs, baseBackoffMs = 30_000L)
-            WazePollResult(alerts = emptyList(), status = "Unavailable", isError = true)
+            cached("Unavailable", isError = true)
         }
     }
 
@@ -134,64 +141,94 @@ class WazeCrowdClient(
         userLng: Double,
         vehicleHeadingDegrees: Float,
         radiusMiles: Double,
-        nowMs: Long = System.currentTimeMillis()
-    ): List<DetectedThreat> {
+        nowMs: Long = System.currentTimeMillis(),
+        headingValid: Boolean = true
+    ): List<DetectedThreat> = projectAlerts(
+        parseRawAlerts(jsonBody), userLat, userLng, vehicleHeadingDegrees, headingValid, radiusMiles, nowMs
+    )
+
+    /** Parses police alerts; one malformed element is skipped instead of failing the whole poll. */
+    fun parseRawAlerts(jsonBody: String): List<RawWazeAlert> {
         val root = runCatching { Json.parseToJsonElement(jsonBody) }.getOrNull() as? JsonObject
             ?: return emptyList()
         val alertsArray = root["alerts"] as? JsonArray ?: return emptyList()
-
-        val maxDistanceMeters = radiusMiles.coerceAtLeast(0.25) * METERS_PER_MILE
-        val results = mutableListOf<DetectedThreat>()
+        val byId = LinkedHashMap<String, RawWazeAlert>()
 
         for (element in alertsArray) {
-            val obj = element as? JsonObject ?: continue
-            val type = obj.stringOrNull("type") ?: continue
-            if (!type.equals("POLICE", ignoreCase = true)) continue
+            val parsed = runCatching {
+                val obj = element as? JsonObject ?: return@runCatching null
+                val type = obj.stringOrNull("type") ?: return@runCatching null
+                if (!type.equals("POLICE", ignoreCase = true) && !type.equals("POLICEMAN", ignoreCase = true)) {
+                    return@runCatching null
+                }
+                val locationObj = obj["location"] as? JsonObject ?: return@runCatching null
+                val lat = locationObj.doubleOrNull("y") ?: return@runCatching null
+                val lng = locationObj.doubleOrNull("x") ?: return@runCatching null
+                if (lat !in -90.0..90.0 || lng !in -180.0..180.0) return@runCatching null
+                val pubMillis = obj.longOrNull("pubMillis") ?: 0L
+                RawWazeAlert(
+                    uuid = obj.stringOrNull("uuid")?.takeIf { it.isNotBlank() }
+                        ?: String.format(Locale.US, "%.5f_%.5f_%d", lat, lng, pubMillis),
+                    latitude = lat,
+                    longitude = lng,
+                    subtype = obj.stringOrNull("subtype")?.takeIf { it.isNotBlank() },
+                    street = obj.stringOrNull("street")?.takeIf { it.isNotBlank() },
+                    pubMillis = pubMillis,
+                    reliability = obj.intOrNull("reliability") ?: 5
+                )
+            }.getOrNull() ?: continue
+            byId.putIfAbsent(parsed.uuid, parsed)
+        }
+        return byId.values.toList()
+    }
 
-            val locationObj = obj["location"] as? JsonObject ?: continue
-            val alertLat = locationObj.doubleOrNull("y") ?: continue
-            val alertLng = locationObj.doubleOrNull("x") ?: continue
+    fun projectAlerts(
+        raw: List<RawWazeAlert>,
+        userLat: Double,
+        userLng: Double,
+        vehicleHeadingDegrees: Float,
+        headingValid: Boolean,
+        radiusMiles: Double,
+        nowMs: Long
+    ): List<DetectedThreat> {
+        val maxDistanceMeters = radiusMiles.coerceIn(MIN_RADIUS_MILES, MAX_RADIUS_MILES) * METERS_PER_MILE
+        val results = mutableListOf<DetectedThreat>()
 
-            val distMeters = GeoMath.distanceMeters(userLat, userLng, alertLat, alertLng)
+        for (alert in raw) {
+            val distMeters = GeoMath.distanceMeters(userLat, userLng, alert.latitude, alert.longitude)
             if (distMeters > maxDistanceMeters) continue
 
-            val compassBearing = GeoMath.bearingDegrees(userLat, userLng, alertLat, alertLng)
-            val relativeBearing = computeRelativeBearing(compassBearing, vehicleHeadingDegrees.toDouble())
-            val trend = if (relativeBearing <= 60.0 || relativeBearing >= 300.0) {
-                ApproachTrend.APPROACHING
-            } else if (relativeBearing in 120.0..240.0) {
-                ApproachTrend.RECEDING
-            } else {
+            val compassBearing = GeoMath.bearingDegrees(userLat, userLng, alert.latitude, alert.longitude)
+            val trend = if (!headingValid) {
                 ApproachTrend.STEADY
+            } else {
+                val relativeBearing = computeRelativeBearing(compassBearing, vehicleHeadingDegrees.toDouble())
+                when {
+                    relativeBearing <= 60.0 || relativeBearing >= 300.0 -> ApproachTrend.APPROACHING
+                    relativeBearing in 120.0..240.0 -> ApproachTrend.RECEDING
+                    else -> ApproachTrend.STEADY
+                }
             }
 
-            val subtype = obj.stringOrNull("subtype")?.takeIf { it.isNotBlank() }
-            val street = obj.stringOrNull("street")?.takeIf { it.isNotBlank() }
-            val uuid = obj.stringOrNull("uuid")
-                ?: "${alertLat}_${alertLng}_${obj.longOrNull("pubMillis") ?: nowMs}"
-            val pubMillis = obj.longOrNull("pubMillis") ?: nowMs
-            val reliability = obj.intOrNull("reliability") ?: 5
-
             val confidence = when {
-                subtype.equals("POLICE_WITH_MOBILE_CAMERA", ignoreCase = true) -> ConfidenceLevel.HIGH
-                reliability >= 7 -> ConfidenceLevel.HIGH
-                reliability >= 5 -> ConfidenceLevel.MEDIUM
+                alert.subtype.equals("POLICE_WITH_MOBILE_CAMERA", ignoreCase = true) -> ConfidenceLevel.HIGH
+                alert.reliability >= 7 -> ConfidenceLevel.HIGH
+                alert.reliability >= 5 -> ConfidenceLevel.MEDIUM
                 else -> ConfidenceLevel.LOW
             }
 
             val bars = distanceToSignalBars(distMeters, maxDistanceMeters)
             val syntheticRssi = (-90.0 + ((bars - 1) / 7.0) * 45.0)
+            val labelBase = formatSubtypeLabel(alert.subtype)
+            val displayName = if (alert.street != null) "$labelBase · ${alert.street}" else labelBase
+            val id = "WAZE:${alert.uuid}"
 
-            val labelBase = formatSubtypeLabel(subtype)
-            val displayName = if (street != null) "$labelBase · $street" else labelBase
-
-            val id = "WAZE:$uuid"
             results.add(
                 DetectedThreat(
                     id = id,
                     macOrId = id,
                     displayName = displayName,
-                    vendor = street ?: "Waze Crowd",
+                    vendor = alert.street ?: "Waze Crowd",
                     category = ThreatCategory.CROWD_POLICE,
                     confidence = confidence,
                     source = SignalSource.WAZE,
@@ -199,15 +236,15 @@ class WazeCrowdClient(
                     smoothedRssi = syntheticRssi,
                     signalBars = bars,
                     trend = trend,
-                    firstSeenMs = pubMillis,
+                    firstSeenMs = if (alert.pubMillis > 0L) alert.pubMillis else nowMs,
                     lastSeenMs = nowMs,
-                    latitude = alertLat,
-                    longitude = alertLng,
+                    latitude = alert.latitude,
+                    longitude = alert.longitude,
                     distanceMeters = distMeters,
                     bearingDegrees = compassBearing,
                     isLockedOut = false,
                     isMuted = false,
-                    subtype = subtype
+                    subtype = alert.subtype
                 )
             )
         }
@@ -256,6 +293,10 @@ class WazeCrowdClient(
         private const val MILES_PER_DEG_LON_AT_EQUATOR = 69.172
         const val METERS_PER_MILE = 1609.344
         private const val MAX_BACKOFF_MS = 300_000L
+        /** Cached alerts older than this are dropped rather than shown with stale positions. */
+        const val MAX_CACHE_AGE_MS = 300_000L
+        private const val MIN_RADIUS_MILES = 0.5
+        private const val MAX_RADIUS_MILES = 15.0
 
         /**
          * Relative bearing in [0, 360) where 0 is dead ahead, 90 is right, 180 is behind, 270 is left.

@@ -4,14 +4,17 @@ import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.LockoutEntry
+import com.sentinelr8.domain.model.MatchEvidence
 import com.sentinelr8.domain.model.RawSignalObservation
 import com.sentinelr8.domain.model.SentinelSettings
+import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.SignatureRule
 import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.domain.signatures.SignatureMatcher
 import com.sentinelr8.engine.location.GeoMath
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.roundToInt
 
 data class FusionSnapshot(
@@ -20,28 +23,43 @@ data class FusionSnapshot(
     val quietRideActive: Boolean
 )
 
+/** What a single observation did to the tracked set (used to decide whether to refresh the HUD now). */
+enum class ObservationOutcome { IGNORED, UPDATED, NEW_THREAT }
+
 /**
- * Pure Kotlin threat fusion, EWMA smoothing, approach-trend, confidence-boost,
- * GPS lockout, and Quiet Ride engine.
+ * Pure Kotlin threat fusion: time-based EWMA smoothing, regression-slope approach trend with
+ * hysteresis, per-source/speed-scaled stale expiry, one-level corroboration boosts, GPS lockouts
+ * and Quiet Ride.
  */
 class ThreatFusionEngine(
-    private val ewmaAlpha: Double = DEFAULT_EWMA_ALPHA,
-    private val staleTimeoutMs: Long = DEFAULT_STALE_TIMEOUT_MS,
+    private val ewmaTauMs: Double = DEFAULT_EWMA_TAU_MS,
     private val coOccurrenceWindowMs: Long = DEFAULT_CO_OCCURRENCE_WINDOW_MS,
-    private val trendDeltaDbm: Double = DEFAULT_TREND_DELTA_DBM
+    private val trendEnterDb: Double = DEFAULT_TREND_ENTER_DB,
+    private val trendExitDb: Double = DEFAULT_TREND_EXIT_DB,
+    private val edgeHysteresisDb: Int = DEFAULT_EDGE_HYSTERESIS_DB
 ) {
-    private data class TrackedEntry(
+    private class TrackedEntry(
         val id: String,
         val macOrId: String,
-        val rule: SignatureRule,
-        val source: com.sentinelr8.domain.model.SignalSource,
+        var rule: SignatureRule,
+        var confidence: ConfidenceLevel,
+        var evidence: MatchEvidence,
+        var evidenceLabel: String,
+        val source: SignalSource,
         var rawRssi: Int,
         var smoothedRssi: Double,
         val samples: ArrayDeque<Pair<Long, Int>>,
         val firstSeenMs: Long,
         var lastSeenMs: Long,
         var latitude: Double?,
-        var longitude: Double?
+        var longitude: Double?,
+        var peakRssi: Int,
+        var peakLatitude: Double?,
+        var peakLongitude: Double?,
+        var observedName: String?,
+        var trend: ApproachTrend = ApproachTrend.STEADY,
+        var lastSampleTs: Long,
+        var lastSampleRssi: Int
     )
 
     private data class SimulatedEntry(
@@ -53,6 +71,103 @@ class ThreatFusionEngine(
     private val simulated = LinkedHashMap<String, SimulatedEntry>()
     private val mutedUntilMs = HashMap<String, Long>()
 
+    /**
+     * Hot-path entry point: matches and tracks one observation without building a snapshot.
+     */
+    @Synchronized
+    fun ingest(
+        observation: RawSignalObservation,
+        settings: SentinelSettings,
+        rules: List<SignatureRule>,
+        currentLat: Double?,
+        currentLng: Double?
+    ): ObservationOutcome {
+        val normalizedMac = observation.macOrId.uppercase(Locale.US)
+        val key = "${observation.source.name}:$normalizedMac"
+        val existing = tracked[key]
+        val ts = observation.timestampMs
+
+        // Edge hysteresis: new signals need the threshold, existing ones may dip a few dB below it.
+        val threshold = if (existing == null) {
+            settings.minRssiThreshold
+        } else {
+            settings.minRssiThreshold - edgeHysteresisDb
+        }
+        if (observation.rssi < threshold) return ObservationOutcome.IGNORED
+
+        val match = SignatureMatcher.matchDetailed(observation, rules) ?: return ObservationOutcome.IGNORED
+        val name = observation.nameOrSsid?.trim()?.takeIf { it.isNotEmpty() }
+
+        if (existing == null) {
+            val samples = ArrayDeque<Pair<Long, Int>>()
+            samples.addLast(ts to observation.rssi)
+            tracked[key] = TrackedEntry(
+                id = key,
+                macOrId = normalizedMac,
+                rule = match.rule,
+                confidence = match.effectiveConfidence,
+                evidence = match.evidence,
+                evidenceLabel = match.evidenceLabel,
+                source = observation.source,
+                rawRssi = observation.rssi,
+                smoothedRssi = observation.rssi.toDouble(),
+                samples = samples,
+                firstSeenMs = ts,
+                lastSeenMs = ts,
+                latitude = currentLat,
+                longitude = currentLng,
+                peakRssi = observation.rssi,
+                peakLatitude = currentLat,
+                peakLongitude = currentLng,
+                observedName = name,
+                lastSampleTs = ts,
+                lastSampleRssi = observation.rssi
+            )
+            return ObservationOutcome.NEW_THREAT
+        }
+
+        // Drop exact duplicates (same cached Wi-Fi scan result re-delivered) and out-of-order samples.
+        if (ts == existing.lastSampleTs && observation.rssi == existing.lastSampleRssi) {
+            return ObservationOutcome.IGNORED
+        }
+        if (ts < existing.lastSeenMs) return ObservationOutcome.IGNORED
+
+        val dtMs = (ts - existing.lastSeenMs).toDouble()
+        val alpha = (1.0 - exp(-dtMs / ewmaTauMs)).coerceIn(MIN_EWMA_ALPHA, 1.0)
+        existing.rawRssi = observation.rssi
+        existing.smoothedRssi = alpha * observation.rssi + (1.0 - alpha) * existing.smoothedRssi
+        existing.lastSeenMs = ts
+        existing.lastSampleTs = ts
+        existing.lastSampleRssi = observation.rssi
+        if (currentLat != null && currentLng != null) {
+            existing.latitude = currentLat
+            existing.longitude = currentLng
+        }
+        if (observation.rssi > existing.peakRssi) {
+            existing.peakRssi = observation.rssi
+            existing.peakLatitude = currentLat ?: existing.peakLatitude
+            existing.peakLongitude = currentLng ?: existing.peakLongitude
+        }
+        if (name != null) existing.observedName = name
+
+        // Keep the strongest evidence seen during the encounter.
+        if (match.evidence.strength >= existing.evidence.strength) {
+            existing.rule = match.rule
+            existing.confidence = match.effectiveConfidence
+            existing.evidence = match.evidence
+            existing.evidenceLabel = match.evidenceLabel
+        }
+
+        existing.samples.addLast(ts to observation.rssi)
+        val horizon = ts - maxTrendWindowMs(existing.source)
+        while (existing.samples.size > 1 &&
+            (existing.samples.first().first < horizon || existing.samples.size > MAX_TREND_SAMPLES)
+        ) {
+            existing.samples.removeFirst()
+        }
+        return ObservationOutcome.UPDATED
+    }
+
     @Synchronized
     fun processObservation(
         observation: RawSignalObservation,
@@ -63,47 +178,10 @@ class ThreatFusionEngine(
         currentLng: Double?,
         speedMph: Float,
         wazeAlerts: List<DetectedThreat> = emptyList(),
-        nowMs: Long = observation.timestampMs
+        nowMs: Long = observation.timestampMs,
+        gpsFresh: Boolean = true
     ): FusionSnapshot {
-        if (observation.rssi >= settings.minRssiThreshold) {
-            val matchedRule = SignatureMatcher.match(observation, rules)
-            if (matchedRule != null) {
-                val normalizedMac = observation.macOrId.uppercase(Locale.US)
-                val key = "${observation.source.name}:$normalizedMac"
-                val existing = tracked[key]
-                if (existing == null) {
-                    val samples = ArrayDeque<Pair<Long, Int>>()
-                    samples.addLast(nowMs to observation.rssi)
-                    tracked[key] = TrackedEntry(
-                        id = key,
-                        macOrId = normalizedMac,
-                        rule = matchedRule,
-                        source = observation.source,
-                        rawRssi = observation.rssi,
-                        smoothedRssi = observation.rssi.toDouble(),
-                        samples = samples,
-                        firstSeenMs = nowMs,
-                        lastSeenMs = nowMs,
-                        latitude = currentLat,
-                        longitude = currentLng
-                    )
-                } else {
-                    existing.rawRssi = observation.rssi
-                    existing.smoothedRssi =
-                        ewmaAlpha * observation.rssi + (1.0 - ewmaAlpha) * existing.smoothedRssi
-                    existing.lastSeenMs = nowMs
-                    if (currentLat != null && currentLng != null) {
-                        existing.latitude = currentLat
-                        existing.longitude = currentLng
-                    }
-                    existing.samples.addLast(nowMs to observation.rssi)
-                    while (existing.samples.size > MAX_TREND_SAMPLES) {
-                        existing.samples.removeFirst()
-                    }
-                }
-            }
-        }
-
+        ingest(observation, settings, rules, currentLat, currentLng)
         return evaluate(
             settings = settings,
             lockouts = lockouts,
@@ -111,10 +189,15 @@ class ThreatFusionEngine(
             currentLng = currentLng,
             speedMph = speedMph,
             wazeAlerts = wazeAlerts,
-            nowMs = nowMs
+            nowMs = nowMs,
+            gpsFresh = gpsFresh
         )
     }
 
+    /**
+     * @param gpsFresh false when the last GPS fix is too old to trust speed; Quiet Ride then fails
+     * open so alerts still play.
+     */
     @Synchronized
     fun evaluate(
         settings: SentinelSettings,
@@ -123,69 +206,57 @@ class ThreatFusionEngine(
         currentLng: Double?,
         speedMph: Float,
         wazeAlerts: List<DetectedThreat> = emptyList(),
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        gpsFresh: Boolean = true
     ): FusionSnapshot {
-        // Expire stale RF entries (> 12s without packets)
         val iterator = tracked.entries.iterator()
         while (iterator.hasNext()) {
             val entry = iterator.next().value
-            if (nowMs - entry.lastSeenMs > staleTimeoutMs) {
+            if (nowMs - entry.lastSeenMs > staleTimeoutMs(entry.source, speedMph)) {
                 iterator.remove()
             }
         }
 
-        // Expire simulated test threats
         val simIter = simulated.entries.iterator()
         while (simIter.hasNext()) {
-            if (nowMs >= simIter.next().value.expiresAtMs) {
-                simIter.remove()
-            }
+            if (nowMs >= simIter.next().value.expiresAtMs) simIter.remove()
         }
 
-        // Expire temporary mutes
         val muteIter = mutedUntilMs.entries.iterator()
         while (muteIter.hasNext()) {
-            if (nowMs >= muteIter.next().value) {
-                muteIter.remove()
-            }
+            if (nowMs >= muteIter.next().value) muteIter.remove()
         }
 
-        // Determine active HIGH-confidence MOBILE_PATROL_BLE & FIXED_ALPR signals for multi-signal boost
-        val activePatrolBleTimes = tracked.values
-            .filter {
-                it.rule.category == ThreatCategory.MOBILE_PATROL_BLE &&
-                    it.rule.baseConfidence == ConfidenceLevel.HIGH
-            }
-            .map { it.lastSeenMs }
+        val entries = tracked.values.toList()
+        val highPatrolBle = entries.filter {
+            it.rule.category == ThreatCategory.MOBILE_PATROL_BLE && it.confidence == ConfidenceLevel.HIGH
+        }
+        val alprEntries = entries.filter { it.rule.category == ThreatCategory.FIXED_ALPR }
 
-        val activeAlprEntries = tracked.values
-            .filter { it.rule.category == ThreatCategory.FIXED_ALPR }
-
-        val rfThreats = tracked.values.map { entry ->
-            val boostedConfidence = when {
+        val rfThreats = entries.map { entry ->
+            val boosted = when {
                 entry.rule.category == ThreatCategory.MOBILE_PATROL_ROUTER &&
-                    entry.rule.baseConfidence != ConfidenceLevel.HIGH &&
-                    activePatrolBleTimes.any { bleTime ->
-                        abs(entry.lastSeenMs - bleTime) <= coOccurrenceWindowMs
-                    } -> ConfidenceLevel.HIGH
+                    entry.confidence != ConfidenceLevel.HIGH &&
+                    highPatrolBle.any { ble ->
+                        ble.macOrId != entry.macOrId &&
+                            abs(entry.lastSeenMs - ble.lastSeenMs) <= coOccurrenceWindowMs
+                    } -> upgrade(entry.confidence)
 
+                // Corroboration must come from a different rule AND a different radio address,
+                // so one dual-radio unit or a row of identical cameras cannot boost itself.
                 entry.rule.category == ThreatCategory.FIXED_ALPR &&
-                    entry.rule.baseConfidence == ConfidenceLevel.MEDIUM &&
-                    activeAlprEntries.any { other ->
+                    entry.confidence != ConfidenceLevel.HIGH &&
+                    alprEntries.any { other ->
                         other.id != entry.id &&
+                            other.rule.id != entry.rule.id &&
+                            other.macOrId != entry.macOrId &&
                             abs(entry.lastSeenMs - other.lastSeenMs) <= coOccurrenceWindowMs
-                    } -> ConfidenceLevel.HIGH
+                    } -> upgrade(entry.confidence)
 
-                else -> entry.rule.baseConfidence
+                else -> entry.confidence
             }
 
-            val lockedOut = isThreatLockedOut(
-                macOrId = entry.macOrId,
-                lockouts = lockouts,
-                currentLat = currentLat,
-                currentLng = currentLng
-            )
-            val muted = isTemporarilyMuted(entry.macOrId, nowMs)
+            entry.trend = computeTrend(entry, speedMph)
 
             DetectedThreat(
                 id = entry.id,
@@ -193,21 +264,28 @@ class ThreatFusionEngine(
                 displayName = entry.rule.label,
                 vendor = entry.rule.vendor,
                 category = entry.rule.category,
-                confidence = boostedConfidence,
+                confidence = boosted,
                 source = entry.source,
                 rawRssi = entry.rawRssi,
                 smoothedRssi = entry.smoothedRssi,
                 signalBars = rssiToSignalBars(entry.smoothedRssi),
-                trend = computeTrend(entry.samples),
+                trend = entry.trend,
                 firstSeenMs = entry.firstSeenMs,
                 lastSeenMs = entry.lastSeenMs,
                 latitude = entry.latitude,
                 longitude = entry.longitude,
                 distanceMeters = null,
                 bearingDegrees = null,
-                isLockedOut = lockedOut,
-                isMuted = muted,
-                subtype = null
+                isLockedOut = isThreatLockedOut(entry.macOrId, lockouts, currentLat, currentLng),
+                isMuted = isTemporarilyMuted(entry.macOrId, nowMs),
+                subtype = null,
+                peakRssi = entry.peakRssi,
+                peakLatitude = entry.peakLatitude,
+                peakLongitude = entry.peakLongitude,
+                observedName = entry.observedName,
+                ruleId = entry.rule.id,
+                matchEvidence = entry.evidenceLabel,
+                spokenLabel = entry.rule.spokenLabel
             )
         }
 
@@ -231,7 +309,7 @@ class ThreatFusionEngine(
             .filter { !it.isLockedOut && !it.isMuted }
             .sortedWith(THREAT_PRIORITY_COMPARATOR)
 
-        val quietRideActive = settings.quietRideEnabled && speedMph < settings.quietRideMph
+        val quietRideActive = settings.quietRideEnabled && gpsFresh && speedMph < settings.quietRideMph
 
         return FusionSnapshot(
             activeThreats = combinedRf,
@@ -248,6 +326,15 @@ class ThreatFusionEngine(
     ) {
         mutedUntilMs[macOrId.uppercase(Locale.US)] = nowMs + durationMs
     }
+
+    @Synchronized
+    fun unmuteThreat(macOrId: String) {
+        mutedUntilMs.remove(macOrId.uppercase(Locale.US))
+    }
+
+    @Synchronized
+    fun isMuted(macOrId: String, nowMs: Long = System.currentTimeMillis()): Boolean =
+        isTemporarilyMuted(macOrId, nowMs)
 
     @Synchronized
     fun injectSimulatedThreats(
@@ -273,62 +360,118 @@ class ThreatFusionEngine(
         return nowMs < until
     }
 
+    /**
+     * A lockout applies only when we know where we are. Without a usable position (the caller
+     * passes null once GPS has been stale beyond its grace period) lockouts fail open so alerts play.
+     */
     private fun isThreatLockedOut(
         macOrId: String,
         lockouts: List<LockoutEntry>,
         currentLat: Double?,
         currentLng: Double?
     ): Boolean {
-        if (lockouts.isEmpty()) return false
-        val target = macOrId.uppercase(Locale.US)
+        if (lockouts.isEmpty() || currentLat == null || currentLng == null) return false
         return lockouts.any { entry ->
-            if (!entry.macOrId.equals(target, ignoreCase = true)) {
-                false
-            } else if (currentLat == null || currentLng == null) {
-                true
-            } else {
-                val dist = GeoMath.distanceMeters(
-                    currentLat,
-                    currentLng,
-                    entry.latitude,
-                    entry.longitude
-                )
-                dist <= entry.radiusMeters
+            entry.macOrId.equals(macOrId, ignoreCase = true) &&
+                GeoMath.distanceMeters(currentLat, currentLng, entry.latitude, entry.longitude) <= entry.radiusMeters
+        }
+    }
+
+    private fun computeTrend(entry: TrackedEntry, speedMph: Float): ApproachTrend {
+        val window = trendWindowMs(entry.source, speedMph)
+        val from = entry.lastSeenMs - window
+        val pts = entry.samples.filter { it.first >= from }
+        val minSamples = if (entry.source == SignalSource.BLE) 4 else 3
+        val minSpanMs = if (entry.source == SignalSource.BLE) 1_000L else 20_000L
+        if (pts.size < minSamples) return entry.trend.decayToSteadyIfStale(pts.size)
+        val span = pts.last().first - pts.first().first
+        if (span < minSpanMs) return entry.trend
+
+        val change = regressionSlopePerMs(pts) * span
+        return when (entry.trend) {
+            ApproachTrend.APPROACHING -> when {
+                change < -trendEnterDb -> ApproachTrend.RECEDING
+                change < trendExitDb -> ApproachTrend.STEADY
+                else -> ApproachTrend.APPROACHING
+            }
+            ApproachTrend.RECEDING -> when {
+                change > trendEnterDb -> ApproachTrend.APPROACHING
+                change > -trendExitDb -> ApproachTrend.STEADY
+                else -> ApproachTrend.RECEDING
+            }
+            ApproachTrend.STEADY -> when {
+                change > trendEnterDb -> ApproachTrend.APPROACHING
+                change < -trendEnterDb -> ApproachTrend.RECEDING
+                else -> ApproachTrend.STEADY
             }
         }
     }
 
-    private fun computeTrend(samples: ArrayDeque<Pair<Long, Int>>): ApproachTrend {
-        if (samples.size < 2) return ApproachTrend.STEADY
-
-        val values = samples.map { it.second }
-        val mid = values.size / 2
-        val priorAvg = values.subList(0, mid).average()
-        val recentAvg = values.subList(mid, values.size).average()
-        val delta = recentAvg - priorAvg
-
-        return when {
-            delta > trendDeltaDbm -> ApproachTrend.APPROACHING
-            delta < -trendDeltaDbm -> ApproachTrend.RECEDING
-            else -> ApproachTrend.STEADY
-        }
-    }
+    private fun ApproachTrend.decayToSteadyIfStale(sampleCount: Int): ApproachTrend =
+        if (sampleCount <= 1) ApproachTrend.STEADY else this
 
     companion object {
-        const val DEFAULT_EWMA_ALPHA = 0.35
-        const val DEFAULT_STALE_TIMEOUT_MS = 12_000L
+        const val DEFAULT_EWMA_TAU_MS = 1_500.0
         const val DEFAULT_CO_OCCURRENCE_WINDOW_MS = 10_000L
-        const val DEFAULT_TREND_DELTA_DBM = 3.0
+        const val DEFAULT_TREND_ENTER_DB = 4.0
+        const val DEFAULT_TREND_EXIT_DB = 2.0
+        const val DEFAULT_EDGE_HYSTERESIS_DB = 5
         const val DEFAULT_TEMP_MUTE_MS = 300_000L
-        private const val MAX_TREND_SAMPLES = 10
+        const val WIFI_STALE_TIMEOUT_MS = 60_000L
+        private const val MIN_EWMA_ALPHA = 0.05
+        private const val MAX_TREND_SAMPLES = 400
 
         private const val MIN_RSSI_BAR_DBM = -98.0
         private const val MAX_RSSI_BAR_DBM = -40.0
+
+        /** BLE expiry shrinks at highway speed (you pass things fast) and grows when crawling. */
+        fun staleTimeoutMs(source: SignalSource, speedMph: Float): Long = when (source) {
+            SignalSource.WIFI -> WIFI_STALE_TIMEOUT_MS
+            else -> when {
+                speedMph >= 50f -> 8_000L
+                speedMph < 15f -> 20_000L
+                else -> 12_000L
+            }
+        }
+
+        fun trendWindowMs(source: SignalSource, speedMph: Float): Long = when (source) {
+            SignalSource.WIFI -> 120_000L
+            else -> when {
+                speedMph >= 45f -> 3_000L
+                speedMph >= 15f -> 4_000L
+                else -> 5_000L
+            }
+        }
+
+        private fun maxTrendWindowMs(source: SignalSource): Long =
+            if (source == SignalSource.WIFI) 120_000L else 5_000L
+
+        /** Least-squares slope of RSSI vs time, in dB per millisecond. */
+        fun regressionSlopePerMs(points: List<Pair<Long, Int>>): Double {
+            if (points.size < 2) return 0.0
+            val t0 = points.first().first
+            val meanX = points.sumOf { (it.first - t0).toDouble() } / points.size
+            val meanY = points.sumOf { it.second.toDouble() } / points.size
+            var cov = 0.0
+            var varX = 0.0
+            for ((t, r) in points) {
+                val dx = (t - t0) - meanX
+                cov += dx * (r - meanY)
+                varX += dx * dx
+            }
+            return if (varX <= 0.0) 0.0 else cov / varX
+        }
 
         fun rssiToSignalBars(smoothedRssi: Double): Int {
             val clamped = smoothedRssi.coerceIn(MIN_RSSI_BAR_DBM, MAX_RSSI_BAR_DBM)
             val normalized = (clamped - MIN_RSSI_BAR_DBM) / (MAX_RSSI_BAR_DBM - MIN_RSSI_BAR_DBM)
             return (1 + (normalized * 7.0).roundToInt()).coerceIn(1, 8)
+        }
+
+        private fun upgrade(level: ConfidenceLevel): ConfidenceLevel = when (level) {
+            ConfidenceLevel.LOW -> ConfidenceLevel.MEDIUM
+            ConfidenceLevel.MEDIUM -> ConfidenceLevel.HIGH
+            ConfidenceLevel.HIGH -> ConfidenceLevel.HIGH
         }
 
         private fun confidenceRank(level: ConfidenceLevel): Int = when (level) {
@@ -337,12 +480,28 @@ class ThreatFusionEngine(
             ConfidenceLevel.LOW -> 1
         }
 
+        /**
+         * Priority score: confidence tier dominates among RF threats; Waze crowd reports are
+         * penalised so a strong nearby RF hit outranks a distant crowd report, and reports
+         * behind the car are penalised further.
+         */
+        fun priorityScore(t: DetectedThreat): Double {
+            var score = confidenceRank(t.confidence) * 10.0 + t.signalBars
+            if (t.source == SignalSource.WAZE) {
+                score -= 15.0
+                if (t.trend == ApproachTrend.RECEDING) score -= 10.0
+            }
+            return score
+        }
+
         val THREAT_PRIORITY_COMPARATOR = Comparator<DetectedThreat> { a, b ->
-            val confDiff = confidenceRank(b.confidence) - confidenceRank(a.confidence)
-            if (confDiff != 0) return@Comparator confDiff
-            val barDiff = b.signalBars - a.signalBars
-            if (barDiff != 0) return@Comparator barDiff
+            val scoreDiff = priorityScore(b).compareTo(priorityScore(a))
+            if (scoreDiff != 0) return@Comparator scoreDiff
             b.smoothedRssi.compareTo(a.smoothedRssi)
         }
+
+        /** HUD ordering: same priority, but locked-out / muted entries sink to the bottom. */
+        val HUD_DISPLAY_COMPARATOR: Comparator<DetectedThreat> =
+            compareBy<DetectedThreat> { it.isLockedOut || it.isMuted }.then(THREAT_PRIORITY_COMPARATOR)
     }
 }

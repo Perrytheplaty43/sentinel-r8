@@ -36,27 +36,38 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.BluetoothSearching
+import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.LocalPolice
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -76,13 +87,13 @@ import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SignalSource
+import com.sentinelr8.engine.intelligence.ThreatFusionEngine
 import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
 import com.sentinelr8.ui.theme.accentColor
 import com.sentinelr8.ui.theme.dimBackgroundColor
 import com.sentinelr8.ui.theme.shortLabel
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -102,13 +113,21 @@ fun HudScreen(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val context = LocalContext.current
 
-    val combinedThreats = (hudState.activeThreats + hudState.wazeAlerts)
-        .sortedWith(
-            compareBy<DetectedThreat> { it.isLockedOut || it.isMuted }
-                .thenBy { it.confidence.ordinal }
-                .thenByDescending { it.signalBars }
-                .thenByDescending { it.smoothedRssi }
+    val combinedThreats = remember(hudState.activeThreats, hudState.wazeAlerts) {
+        (hudState.activeThreats + hudState.wazeAlerts).sortedWith(ThreatFusionEngine.HUD_DISPLAY_COMPARATOR)
+    }
+    val reducedMotion = hudState.settings.reducedMotionHud
+    var showThrottleGuide by remember { mutableStateOf(false) }
+    val openThrottleGuide = { showThrottleGuide = true }
+    if (showThrottleGuide) {
+        WifiThrottleGuideDialog(
+            onOpenDevOptions = {
+                showThrottleGuide = false
+                openDeveloperOptions(context)
+            },
+            onDismiss = { showThrottleGuide = false }
         )
+    }
 
     if (isLandscape) {
         Row(
@@ -128,8 +147,10 @@ fun HudScreen(
                     topThreat = hudState.topThreat,
                     isScanning = hudState.isScanning,
                     masterMuted = hudState.settings.masterMuted,
-                    compact = true
+                    compact = true,
+                    reducedMotion = reducedMotion
                 )
+                HudNotices(hudState = hudState, context = context)
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -141,6 +162,7 @@ fun HudScreen(
                         threats = combinedThreats,
                         topThreatId = hudState.topThreat?.id,
                         headingDegrees = hudState.headingDegrees,
+                        reducedMotion = reducedMotion,
                         modifier = Modifier
                             .fillMaxHeight()
                             .aspectRatio(1f)
@@ -160,7 +182,7 @@ fun HudScreen(
                     onToggleMasterMute = onToggleMasterMute,
                     onToggleWaze = onToggleWaze,
                     onTriggerTestAlert = onTriggerTestAlert,
-                    onOpenDevOptions = { openDeveloperOptions(context) }
+                    onOpenDevOptions = openThrottleGuide
                 )
                 ActiveThreatsFeed(
                     threats = combinedThreats,
@@ -183,8 +205,10 @@ fun HudScreen(
                 topThreat = hudState.topThreat,
                 isScanning = hudState.isScanning,
                 masterMuted = hudState.settings.masterMuted,
-                compact = false
+                compact = false,
+                reducedMotion = reducedMotion
             )
+            HudNotices(hudState = hudState, context = context)
 
             Row(
                 modifier = Modifier
@@ -198,13 +222,14 @@ fun HudScreen(
                     threats = combinedThreats,
                     topThreatId = hudState.topThreat?.id,
                     headingDegrees = hudState.headingDegrees,
+                    reducedMotion = reducedMotion,
                     modifier = Modifier
                         .fillMaxHeight()
                         .aspectRatio(1f)
                 )
                 SpeedAndHeartbeatColumn(
                     hudState = hudState,
-                    onOpenDevOptions = { openDeveloperOptions(context) },
+                    onOpenDevOptions = openThrottleGuide,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -235,21 +260,28 @@ private fun TopThreatBanner(
     topThreat: DetectedThreat?,
     isScanning: Boolean,
     masterMuted: Boolean,
-    compact: Boolean
+    compact: Boolean,
+    reducedMotion: Boolean = false
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "bannerPulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = if (topThreat?.confidence == ConfidenceLevel.HIGH) 480 else 900,
-                easing = LinearEasing
+    // The pulse is a State read only inside draw lambdas, so it re-draws each frame without
+    // recomposing the whole banner 60 times a second.
+    val pulse: State<Float> = if (reducedMotion) {
+        remember { mutableFloatStateOf(1f) }
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "bannerPulse")
+        infiniteTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = if (topThreat?.confidence == ConfidenceLevel.HIGH) 480 else 900,
+                    easing = LinearEasing
+                ),
+                repeatMode = RepeatMode.Reverse
             ),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
+            label = "pulseAlpha"
+        )
+    }
 
     val accent by animateColorAsState(
         targetValue = when {
@@ -260,23 +292,32 @@ private fun TopThreatBanner(
         label = "bannerAccent"
     )
 
-    val bgColor = when {
-        topThreat != null -> topThreat.category.dimBackgroundColor().copy(alpha = 0.55f + 0.35f * pulseAlpha)
-        isScanning -> SentinelColors.ArmedGreenDim.copy(alpha = 0.45f)
-        else -> SentinelColors.SurfaceDark
-    }
-
-    val borderColor = if (topThreat != null) {
-        accent.copy(alpha = 0.45f + 0.55f * pulseAlpha)
-    } else {
-        accent.copy(alpha = 0.45f)
-    }
+    val threatBg = topThreat?.category?.dimBackgroundColor()
+    val borderWidth = if (topThreat != null) 2.dp else 1.dp
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val p = if (topThreat != null) pulse.value else 0f
+                val bg = when {
+                    threatBg != null -> threatBg.copy(alpha = 0.55f + 0.35f * p)
+                    isScanning -> SentinelColors.ArmedGreenDim.copy(alpha = 0.45f)
+                    else -> SentinelColors.SurfaceDark
+                }
+                val strokePx = borderWidth.toPx()
+                val corner = CornerRadius(14.dp.toPx())
+                drawRoundRect(color = bg, cornerRadius = corner)
+                drawRoundRect(
+                    color = accent.copy(alpha = if (topThreat != null) 0.45f + 0.55f * p else 0.45f),
+                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    cornerRadius = corner,
+                    style = Stroke(width = strokePx)
+                )
+            },
         shape = RoundedCornerShape(14.dp),
-        color = bgColor,
-        border = BorderStroke(width = if (topThreat != null) 2.dp else 1.dp, color = borderColor)
+        color = Color.Transparent
     ) {
         if (topThreat == null) {
             Row(
@@ -290,15 +331,12 @@ private fun TopThreatBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (isScanning) SentinelColors.ArmedGreen.copy(alpha = 0.4f + 0.6f * pulseAlpha)
-                                else SentinelColors.TextDim
-                            )
-                    )
+                    Canvas(modifier = Modifier.size(12.dp)) {
+                        drawCircle(
+                            if (isScanning) SentinelColors.ArmedGreen.copy(alpha = 0.4f + 0.6f * pulse.value)
+                            else SentinelColors.TextDim
+                        )
+                    }
                     Column {
                         Text(
                             text = if (isScanning) "ARMED — ALL CLEAR" else "STANDBY",
@@ -448,6 +486,7 @@ private fun TacticalRadarCanvas(
     threats: List<DetectedThreat>,
     topThreatId: String?,
     headingDegrees: Float,
+    reducedMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "radarSweep")
@@ -509,7 +548,7 @@ private fun TacticalRadarCanvas(
             )
 
             // Rotating radar sweep wedge when scanning
-            if (isScanning) {
+            if (isScanning && !reducedMotion) {
                 rotate(degrees = sweepAngle, pivot = center) {
                     drawArc(
                         brush = Brush.sweepGradient(
@@ -541,23 +580,31 @@ private fun TacticalRadarCanvas(
             )
 
             // Threat blips
+            val pulseNow = if (reducedMotion) 1f else blipPulse
             threats.filterNot { it.isLockedOut }.forEach { threat ->
                 val ringNorm = (1f - ((threat.signalBars.coerceIn(1, 8) - 1) / 7f) * 0.78f).coerceIn(0.18f, 0.94f)
-                val angleDeg = if (threat.bearingDegrees != null) {
-                    ((threat.bearingDegrees - headingDegrees - 90.0) % 360.0).toFloat()
-                } else {
-                    (abs(threat.macOrId.hashCode()) % 360).toFloat()
+                val color = threat.category.accentColor()
+                val isTop = threat.id == topThreatId
+                if (threat.bearingDegrees == null) {
+                    // BLE / Wi-Fi give range (signal strength) but no direction: draw a range ring
+                    // rather than a dot at an invented bearing.
+                    drawCircle(
+                        color = color.copy(alpha = if (threat.isMuted) 0.3f else if (isTop) 0.5f + 0.5f * pulseNow else 0.55f),
+                        radius = radius * ringNorm,
+                        center = center,
+                        style = Stroke(width = if (isTop) 4f else 2.5f)
+                    )
+                    return@forEach
                 }
+                val angleDeg = ((threat.bearingDegrees - headingDegrees - 90.0) % 360.0).toFloat()
                 val rad = angleDeg * (PI / 180.0)
                 val bx = center.x + (radius * ringNorm * cos(rad)).toFloat()
                 val by = center.y + (radius * ringNorm * sin(rad)).toFloat()
                 val blipPos = Offset(bx, by)
-                val color = threat.category.accentColor()
-                val isTop = threat.id == topThreatId
 
                 // Outer glow halo
                 drawCircle(
-                    color = color.copy(alpha = if (isTop) 0.45f * blipPulse else 0.25f),
+                    color = color.copy(alpha = if (isTop) 0.45f * pulseNow else 0.25f),
                     radius = if (isTop) 16f else 11f,
                     center = blipPos
                 )
@@ -622,7 +669,7 @@ private fun SpeedAndHeartbeatColumn(
                         color = SentinelColors.TextMuted
                     )
                     Text(
-                        text = headingToCardinal(hudState.headingDegrees),
+                        text = if (hudState.headingValid) headingToCardinal(hudState.headingDegrees) else "—",
                         style = SentinelTextStyles.TelemetryMonoSmall,
                         color = SentinelColors.FixedAlprCyan
                     )
@@ -693,7 +740,7 @@ private fun SpeedAndHeartbeatColumn(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "WI-FI THROTTLED • DEV OPT",
+                            text = "WI-FI THROTTLED • TAP FOR FIX",
                             style = SentinelTextStyles.PillLabel.copy(fontSize = 9.sp),
                             color = SentinelColors.RouterAmber,
                             maxLines = 1,
@@ -739,7 +786,7 @@ private fun TelemetryAndControlsStrip(
                         softWrap = false
                     )
                     Text(
-                        text = "MPH ${headingToCardinal(hudState.headingDegrees)}",
+                        text = "MPH ${if (hudState.headingValid) headingToCardinal(hudState.headingDegrees) else "—"}",
                         style = SentinelTextStyles.SpeedUnit,
                         color = SentinelColors.TextMuted,
                         maxLines = 1,
@@ -782,7 +829,7 @@ private fun TelemetryAndControlsStrip(
                         border = BorderStroke(1.dp, SentinelColors.RouterAmber)
                     ) {
                         Text(
-                            text = "WI-FI THROTTLED • TAP FOR DEV OPTIONS",
+                            text = "WI-FI THROTTLED • TAP FOR FIX",
                             style = SentinelTextStyles.PillLabel,
                             color = SentinelColors.RouterAmber,
                             maxLines = 1,
@@ -818,7 +865,7 @@ private fun QuickControlsRow(
     ) {
         Button(
             onClick = onToggleScan,
-            modifier = Modifier.weight(1.35f).height(42.dp),
+            modifier = Modifier.weight(1.35f).height(48.dp),
             shape = RoundedCornerShape(10.dp),
             contentPadding = PaddingValues(horizontal = 10.dp),
             colors = ButtonDefaults.buttonColors(
@@ -843,7 +890,7 @@ private fun QuickControlsRow(
         Surface(
             modifier = Modifier
                 .weight(0.85f)
-                .height(42.dp)
+                .height(48.dp)
                 .clickable(onClick = onToggleMasterMute),
             shape = RoundedCornerShape(10.dp),
             color = if (muted) SentinelColors.RouterAmberDim else SentinelColors.ElevatedCard,
@@ -855,7 +902,7 @@ private fun QuickControlsRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                    imageVector = if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                     contentDescription = "Master Mute",
                     tint = if (muted) SentinelColors.RouterAmber else SentinelColors.TextPrimary,
                     modifier = Modifier.size(18.dp)
@@ -874,7 +921,7 @@ private fun QuickControlsRow(
         Surface(
             modifier = Modifier
                 .weight(0.85f)
-                .height(42.dp)
+                .height(48.dp)
                 .clickable { onToggleWaze(!wazeOn) },
             shape = RoundedCornerShape(10.dp),
             color = if (wazeOn) SentinelColors.WazeBlueDim else SentinelColors.ElevatedCard,
@@ -903,7 +950,7 @@ private fun QuickControlsRow(
         // Subtle Test Alert trigger
         Surface(
             modifier = Modifier
-                .size(42.dp)
+                .size(48.dp)
                 .clickable(onClick = onTriggerTestAlert),
             shape = RoundedCornerShape(10.dp),
             color = SentinelColors.ElevatedCard,
@@ -995,7 +1042,7 @@ private fun ActiveThreatsFeed(
                 color = SentinelColors.TextMuted
             )
             Text(
-                text = "1-TAP MUTE / LOCKOUT",
+                text = "TAP AGAIN TO UNDO",
                 style = SentinelTextStyles.PillLabel.copy(fontSize = 9.sp),
                 color = SentinelColors.TextDim
             )
@@ -1089,7 +1136,7 @@ private fun ThreatFeedCard(
                 ) {
                     Icon(
                         imageVector = when (threat.source) {
-                            SignalSource.BLE -> Icons.Rounded.BluetoothSearching
+                            SignalSource.BLE -> Icons.AutoMirrored.Rounded.BluetoothSearching
                             SignalSource.WIFI -> Icons.Rounded.Wifi
                             SignalSource.WAZE -> Icons.Rounded.LocalPolice
                         },
@@ -1136,18 +1183,39 @@ private fun ThreatFeedCard(
                     )
                 }
 
+                val evidence = buildString {
+                    threat.observedName?.takeIf { it.isNotBlank() }?.let { append("\"").append(it.take(32)).append("\"") }
+                    threat.matchEvidence?.let {
+                        if (isNotEmpty()) append(" · ")
+                        append("matched ").append(it)
+                    }
+                    if (threat.source != SignalSource.WAZE && threat.peakRssi > threat.rawRssi) {
+                        if (isNotEmpty()) append(" · ")
+                        append("peak ").append(threat.peakRssi).append(" dBm")
+                    }
+                }
+                if (evidence.isNotEmpty()) {
+                    Text(
+                        text = evidence,
+                        style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = 10.sp),
+                        color = SentinelColors.TextDim,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
                 SignalStrengthBar(bars = threat.signalBars, height = 5.dp)
             }
 
             // 1-tap Mute & Lockout buttons
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                 IconButton(
                     onClick = onMute,
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.VolumeOff,
-                        contentDescription = "Mute threat",
+                        imageVector = if (threat.isMuted) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                        contentDescription = if (threat.isMuted) "Unmute threat" else "Mute threat for 5 minutes",
                         tint = if (threat.isMuted) SentinelColors.RouterAmber else SentinelColors.TextMuted,
                         modifier = Modifier.size(18.dp)
                     )
@@ -1155,11 +1223,11 @@ private fun ThreatFeedCard(
                 if (threat.source != SignalSource.WAZE) {
                     IconButton(
                         onClick = onLockout,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Block,
-                            contentDescription = "Lockout (Mute Memory)",
+                            contentDescription = if (threat.isLockedOut) "Remove lockout" else "Lock out here",
                             tint = if (threat.isLockedOut) SentinelColors.FixedAlprCyan else SentinelColors.TextMuted,
                             modifier = Modifier.size(18.dp)
                         )
@@ -1167,6 +1235,80 @@ private fun ThreatFeedCard(
                 }
             }
         }
+    }
+}
+
+/** Actionable problems that silently break detection: location off, battery restrictions, queued lockouts. */
+@Composable
+private fun HudNotices(hudState: SentinelHudState, context: Context) {
+    val notices = buildList {
+        if (hudState.isScanning && !hudState.locationServicesEnabled) {
+            add(Triple("LOCATION IS OFF • NO WI-FI RESULTS, NO LOCKOUTS • TAP TO TURN ON", Icons.Rounded.LocationOff) {
+                launchSettings(context, Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            })
+        }
+        if (hudState.isScanning && !hudState.batteryUnrestricted) {
+            add(Triple("BATTERY OPTIMIZED • SCANS MAY STOP • TAP: SET SENTINEL TO \"UNRESTRICTED\"", Icons.Rounded.BatteryAlert) {
+                launchSettings(context, Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            })
+        }
+        if (hudState.pendingLockoutCount > 0) {
+            add(Triple("${hudState.pendingLockoutCount} LOCKOUT(S) WAITING FOR A GPS FIX", Icons.Rounded.Block) {})
+        }
+    }
+    if (notices.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        notices.forEach { (text, icon, action) ->
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = action),
+                shape = RoundedCornerShape(8.dp),
+                color = SentinelColors.RouterAmberDim,
+                border = BorderStroke(1.dp, SentinelColors.RouterAmber)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(icon, contentDescription = null, tint = SentinelColors.RouterAmber, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = text,
+                        style = SentinelTextStyles.PillLabel,
+                        color = SentinelColors.RouterAmber,
+                        maxLines = 2
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WifiThrottleGuideDialog(onOpenDevOptions: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Wi-Fi scans are throttled") },
+        text = {
+            Text(
+                "Android limits apps to 4 Wi-Fi scans every 2 minutes, so Wi-Fi detections arrive late. " +
+                    "To remove the limit:\n\n" +
+                    "1. Settings > About phone > tap Build number 7 times (enables Developer options).\n" +
+                    "2. Settings > System > Developer options > Networking.\n" +
+                    "3. Turn OFF \"Wi-Fi scan throttling\".\n\n" +
+                    "Until then Sentinel slows to one Wi-Fi scan every 30 s. BLE is unaffected."
+            )
+        },
+        confirmButton = { TextButton(onClick = onOpenDevOptions) { Text("DEVELOPER OPTIONS") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("CLOSE") } }
+    )
+}
+
+private fun launchSettings(context: Context, action: String) {
+    val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }.onFailure {
+        runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 }
 

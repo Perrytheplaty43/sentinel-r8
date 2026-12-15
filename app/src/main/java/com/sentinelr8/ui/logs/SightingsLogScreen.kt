@@ -2,6 +2,8 @@ package com.sentinelr8.ui.logs
 
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,6 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sentinelr8.SentinelApp
+import com.sentinelr8.data.LockoutSuggestion
+import com.sentinelr8.service.SentinelServiceController
 import com.sentinelr8.domain.model.LockoutEntry
 import com.sentinelr8.domain.model.SightingRecord
 import com.sentinelr8.ui.hud.StatusBadge
@@ -58,6 +62,7 @@ import com.sentinelr8.ui.theme.SentinelTextStyles
 import com.sentinelr8.ui.theme.accentColor
 import com.sentinelr8.ui.theme.shortLabel
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -72,6 +77,9 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
         .collectAsState(initial = emptyList())
     val lockouts by remember { SentinelApp.repository.observeLockouts() }
         .collectAsState(initial = emptyList())
+    // The list shows the latest 500; the count is the real table size.
+    val sightingCount by remember { SentinelApp.repository.observeSightingCount() }
+        .collectAsState(initial = 0)
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showExportMenu by remember { mutableStateOf(false) }
@@ -97,7 +105,11 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
                     color = SentinelColors.TextPrimary
                 )
                 Text(
-                    text = "${sightings.size} sightings • ${lockouts.size} GPS lockouts",
+                    text = if (sightingCount > sightings.size) {
+                        "$sightingCount sightings (latest ${sightings.size} shown) • ${lockouts.size} GPS lockouts"
+                    } else {
+                        "$sightingCount sightings • ${lockouts.size} GPS lockouts"
+                    },
                     style = SentinelTextStyles.TelemetryMonoSmall,
                     color = SentinelColors.TextMuted
                 )
@@ -146,8 +158,9 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
                             onClick = {
                                 showExportMenu = false
                                 scope.launch {
-                                    val csv = SentinelApp.repository.exportSightingsCsv()
-                                    shareExportText(context, csv, "text/csv", "Sentinel R8 Sightings (CSV)")
+                                    runCatching { SentinelApp.repository.writeExportFile(asJson = false) }
+                                        .onSuccess { shareExportFile(context, it, "text/csv", "Sentinel R8 Sightings (CSV)") }
+                                        .onFailure { Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_LONG).show() }
                                 }
                             }
                         )
@@ -162,8 +175,9 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
                             onClick = {
                                 showExportMenu = false
                                 scope.launch {
-                                    val json = SentinelApp.repository.exportSightingsJson()
-                                    shareExportText(context, json, "application/json", "Sentinel R8 Sightings (JSON)")
+                                    runCatching { SentinelApp.repository.writeExportFile(asJson = true) }
+                                        .onSuccess { shareExportFile(context, it, "application/json", "Sentinel R8 Sightings (JSON)") }
+                                        .onFailure { Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_LONG).show() }
                                 }
                             }
                         )
@@ -200,7 +214,7 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             SegmentedTabButton(
-                title = "SIGHTINGS (${sightings.size})",
+                title = "SIGHTINGS ($sightingCount)",
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
                 modifier = Modifier.weight(1f)
@@ -216,6 +230,7 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
         if (selectedTab == 0) {
             SightingsList(sightings = sightings, modifier = Modifier.weight(1f))
         } else {
+            LockoutSuggestionsPanel()
             LockoutsList(
                 lockouts = lockouts,
                 onDelete = { id ->
@@ -238,7 +253,7 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
             },
             text = {
                 Text(
-                    "This permanently deletes all ${sightings.size} logged RF and crowd sightings. GPS Lockouts will not be affected.",
+                    "This permanently deletes all $sightingCount logged RF sightings. GPS Lockouts will not be affected.",
                     color = SentinelColors.TextSecondary
                 )
             },
@@ -357,6 +372,18 @@ private fun SightingsList(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val evidence = listOfNotNull(
+                                item.observedName?.takeIf { it.isNotBlank() }?.let { "\"$it\"" },
+                                item.matchEvidence?.let { "matched $it" },
+                                item.confidence.name
+                            ).joinToString(" • ")
+                            Text(
+                                text = evidence,
+                                style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = 10.sp),
+                                color = SentinelColors.TextDim,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -367,7 +394,7 @@ private fun SightingsList(
                                     color = SentinelColors.TextDim
                                 )
                                 Text(
-                                    text = "${item.peakRssi} dBm • ${item.speedMph.roundToInt()} MPH",
+                                    text = "peak ${item.peakRssi} dBm • ${item.speedMph.roundToInt()} MPH",
                                     style = SentinelTextStyles.TelemetryMonoSmall,
                                     color = accent
                                 )
@@ -494,11 +521,98 @@ private fun formatTimestamp(ms: Long): String {
     return sdf.format(Date(ms))
 }
 
-private fun shareExportText(context: Context, payload: String, mimeType: String, subject: String) {
+/** Auto-learned lockouts: devices seen while stopped at the same spot on 3+ different days. */
+@Composable
+private fun LockoutSuggestionsPanel() {
+    val scope = rememberCoroutineScope()
+    var suggestions by remember { mutableStateOf<List<LockoutSuggestion>?>(null) }
+    var loading by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = SentinelColors.SurfaceDark,
+        border = BorderStroke(1.dp, SentinelColors.BorderSubtle)
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "SUGGESTED LOCKOUTS",
+                    style = SentinelTextStyles.PillLabel,
+                    color = SentinelColors.TextMuted
+                )
+                TextButton(
+                    enabled = !loading,
+                    onClick = {
+                        loading = true
+                        scope.launch {
+                            suggestions = runCatching { SentinelServiceController.lockoutSuggestions() }.getOrDefault(emptyList())
+                            loading = false
+                        }
+                    }
+                ) {
+                    Text(if (loading) "SEARCHING…" else "FIND", color = SentinelColors.FixedAlprCyan)
+                }
+            }
+            val list = suggestions
+            when {
+                list == null -> Text(
+                    "Finds devices logged while you were stopped at the same place on 3+ days (home, work).",
+                    style = SentinelTextStyles.TelemetryMonoSmall,
+                    color = SentinelColors.TextDim
+                )
+                list.isEmpty() -> Text(
+                    "No repeat stationary sightings in the last 30 days.",
+                    style = SentinelTextStyles.TelemetryMonoSmall,
+                    color = SentinelColors.TextDim
+                )
+                else -> list.take(5).forEach { s ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                s.label,
+                                style = SentinelTextStyles.TelemetryMono.copy(fontSize = 13.sp),
+                                color = SentinelColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "${s.macOrId} • ${s.distinctDays} days • ${s.sightingCount} sightings",
+                                style = SentinelTextStyles.TelemetryMonoSmall,
+                                color = SentinelColors.TextMuted
+                            )
+                        }
+                        TextButton(onClick = {
+                            SentinelServiceController.acceptLockoutSuggestion(s)
+                            suggestions = list - s
+                        }) {
+                            Text("LOCK OUT", color = SentinelColors.RouterAmber)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Shares an export via FileProvider. Large logs used to go in EXTRA_TEXT, which overflows the
+ * ~1 MB Binder buffer and crashes with TransactionTooLargeException.
+ */
+private fun shareExportFile(context: Context, file: File, mimeType: String, subject: String) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.exports", file)
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         type = mimeType
         putExtra(Intent.EXTRA_SUBJECT, subject)
-        putExtra(Intent.EXTRA_TEXT, payload)
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     val chooser = Intent.createChooser(sendIntent, subject).apply {

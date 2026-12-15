@@ -16,27 +16,74 @@ import androidx.core.content.ContextCompat
 import com.sentinelr8.domain.model.RawSignalObservation
 import com.sentinelr8.domain.model.SignalSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+/**
+ * Pure pacing policy for Wi-Fi scans so it can be unit tested.
+ *
+ * Android 9+ allows a foreground app 4 scans per rolling 2 minutes. Firing every 3 s burns that
+ * quota in ~12 s and leaves ~108 s blind, so once a scan request is refused we space requests
+ * 30 s apart (4 per 2 min, evenly). Every 10 minutes in throttled mode one extra probe checks
+ * whether throttling was turned off in Developer options; if it succeeds we go back to fast pacing.
+ */
+class WifiScanPacer(
+    private val fastIntervalMs: Long = 3_000L,
+    private val throttledIntervalMs: Long = 30_000L,
+    private val probeEveryMs: Long = 600_000L,
+    private val probeDelayMs: Long = 3_000L
+) {
+    var throttled: Boolean = false
+        private set
+    private var throttledSinceMs: Long = 0L
+    private var lastProbeMs: Long = 0L
+    private var probing = false
+
+    fun reset() {
+        throttled = false
+        probing = false
+        throttledSinceMs = 0L
+        lastProbeMs = 0L
+    }
+
+    /** Records the outcome of a startScan() call and returns the delay before the next one. */
+    fun onScanRequested(accepted: Boolean, nowMs: Long): Long {
+        if (probing) {
+            probing = false
+            if (accepted) {
+                throttled = false
+                return fastIntervalMs
+            }
+            return throttledIntervalMs
+        }
+        if (!accepted) {
+            if (!throttled) {
+                throttled = true
+                throttledSinceMs = nowMs
+                lastProbeMs = nowMs
+            }
+            return throttledIntervalMs
+        }
+        if (!throttled) return fastIntervalMs
+        if (nowMs - lastProbeMs >= probeEveryMs) {
+            lastProbeMs = nowMs
+            probing = true
+            return probeDelayMs
+        }
+        return throttledIntervalMs
+    }
+}
+
 class WifiThreatScanner(
     private val context: Context
 ) {
-    private val _observations = MutableSharedFlow<RawSignalObservation>(
-        replay = 0,
-        extraBufferCapacity = 256
-    )
-    val observations: SharedFlow<RawSignalObservation> = _observations.asSharedFlow()
-
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
@@ -44,15 +91,19 @@ class WifiThreatScanner(
     val wifiThrottledDetected: StateFlow<Boolean> = _wifiThrottledDetected.asStateFlow()
 
     private val _scanCount = MutableStateFlow(0L)
+    /** Number of genuinely new scan result sets delivered (not cached re-reads). */
     val scanCount: StateFlow<Long> = _scanCount.asStateFlow()
 
     private val wifiManager: WifiManager? =
         context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
 
+    private val pacer = WifiScanPacer()
     private var receiver: BroadcastReceiver? = null
     private var scanLoopJob: Job? = null
-    private var consecutiveThrottleSignals = 0
     private var onObservationCallback: ((RawSignalObservation) -> Unit)? = null
+
+    /** BSSID -> last processed ScanResult.timestamp (µs since boot); de-duplicates re-deliveries. */
+    private val lastProcessedTimestampUs = HashMap<String, Long>()
 
     fun hasRequiredPermissions(): Boolean {
         val fineLocation = ContextCompat.checkSelfPermission(
@@ -66,6 +117,7 @@ class WifiThreatScanner(
         return fineLocation && wifiState
     }
 
+    /** All work (receiver, loop, result processing) runs on the main thread, so state needs no locks. */
     fun start(
         scope: CoroutineScope,
         onObservation: ((RawSignalObservation) -> Unit)? = null
@@ -74,33 +126,25 @@ class WifiThreatScanner(
 
         if (!hasRequiredPermissions()) {
             Log.w(TAG, "Missing Wi-Fi/Location permissions; skipping Wi-Fi scan")
-            _isScanning.value = false
             return false
         }
 
         val manager = wifiManager
         if (manager == null) {
             Log.w(TAG, "WifiManager unavailable")
-            _isScanning.value = false
             return false
         }
 
         onObservationCallback = onObservation
-        consecutiveThrottleSignals = 0
+        pacer.reset()
+        lastProcessedTimestampUs.clear()
         _wifiThrottledDetected.value = false
 
         val scanReceiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 if (intent?.action != WifiManager.SCAN_RESULTS_AVAILABLE_ACTION) return
-                val updated = intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false)
-                if (updated) {
-                    consecutiveThrottleSignals = 0
-                    _wifiThrottledDetected.value = false
-                } else {
-                    consecutiveThrottleSignals++
-                    if (consecutiveThrottleSignals >= THROTTLE_THRESHOLD) {
-                        _wifiThrottledDetected.value = true
-                    }
+                if (intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false)) {
+                    _scanCount.value = _scanCount.value + 1L
                 }
                 processScanResults()
             }
@@ -108,28 +152,22 @@ class WifiThreatScanner(
 
         val filter = IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(scanReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                @Suppress("UnspecifiedRegisterReceiverFlag")
-                context.registerReceiver(scanReceiver, filter)
-            }
+            ContextCompat.registerReceiver(context, scanReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
             receiver = scanReceiver
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to register Wi-Fi scan receiver", t)
-            _isScanning.value = false
             return false
         }
 
         _isScanning.value = true
-
-        // Emit any immediately cached scan results, then loop every 3.0s
         processScanResults()
 
-        scanLoopJob = scope.launch {
+        scanLoopJob = scope.launch(Dispatchers.Main) {
             while (isActive && _isScanning.value) {
-                triggerScan(manager)
-                delay(SCAN_INTERVAL_MS)
+                val accepted = triggerScan(manager)
+                val nextDelay = pacer.onScanRequested(accepted, SystemClock.elapsedRealtime())
+                _wifiThrottledDetected.value = pacer.throttled
+                delay(nextDelay)
             }
         }
 
@@ -150,30 +188,24 @@ class WifiThreatScanner(
             }
         }
         receiver = null
+        lastProcessedTimestampUs.clear()
     }
 
     @Suppress("DEPRECATION")
-    private fun triggerScan(manager: WifiManager) {
-        if (!hasRequiredPermissions()) return
-        try {
-            val started = manager.startScan()
-            if (!started) {
-                consecutiveThrottleSignals++
-                if (consecutiveThrottleSignals >= THROTTLE_THRESHOLD) {
-                    _wifiThrottledDetected.value = true
-                }
-                // Still read cached results so UI stays alive
-                processScanResults()
-            }
+    private fun triggerScan(manager: WifiManager): Boolean {
+        if (!hasRequiredPermissions()) return false
+        return try {
+            manager.startScan()
         } catch (se: SecurityException) {
             Log.w(TAG, "SecurityException calling startScan()", se)
+            false
         } catch (t: Throwable) {
             Log.w(TAG, "Error triggering Wi-Fi scan", t)
+            false
         }
     }
 
     @SuppressLint("MissingPermission")
-    @Suppress("DEPRECATION")
     private fun processScanResults() {
         val manager = wifiManager ?: return
         if (!hasRequiredPermissions()) return
@@ -190,32 +222,28 @@ class WifiThreatScanner(
 
         val now = System.currentTimeMillis()
         val nowElapsedUs = SystemClock.elapsedRealtimeNanos() / 1_000L
-        _scanCount.value = _scanCount.value + 1L
 
         for (sr in results) {
             val bssid = sr.BSSID?.uppercase(Locale.US)?.takeIf { it.isNotBlank() } ?: continue
-            val ageMs = if (sr.timestamp > 0L) {
-                ((nowElapsedUs - sr.timestamp).coerceAtLeast(0L)) / 1_000L
-            } else {
-                0L
-            }
-            if (ageMs > MAX_SCAN_RESULT_AGE_MS) {
-                continue
-            }
-            val obsTimeMs = (now - ageMs).coerceAtMost(now)
-            val ssid = extractSsid(sr)
+            val ageMs = scanResultAgeMs(nowElapsedUs, sr.timestamp)
+            if (ageMs > MAX_SCAN_RESULT_AGE_MS) continue
+            if (sr.timestamp > 0L && lastProcessedTimestampUs[bssid] == sr.timestamp) continue
+            lastProcessedTimestampUs[bssid] = sr.timestamp
+
             val obs = RawSignalObservation(
                 macOrId = bssid,
-                nameOrSsid = ssid,
+                nameOrSsid = extractSsid(sr),
                 rssi = sr.level,
                 source = SignalSource.WIFI,
-                serviceUuids = emptyList(),
-                manufacturerIds = emptyList(),
                 frequencyMhz = sr.frequency,
-                timestampMs = obsTimeMs
+                timestampMs = (now - ageMs).coerceAtMost(now)
             )
-            _observations.tryEmit(obs)
             onObservationCallback?.invoke(obs)
+        }
+
+        if (lastProcessedTimestampUs.size > DEDUPE_MAP_LIMIT) {
+            val cutoffUs = nowElapsedUs - DEDUPE_RETENTION_US
+            lastProcessedTimestampUs.entries.removeAll { it.value in 1 until cutoffUs }
         }
     }
 
@@ -232,8 +260,13 @@ class WifiThreatScanner(
 
     companion object {
         private const val TAG = "WifiThreatScanner"
-        const val SCAN_INTERVAL_MS = 3_000L
-        private const val THROTTLE_THRESHOLD = 2
-        private const val MAX_SCAN_RESULT_AGE_MS = 15_000L
+        /** Must stay below ThreatFusionEngine.WIFI_STALE_TIMEOUT_MS so accepted results never arrive pre-expired. */
+        const val MAX_SCAN_RESULT_AGE_MS = 45_000L
+        private const val DEDUPE_MAP_LIMIT = 2_000
+        private const val DEDUPE_RETENTION_US = 5L * 60L * 1_000_000L
+
+        /** ScanResult.timestamp is µs since boot (elapsedRealtime); returns age in ms, 0 if unknown. */
+        fun scanResultAgeMs(nowElapsedUs: Long, resultTimestampUs: Long): Long =
+            if (resultTimestampUs > 0L) ((nowElapsedUs - resultTimestampUs).coerceAtLeast(0L)) / 1_000L else 0L
     }
 }

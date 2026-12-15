@@ -17,13 +17,16 @@ import org.junit.Test
 
 class ThreatFusionEngineTest {
 
+    // Name-based test rules are marked custom: user rules are trusted as written, while built-in
+    // name-only matches are downgraded one level (covered in DefaultSignatureCatalogTest).
     private val axonBleRule = SignatureRule(
         id = "axon-ble",
         label = "Axon Signal BLE",
         vendor = "Axon Enterprise",
         category = ThreatCategory.MOBILE_PATROL_BLE,
         baseConfidence = ConfidenceLevel.HIGH,
-        ssidOrNameRegex = "(?i)^axon.*"
+        ssidOrNameRegex = "(?i)^axon.*",
+        isCustom = true
     )
 
     private val cradlepointRule = SignatureRule(
@@ -41,7 +44,8 @@ class ThreatFusionEngineTest {
         vendor = "Flock Safety",
         category = ThreatCategory.FIXED_ALPR,
         baseConfidence = ConfidenceLevel.LOW,
-        ssidOrNameRegex = "(?i).*flock.*"
+        ssidOrNameRegex = "(?i).*flock.*",
+        isCustom = true
     )
 
     private val testRules = listOf(axonBleRule, cradlepointRule, flockAlprRule)
@@ -61,7 +65,7 @@ class ThreatFusionEngineTest {
         val midBars = ThreatFusionEngine.rssiToSignalBars(-69.0)
         assertTrue("Expected mid bars between 4 and 5, got $midBars", midBars in 4..5)
 
-        val engine = ThreatFusionEngine(ewmaAlpha = 0.35)
+        val engine = ThreatFusionEngine(ewmaTauMs = 1_500.0)
         val snap1 = engine.processObservation(
             observation = RawSignalObservation(
                 macOrId = "AA:BB:CC:DD:EE:01",
@@ -96,8 +100,9 @@ class ThreatFusionEngineTest {
             speedMph = 35f,
             nowMs = 2_000L
         )
-        // 0.35 * (-60) + 0.65 * (-80) = -21 - 52 = -73.0
-        assertEquals(-73.0, snap2.activeThreats.first().smoothedRssi, 0.01)
+        // Time-based EWMA: alpha = 1 - exp(-1000 / 1500) = 0.4866 -> -80 + 0.4866 * 20 = -70.27
+        assertEquals(-70.27, snap2.activeThreats.first().smoothedRssi, 0.01)
+        assertEquals(-60, snap2.activeThreats.first().peakRssi)
     }
 
     @Test
@@ -239,14 +244,14 @@ class ThreatFusionEngineTest {
     }
 
     @Test
-    fun expiresStaleThreatsAfter12SecondsAndEvaluatesQuietRide() {
+    fun expiresStaleBleThreatsAfter12SecondsAndEvaluatesQuietRide() {
         val engine = ThreatFusionEngine()
         val snap1 = engine.processObservation(
             observation = RawSignalObservation(
                 macOrId = "AA:BB:CC:11:22:33",
                 nameOrSsid = "Flock-Camera-1",
                 rssi = -70,
-                source = SignalSource.WIFI,
+                source = SignalSource.BLE,
                 timestampMs = 1_000L
             ),
             settings = defaultSettings,
@@ -272,6 +277,104 @@ class ThreatFusionEngineTest {
         assertTrue(snapExpired.activeThreats.isEmpty())
         assertNull(snapExpired.topThreat)
         assertFalse("Quiet ride should be inactive at 25 MPH >= 15 MPH", snapExpired.quietRideActive)
+    }
+
+    @Test
+    fun wifiThreatsSurviveThrottledScanGapsButExpireAfter60Seconds() {
+        val engine = ThreatFusionEngine()
+        engine.processObservation(
+            observation = RawSignalObservation(
+                macOrId = "AA:BB:CC:11:22:44",
+                nameOrSsid = "Flock-Camera-2",
+                rssi = -70,
+                source = SignalSource.WIFI,
+                timestampMs = 1_000L
+            ),
+            settings = defaultSettings,
+            rules = testRules,
+            lockouts = emptyList(),
+            currentLat = null,
+            currentLng = null,
+            speedMph = 30f,
+            nowMs = 1_000L
+        )
+        // A throttled phone scans Wi-Fi every 30 s: the camera must not blink out in between.
+        val during = engine.evaluate(defaultSettings, emptyList(), null, null, 30f, nowMs = 31_000L)
+        assertEquals(1, during.activeThreats.size)
+        val after = engine.evaluate(defaultSettings, emptyList(), null, null, 30f, nowMs = 61_500L)
+        assertTrue(after.activeThreats.isEmpty())
+    }
+
+    @Test
+    fun quietRideNeedsAFreshGpsFix() {
+        val engine = ThreatFusionEngine()
+        val stale = engine.evaluate(defaultSettings, emptyList(), null, null, 0f, nowMs = 1_000L, gpsFresh = false)
+        assertFalse("Speed 0 from a stale fix must not mute alerts", stale.quietRideActive)
+        val fresh = engine.evaluate(defaultSettings, emptyList(), null, null, 0f, nowMs = 1_000L, gpsFresh = true)
+        assertTrue(fresh.quietRideActive)
+    }
+
+    @Test
+    fun trendUsesTimeNotSampleCountAndIgnoresJitter() {
+        // Irregular packet timing (bursty BLE): a steady -70 dBm with +/-2 dB jitter stays STEADY.
+        val engine = ThreatFusionEngine()
+        val times = listOf(1_000L, 1_050L, 1_100L, 2_400L, 2_450L, 3_900L, 4_000L, 4_900L)
+        val rssis = listOf(-70, -72, -68, -71, -69, -70, -72, -68)
+        var snap: FusionSnapshot? = null
+        times.zip(rssis).forEach { (t, r) ->
+            snap = engine.processObservation(
+                RawSignalObservation("AA:BB:CC:00:00:09", "Axon-Signal", r, SignalSource.BLE, timestampMs = t),
+                defaultSettings, testRules, emptyList(), null, null, 40f, nowMs = t
+            )
+        }
+        assertEquals(ApproachTrend.STEADY, snap!!.activeThreats.first().trend)
+    }
+
+    @Test
+    fun duplicateAndOutOfOrderPacketsAreIgnored() {
+        val engine = ThreatFusionEngine()
+        val obs = RawSignalObservation("AA:BB:CC:00:00:0A", "Axon-Signal", -60, SignalSource.BLE, timestampMs = 5_000L)
+        assertEquals(ObservationOutcome.NEW_THREAT, engine.ingest(obs, defaultSettings, testRules, null, null))
+        assertEquals(ObservationOutcome.IGNORED, engine.ingest(obs, defaultSettings, testRules, null, null))
+        assertEquals(
+            ObservationOutcome.IGNORED,
+            engine.ingest(obs.copy(timestampMs = 4_000L, rssi = -40), defaultSettings, testRules, null, null)
+        )
+        assertEquals(
+            ObservationOutcome.UPDATED,
+            engine.ingest(obs.copy(timestampMs = 6_000L, rssi = -58), defaultSettings, testRules, null, null)
+        )
+        val snap = engine.evaluate(defaultSettings, emptyList(), null, null, 40f, nowMs = 6_000L)
+        assertEquals(-58, snap.activeThreats.first().peakRssi)
+    }
+
+    @Test
+    fun lockoutsFailOpenWithoutPosition() {
+        val engine = ThreatFusionEngine()
+        val lockout = LockoutEntry(1L, "00:30:44:AA:BB:CD", "Home", 37.7749, -122.4194, 150.0)
+        val snap = engine.processObservation(
+            RawSignalObservation("00:30:44:AA:BB:CD", null, -55, SignalSource.WIFI, timestampMs = 1_000L),
+            defaultSettings, testRules, listOf(lockout), currentLat = null, currentLng = null,
+            speedMph = 30f, nowMs = 1_000L
+        )
+        assertFalse("Unknown position: alert rather than silently suppress", snap.activeThreats.first().isLockedOut)
+    }
+
+    @Test
+    fun wazeAlertsRankBelowEqualRfThreats() {
+        val now = 1_000L
+        val rf = com.sentinelr8.domain.model.DetectedThreat(
+            id = "rf", macOrId = "rf", displayName = "rf", vendor = "v",
+            category = ThreatCategory.MOBILE_PATROL_ROUTER, confidence = ConfidenceLevel.MEDIUM,
+            source = SignalSource.WIFI, rawRssi = -80, smoothedRssi = -80.0, signalBars = 3,
+            trend = ApproachTrend.STEADY, firstSeenMs = now, lastSeenMs = now
+        )
+        val waze = rf.copy(id = "waze", macOrId = "waze", category = ThreatCategory.CROWD_POLICE,
+            source = SignalSource.WAZE, signalBars = 6, trend = ApproachTrend.RECEDING)
+        val sorted = listOf(waze, rf).sortedWith(ThreatFusionEngine.THREAT_PRIORITY_COMPARATOR)
+        assertEquals("rf", sorted.first().id)
+        val withMuted = listOf(rf.copy(isMuted = true), waze).sortedWith(ThreatFusionEngine.HUD_DISPLAY_COMPARATOR)
+        assertEquals("waze", withMuted.first().id)
     }
 
     @Test
@@ -397,7 +500,7 @@ class ThreatFusionEngineTest {
         )
         val rules = listOf(axonBleRule, mdtRule, flockBatteryRule, flockWifiRule)
 
-        // LOW MDT alone -> LOW
+        // LOW MDT alone -> LOW (built-in-style name-only rule: LOW cannot drop further)
         val mdtOnly = engine.processObservation(
             observation = RawSignalObservation(
                 macOrId = "10:20:30:40:50:60",
@@ -416,7 +519,7 @@ class ThreatFusionEngineTest {
         )
         assertEquals(ConfidenceLevel.LOW, mdtOnly.activeThreats.first().confidence)
 
-        // Axon BLE co-occurs within 10s -> LOW MDT boosted to HIGH
+        // Axon BLE co-occurs within 10s -> LOW MDT boosted one level to MEDIUM (boosts never skip a level)
         val mdtBoosted = engine.processObservation(
             observation = RawSignalObservation(
                 macOrId = "AA:11:22:33:44:55",
@@ -434,7 +537,7 @@ class ThreatFusionEngineTest {
             nowMs = 4_000L
         )
         assertEquals(
-            ConfidenceLevel.HIGH,
+            ConfidenceLevel.MEDIUM,
             mdtBoosted.activeThreats.first { it.macOrId == "10:20:30:40:50:60" }.confidence
         )
 

@@ -47,8 +47,23 @@ data class RawSignalObservation(
     val serviceUuids: List<String> = emptyList(),
     val manufacturerIds: List<Int> = emptyList(),
     val frequencyMhz: Int? = null,
-    val timestampMs: Long = System.currentTimeMillis()
+    val timestampMs: Long = System.currentTimeMillis(),
+    /**
+     * True when the BLE stack reports a random (non-public) device address. OUI prefixes are
+     * meaningless for random addresses, so the matcher skips OUI evidence for them.
+     */
+    val isRandomAddress: Boolean = false
 )
+
+/** How a signature rule matched an observation, strongest first. */
+enum class MatchEvidence(val strength: Int, val shortLabel: String) {
+    MANUFACTURER_ID(60, "MFG"),
+    SERVICE_UUID(60, "UUID"),
+    OUI_36(50, "OUI-36"),
+    OUI_28(40, "OUI-28"),
+    OUI_24(30, "OUI"),
+    NAME(10, "NAME")
+}
 
 @Serializable
 data class SignatureRule(
@@ -63,7 +78,9 @@ data class SignatureRule(
     val bleManufacturerIds: List<Int> = emptyList(),
     val allowedSources: Set<SignalSource> = setOf(SignalSource.BLE, SignalSource.WIFI),
     val isCustom: Boolean = false,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    /** Short label for TTS (e.g. "Patrol video"); falls back to [label] with punctuation removed. */
+    val spokenLabel: String? = null
 )
 
 data class DetectedThreat(
@@ -86,7 +103,18 @@ data class DetectedThreat(
     val bearingDegrees: Double? = null,
     val isLockedOut: Boolean = false,
     val isMuted: Boolean = false,
-    val subtype: String? = null
+    val subtype: String? = null,
+    /** Strongest raw RSSI seen during the current encounter. */
+    val peakRssi: Int = rawRssi,
+    val peakLatitude: Double? = latitude,
+    val peakLongitude: Double? = longitude,
+    /** Device name / SSID actually observed over the air (null when hidden or nameless). */
+    val observedName: String? = null,
+    val ruleId: String? = null,
+    /** Human-readable match evidence, e.g. "OUI 00:30:44" or "NAME 'Axon-Body-4'". */
+    val matchEvidence: String? = null,
+    /** Short spoken label for TTS callouts (no slashes / punctuation). */
+    val spokenLabel: String? = null
 )
 
 @Serializable
@@ -113,7 +141,10 @@ data class SightingRecord(
     val latitude: Double?,
     val longitude: Double?,
     val speedMph: Float,
-    val timestampMs: Long = System.currentTimeMillis()
+    val timestampMs: Long = System.currentTimeMillis(),
+    val observedName: String? = null,
+    val ruleId: String? = null,
+    val matchEvidence: String? = null
 )
 
 @Serializable
@@ -125,7 +156,11 @@ data class SentinelSettings(
     val wazeRadiusMiles: Double = 3.0,
     val minRssiThreshold: Int = -98,
     val lockoutRadiusMeters: Double = 150.0,
-    val masterMuted: Boolean = false
+    val masterMuted: Boolean = false,
+    /** Route alerts through car audio (navigation usage) or keep them on the phone speaker (alarm usage). */
+    val alertsViaCarAudio: Boolean = true,
+    /** Reduced-motion / night HUD: no radar sweep or pulsing, dimmer palette. */
+    val reducedMotionHud: Boolean = false
 )
 
 data class SentinelHudState(
@@ -137,8 +172,18 @@ data class SentinelHudState(
     val wifiScansCount: Long = 0,
     val speedMph: Float = 0f,
     val headingDegrees: Float = 0f,
+    /** False when heading is meaningless (stopped / crawling or no bearing yet). */
+    val headingValid: Boolean = false,
     val currentLatitude: Double? = null,
     val currentLongitude: Double? = null,
+    /** Wall-clock time of the last accepted location fix, or null if none yet. */
+    val locationTimestampMs: Long? = null,
+    /** System Location toggle state; BLE/Wi-Fi scans return nothing when it is off. */
+    val locationServicesEnabled: Boolean = true,
+    val bleScreenOffFilteredMode: Boolean = false,
+    val batteryUnrestricted: Boolean = true,
+    /** Lockout requested while no GPS fix was available; it is saved at the next fix. */
+    val pendingLockoutCount: Int = 0,
     val quietRideActive: Boolean = false,
     val activeThreats: List<DetectedThreat> = emptyList(),
     val wazeAlerts: List<DetectedThreat> = emptyList(),
