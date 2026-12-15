@@ -718,7 +718,7 @@ private fun TelemetryAndControlsStrip(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
@@ -733,13 +733,17 @@ private fun TelemetryAndControlsStrip(
                 ) {
                     Text(
                         text = hudState.speedMph.roundToInt().toString(),
-                        style = SentinelTextStyles.SpeedReadout.copy(fontSize = 28.sp, lineHeight = 30.sp),
-                        color = SentinelColors.TextPrimary
+                        style = SentinelTextStyles.SpeedReadout.copy(fontSize = 26.sp, lineHeight = 28.sp),
+                        color = SentinelColors.TextPrimary,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Text(
                         text = "MPH ${headingToCardinal(hudState.headingDegrees)}",
                         style = SentinelTextStyles.SpeedUnit,
                         color = SentinelColors.TextMuted,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(bottom = 3.dp)
                     )
                 }
@@ -756,26 +760,36 @@ private fun TelemetryAndControlsStrip(
                 active = hudState.wifiActive,
                 modifier = Modifier.weight(1f)
             )
-            if (hudState.quietRideActive) {
-                StatusBadge(
-                    text = "QUIET",
-                    color = SentinelColors.FixedAlprCyan,
-                    bg = SentinelColors.FixedAlprCyanDim
-                )
-            }
-            if (hudState.wifiThrottledDetected) {
-                Surface(
-                    modifier = Modifier.clickable(onClick = onOpenDevOptions),
-                    shape = RoundedCornerShape(8.dp),
-                    color = SentinelColors.RouterAmberDim,
-                    border = BorderStroke(1.dp, SentinelColors.RouterAmber)
-                ) {
-                    Text(
-                        text = "THROTTLED",
-                        style = SentinelTextStyles.PillLabel,
-                        color = SentinelColors.RouterAmber,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+        }
+        if (hudState.quietRideActive || hudState.wifiThrottledDetected) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (hudState.quietRideActive) {
+                    StatusBadge(
+                        text = "QUIET RIDE",
+                        color = SentinelColors.FixedAlprCyan,
+                        bg = SentinelColors.FixedAlprCyanDim
                     )
+                }
+                if (hudState.wifiThrottledDetected) {
+                    Surface(
+                        modifier = Modifier.clickable(onClick = onOpenDevOptions),
+                        shape = RoundedCornerShape(8.dp),
+                        color = SentinelColors.RouterAmberDim,
+                        border = BorderStroke(1.dp, SentinelColors.RouterAmber)
+                    ) {
+                        Text(
+                            text = "WI-FI THROTTLED • TAP FOR DEV OPTIONS",
+                            style = SentinelTextStyles.PillLabel,
+                            color = SentinelColors.RouterAmber,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
+                    }
                 }
             }
         }
@@ -924,7 +938,7 @@ private fun HeartbeatPill(
         )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -941,13 +955,19 @@ private fun HeartbeatPill(
                 Text(
                     text = label,
                     style = SentinelTextStyles.PillLabel,
-                    color = if (active) SentinelColors.TextPrimary else SentinelColors.TextMuted
+                    color = if (active) SentinelColors.TextPrimary else SentinelColors.TextMuted,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
+            Spacer(Modifier.width(4.dp))
             Text(
                 text = formatCompactCount(count),
                 style = SentinelTextStyles.TelemetryMonoSmall,
-                color = SentinelColors.TextMuted
+                color = SentinelColors.TextMuted,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip
             )
         }
     }

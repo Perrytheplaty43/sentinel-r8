@@ -188,9 +188,11 @@ class BleThreatScanner(
             }
         }
 
+        val resolvedName = deviceName ?: extractKnownPayloadTag(record)
+
         val observation = RawSignalObservation(
             macOrId = mac,
-            nameOrSsid = deviceName,
+            nameOrSsid = resolvedName,
             rssi = result.rssi,
             source = SignalSource.BLE,
             serviceUuids = serviceUuids,
@@ -202,6 +204,17 @@ class BleThreatScanner(
         _packetCount.value = _packetCount.value + 1L
         _observations.tryEmit(observation)
         onObservation?.invoke(observation)
+    }
+
+    private fun extractKnownPayloadTag(record: android.bluetooth.le.ScanRecord?): String? {
+        if (record == null) return null
+        record.serviceData?.values?.forEach { bytes ->
+            val ascii = bytes.toString(Charsets.US_ASCII)
+            if (ascii.contains("BWCDEVICE", ignoreCase = true)) {
+                return "BWCDEVICE"
+            }
+        }
+        return null
     }
 
     companion object {

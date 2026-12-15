@@ -17,12 +17,16 @@ object DefaultSignatureCatalog {
             vendor = "Axon Enterprise",
             category = ThreatCategory.MOBILE_PATROL_BLE,
             baseConfidence = ConfidenceLevel.HIGH,
-            ssidOrNameRegex = "^(?i)(axon|ab[234][-_ ]?[0-9a-z]*|fleet[-_ ]?[0-9a-z]*|signal[-_ ]?(sidearm|vehicle|perf|unit)|taser[-_ ]?(7|10)).*",
+            ouiPrefixes = listOf("00:25:DF"),
+            ssidOrNameRegex = "(?i)(^(axon|ab[234][-_ ]?[0-9a-z]*|fleet[-_ ]?[0-9a-z]*|signal[-_ ]?(sidearm|vehicle|perf|unit)|taser[-_ ]?(7|10|x2|x26))|bwcdevice)",
             bleServiceUuids = listOf(
+                "0000FE6B-0000-1000-8000-00805F9B34FB",
+                "FE6B",
                 "0000FE61-0000-1000-8000-00805F9B34FB",
                 "FE61",
                 "A49EAA15-CB06-495C-9F4F-BB80A90CDF00"
-            )
+            ),
+            bleManufacturerIds = listOf(0x034D)
         ),
         SignatureRule(
             id = "motorola_apx_watchguard_ble",
@@ -30,7 +34,9 @@ object DefaultSignatureCatalog {
             vendor = "Motorola Solutions",
             category = ThreatCategory.MOBILE_PATROL_BLE,
             baseConfidence = ConfidenceLevel.HIGH,
-            ssidOrNameRegex = "^(?i)(apx[-_ ]?[0-9]{3,4}|watchguard[-_ ]?(4re|v300|vista)|moto[-_ ]?(v300|v700|svx)).*"
+            ouiPrefixes = listOf("00:04:56", "00:24:97"),
+            ssidOrNameRegex = "^(?i)(apx[-_ ]?[0-9]{3,4}|watchguard[-_ ]?(4re|v300|vista)|moto[-_ ]?(v300|v700|svx)).*",
+            bleManufacturerIds = listOf(0x04EC)
         ),
         SignatureRule(
             id = "whelen_fedsig_ble",
@@ -64,8 +70,8 @@ object DefaultSignatureCatalog {
             vendor = "Ericsson / Cradlepoint",
             category = ThreatCategory.MOBILE_PATROL_ROUTER,
             baseConfidence = ConfidenceLevel.MEDIUM,
-            ouiPrefixes = listOf("00:30:44"),
-            ssidOrNameRegex = "(?i)^cradlepoint[-_ ]?.*"
+            ouiPrefixes = listOf("00:30:44", "00:E0:1C"),
+            ssidOrNameRegex = "(?i)^(cradlepoint|ibr900|ibr1700|r1900|cp-)[-_ ]?.*"
         ),
         SignatureRule(
             id = "sierra_airlink_router",
@@ -73,8 +79,16 @@ object DefaultSignatureCatalog {
             vendor = "Sierra Wireless / Semtech",
             category = ThreatCategory.MOBILE_PATROL_ROUTER,
             baseConfidence = ConfidenceLevel.MEDIUM,
-            ouiPrefixes = listOf("00:14:3E", "00:A0:D5"),
-            ssidOrNameRegex = "(?i)^(airlink|sierra[-_ ]?(gx|mp|rv|xr))[-_ ]?.*"
+            ouiPrefixes = listOf(
+                "00:14:3E",
+                "00:A0:D5",
+                "28:A3:31",
+                "50:13:9D",
+                "64:CE:6E",
+                "84:DB:2F",
+                "CC:93:4A"
+            ),
+            ssidOrNameRegex = "(?i)^(airlink|sierra[-_ ]?(gx|mp|rv|xr)|mp70|xr80|xr90|rv5[05])[-_ ]?.*"
         ),
         SignatureRule(
             id = "peplink_router",
@@ -128,8 +142,8 @@ object DefaultSignatureCatalog {
             vendor = "Flock Safety",
             category = ThreatCategory.FIXED_ALPR,
             baseConfidence = ConfidenceLevel.HIGH,
-            ouiPrefixes = listOf("58:8E:81", "CC:CC:CC", "EC:1B:BD"),
-            ssidOrNameRegex = "(?i)(flock[-_ ]?|fs-[0-9a-f]{4,}|penguin[-_ ]?[0-9a-f]{2,}|flock[-_ ]?safety)"
+            ouiPrefixes = listOf("B4:1E:52", "58:8E:81", "CC:CC:CC", "EC:1B:BD"),
+            ssidOrNameRegex = "(?i)(flock[-_ ]?|fs[-_ ]?ext[-_ ]?battery|fs-[0-9a-f]{4,}|penguin[-_ ]?[0-9a-f]{2,}|flock[-_ ]?safety)"
         ),
         SignatureRule(
             id = "vigilant_motorola_alpr",

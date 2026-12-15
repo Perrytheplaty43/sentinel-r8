@@ -128,4 +128,85 @@ class DefaultSignatureCatalogTest {
         val disabled = SignatureMatcher.match(obs, defaultRules + customRule.copy(enabled = false))
         assertNull(disabled)
     }
+
+    @Test
+    fun matchesNamelessAxonByManufacturerIdServiceUuidAndOui() {
+        val mfgObs = RawSignalObservation(
+            macOrId = "7A:12:34:56:78:90", // randomized BLE MAC, no name
+            nameOrSsid = null,
+            rssi = -76,
+            source = SignalSource.BLE,
+            manufacturerIds = listOf(0x034D)
+        )
+        assertEquals("axon_signal_ble", SignatureMatcher.match(mfgObs, defaultRules)?.id)
+
+        val fe6bObs = RawSignalObservation(
+            macOrId = "7A:12:34:56:78:91",
+            nameOrSsid = null,
+            rssi = -78,
+            source = SignalSource.BLE,
+            serviceUuids = listOf("0000FE6B-0000-1000-8000-00805F9B34FB")
+        )
+        assertEquals("axon_signal_ble", SignatureMatcher.match(fe6bObs, defaultRules)?.id)
+
+        val ouiObs = RawSignalObservation(
+            macOrId = "00:25:DF:AA:BB:CC",
+            nameOrSsid = null,
+            rssi = -74,
+            source = SignalSource.BLE
+        )
+        assertEquals("axon_signal_ble", SignatureMatcher.match(ouiObs, defaultRules)?.id)
+
+        val bwcObs = RawSignalObservation(
+            macOrId = "7A:12:34:56:78:92",
+            nameOrSsid = "BWCDEVICE",
+            rssi = -75,
+            source = SignalSource.BLE
+        )
+        assertEquals("axon_signal_ble", SignatureMatcher.match(bwcObs, defaultRules)?.id)
+    }
+
+    @Test
+    fun matchesExpandedPatrolAndFlockSignatures() {
+        val motoMfg = RawSignalObservation(
+            macOrId = "6E:11:22:33:44:55",
+            nameOrSsid = null,
+            rssi = -73,
+            source = SignalSource.BLE,
+            manufacturerIds = listOf(0x04EC)
+        )
+        assertEquals("motorola_apx_watchguard_ble", SignatureMatcher.match(motoMfg, defaultRules)?.id)
+
+        val flockOfficialOui = RawSignalObservation(
+            macOrId = "B4:1E:52:11:22:33",
+            nameOrSsid = "",
+            rssi = -70,
+            source = SignalSource.WIFI
+        )
+        assertEquals("flock_safety_alpr", SignatureMatcher.match(flockOfficialOui, defaultRules)?.id)
+
+        val flockBattery = RawSignalObservation(
+            macOrId = "DE:AD:BE:EF:11:22",
+            nameOrSsid = "FS Ext Battery",
+            rssi = -77,
+            source = SignalSource.BLE
+        )
+        assertEquals("flock_safety_alpr", SignatureMatcher.match(flockBattery, defaultRules)?.id)
+
+        val cradlepointNewOui = RawSignalObservation(
+            macOrId = "00:E0:1C:44:55:66",
+            nameOrSsid = null,
+            rssi = -71,
+            source = SignalSource.WIFI
+        )
+        assertEquals("cradlepoint_router", SignatureMatcher.match(cradlepointNewOui, defaultRules)?.id)
+
+        val sierraNewOui = RawSignalObservation(
+            macOrId = "84:DB:2F:77:88:99",
+            nameOrSsid = null,
+            rssi = -79,
+            source = SignalSource.WIFI
+        )
+        assertEquals("sierra_airlink_router", SignatureMatcher.match(sierraNewOui, defaultRules)?.id)
+    }
 }
