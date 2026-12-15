@@ -1,6 +1,9 @@
 package com.sentinelr8.ui.map
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
@@ -9,6 +12,12 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.location.Location
+import android.location.LocationManager
+import android.os.Build
+import android.os.CancellationSignal
+import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -105,22 +115,47 @@ fun RadarMapScreen(
     var showWaze by remember { mutableStateOf(true) }
     var hasAutoCentered by remember { mutableStateOf(false) }
     var offlineStatus by remember { mutableStateOf<String?>(null) }
+    var fallbackLocation by remember { mutableStateOf(resolveBestLastKnownLocation(context)) }
+
+    val effectiveLat = hudState.currentLatitude ?: fallbackLocation?.latitude
+    val effectiveLon = hudState.currentLongitude ?: fallbackLocation?.longitude
 
     val mapView = remember {
         MapView(context).apply {
             setTileSource(TileSourceFactory.MAPNIK)
             overlayManager.tilesOverlay.setColorFilter(createDarkOledTileFilter())
             setMultiTouchControls(true)
+            setUseDataConnection(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-            controller.setZoom(14.5)
-            // Default US center until GPS fix arrives
-            controller.setCenter(GeoPoint(39.8283, -98.5795))
+            val initLoc = fallbackLocation
+            if (initLoc != null) {
+                controller.setZoom(15.0)
+                controller.setCenter(GeoPoint(initLoc.latitude, initLoc.longitude))
+                hasAutoCentered = true
+            } else {
+                // Show broad US view instead of zooming into an empty rural field before GPS fix
+                controller.setZoom(4.5)
+                controller.setCenter(GeoPoint(39.8283, -98.5795))
+            }
             setBackgroundColor(AndroidColor.BLACK)
         }
     }
     val layers = remember(mapView) { MapLayers(context, mapView) }
 
+    LaunchedEffect(Unit) {
+        if (hudState.currentLatitude == null) {
+            requestFreshLocation(context) { loc ->
+                fallbackLocation = loc
+                if (!hasAutoCentered) {
+                    mapView.controller.animateTo(GeoPoint(loc.latitude, loc.longitude), 15.0, 450L)
+                    hasAutoCentered = true
+                }
+            }
+        }
+    }
+
     DisposableEffect(lifecycleOwner, mapView) {
+        mapView.onResume()
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> mapView.onResume()
@@ -131,6 +166,7 @@ fun RadarMapScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            mapView.onPause()
             mapView.onDetach()
         }
     }
@@ -143,16 +179,16 @@ fun RadarMapScreen(
         AndroidView(
             factory = { mapView },
             update = { view ->
-                val curLat = hudState.currentLatitude
-                val curLon = hudState.currentLongitude
-                if (!hasAutoCentered && curLat != null && curLon != null) {
-                    view.controller.setCenter(GeoPoint(curLat, curLon))
+                if (!hasAutoCentered && effectiveLat != null && effectiveLon != null) {
+                    view.controller.setCenter(GeoPoint(effectiveLat, effectiveLon))
                     view.controller.setZoom(15.0)
                     hasAutoCentered = true
                 }
 
                 layers.render(
                     hudState = hudState,
+                    effectiveLat = effectiveLat,
+                    effectiveLon = effectiveLon,
                     sightings = sightings,
                     lockouts = lockouts,
                     showRf = showRf,
@@ -224,8 +260,8 @@ fun RadarMapScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = if (hudState.currentLatitude != null && hudState.currentLongitude != null) {
-                        "${"%.4f".format(hudState.currentLatitude)}, ${"%.4f".format(hudState.currentLongitude)}"
+                    text = if (effectiveLat != null && effectiveLon != null) {
+                        "${"%.4f".format(effectiveLat)}, ${"%.4f".format(effectiveLon)}"
                     } else {
                         "WAITING FOR GPS FIX"
                     },
@@ -243,10 +279,24 @@ fun RadarMapScreen(
         // Recenter on car FAB
         FloatingActionButton(
             onClick = {
-                val lat = hudState.currentLatitude
-                val lon = hudState.currentLongitude
+                val lat = effectiveLat
+                val lon = effectiveLon
                 if (lat != null && lon != null) {
                     mapView.controller.animateTo(GeoPoint(lat, lon), 15.5, 450L)
+                } else if (!hasLocationPermission(context)) {
+                    Toast.makeText(context, "Grant Location permission in Setup first", Toast.LENGTH_SHORT).show()
+                } else {
+                    val last = resolveBestLastKnownLocation(context)
+                    if (last != null) {
+                        fallbackLocation = last
+                        mapView.controller.animateTo(GeoPoint(last.latitude, last.longitude), 15.5, 450L)
+                    } else {
+                        Toast.makeText(context, "Acquiring GPS fix…", Toast.LENGTH_SHORT).show()
+                        requestFreshLocation(context) { loc ->
+                            fallbackLocation = loc
+                            mapView.controller.animateTo(GeoPoint(loc.latitude, loc.longitude), 15.5, 450L)
+                        }
+                    }
                 }
             },
             modifier = Modifier
@@ -320,6 +370,8 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
 
     fun render(
         hudState: SentinelHudState,
+        effectiveLat: Double?,
+        effectiveLon: Double?,
         sightings: List<SightingRecord>,
         lockouts: List<LockoutEntry>,
         showRf: Boolean,
@@ -364,14 +416,12 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
         }
         if (showRf) {
             hudState.activeThreats.forEach {
-                addThreatMarker(it, hudState.currentLatitude, hudState.currentLongitude, 8f)
+                addThreatMarker(it, effectiveLat, effectiveLon, 8f)
             }
         }
 
-        val carLat = hudState.currentLatitude
-        val carLon = hudState.currentLongitude
-        if (carLat != null && carLon != null) {
-            carMarker.position = GeoPoint(carLat, carLon)
+        if (effectiveLat != null && effectiveLon != null) {
+            carMarker.position = GeoPoint(effectiveLat, effectiveLon)
             carMarker.icon = dot(SentinelColors.FixedAlprCyan.toArgb(), AndroidColor.WHITE, 8.5f)
             if (!carAdded) {
                 // Keep the car above the data layers but below the attribution.
@@ -489,4 +539,60 @@ private fun createDotDrawable(
     canvas.drawCircle(cx, cy, radiusPx.toFloat(), fillPaint)
     canvas.drawCircle(cx, cy, radiusPx.toFloat(), strokePaint)
     return BitmapDrawable(context.resources, bitmap)
+}
+
+private fun hasLocationPermission(context: Context): Boolean {
+    val fine = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_FINE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+    val coarse = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_COARSE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+    return fine || coarse
+}
+
+@SuppressLint("MissingPermission")
+private fun resolveBestLastKnownLocation(context: Context): Location? {
+    if (!hasLocationPermission(context)) return null
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+    val providers = buildList {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            add(LocationManager.FUSED_PROVIDER)
+        }
+        add(LocationManager.GPS_PROVIDER)
+        add(LocationManager.NETWORK_PROVIDER)
+        add(LocationManager.PASSIVE_PROVIDER)
+    }
+    return providers
+        .mapNotNull { provider ->
+            runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
+        }
+        .maxByOrNull { it.time }
+}
+
+@SuppressLint("MissingPermission")
+private fun requestFreshLocation(context: Context, onLocation: (Location) -> Unit) {
+    if (!hasLocationPermission(context)) return
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val provider = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                runCatching { lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false) ->
+                LocationManager.FUSED_PROVIDER
+            runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) ->
+                LocationManager.NETWORK_PROVIDER
+            else -> LocationManager.GPS_PROVIDER
+        }
+        runCatching {
+            lm.getCurrentLocation(
+                provider,
+                CancellationSignal(),
+                context.mainExecutor
+            ) { loc ->
+                if (loc != null) onLocation(loc)
+            }
+        }
+    }
 }
