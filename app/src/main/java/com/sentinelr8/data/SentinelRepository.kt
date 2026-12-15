@@ -167,7 +167,8 @@ class SentinelRepository(context: Context) {
             lockoutRadiusMeters = prefs.getFloat(KEY_LOCKOUT_RADIUS_METERS, 150.0f).toDouble(),
             masterMuted = prefs.getBoolean(KEY_MASTER_MUTED, false),
             alertsViaCarAudio = prefs.getBoolean(KEY_ALERTS_VIA_CAR_AUDIO, true),
-            reducedMotionHud = prefs.getBoolean(KEY_REDUCED_MOTION_HUD, false)
+            reducedMotionHud = prefs.getBoolean(KEY_REDUCED_MOTION_HUD, false),
+            alertVolume = prefs.getFloat(KEY_ALERT_VOLUME, 0.85f).coerceIn(0f, 1f)
         )
     }
 
@@ -183,6 +184,7 @@ class SentinelRepository(context: Context) {
             .putBoolean(KEY_MASTER_MUTED, settings.masterMuted)
             .putBoolean(KEY_ALERTS_VIA_CAR_AUDIO, settings.alertsViaCarAudio)
             .putBoolean(KEY_REDUCED_MOTION_HUD, settings.reducedMotionHud)
+            .putFloat(KEY_ALERT_VOLUME, settings.alertVolume.coerceIn(0f, 1f))
             .apply()
     }
 
@@ -287,6 +289,7 @@ class SentinelRepository(context: Context) {
         private const val KEY_MASTER_MUTED = "master_muted"
         private const val KEY_ALERTS_VIA_CAR_AUDIO = "alerts_via_car_audio"
         private const val KEY_REDUCED_MOTION_HUD = "reduced_motion_hud"
+        private const val KEY_ALERT_VOLUME = "alert_volume"
         const val EXPORT_DIR = "exports"
 
         fun mergeRules(

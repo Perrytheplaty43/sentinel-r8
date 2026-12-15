@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -55,6 +56,7 @@ class SentinelAudioEngine(
     @Volatile private var lastGlobalVoiceMs = 0L
     @Volatile private var nextBeepAtMs = 0L
     @Volatile private var viaCarAudio = true
+    @Volatile private var alertVolume = 0.85f
     private val speechHoldsFocus = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private val focusHolders = AtomicInteger(0)
@@ -116,6 +118,7 @@ class SentinelAudioEngine(
     ) {
         if (released) return
         applyRouting(settings.alertsViaCarAudio)
+        applyVolume(settings.alertVolume)
 
         if (threat == null || !isAudible(threat, settings, quietRideActive)) {
             latest = null
@@ -175,6 +178,7 @@ class SentinelAudioEngine(
 
     private fun isAudible(threat: DetectedThreat, settings: SentinelSettings, quietRideActive: Boolean): Boolean {
         if (settings.masterMuted || settings.audioMode == AudioMode.VISUAL_ONLY) return false
+        if (settings.alertVolume <= 0.01f) return false
         if (threat.isLockedOut || threat.isMuted) return false
         if (quietRideActive && threat.confidence != ConfidenceLevel.HIGH) return false
         // Crowd reports behind the car are shown on the HUD only.
@@ -201,6 +205,15 @@ class SentinelAudioEngine(
         }
     }
 
+    private fun applyVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        if (clamped == alertVolume) return
+        alertVolume = clamped
+        synchronized(lock) {
+            session?.setVolume(clamped)
+        }
+    }
+
     // ---------------------------------------------------------------- speech
 
     private fun speak(phrase: String) {
@@ -209,8 +222,11 @@ class SentinelAudioEngine(
             return
         }
         if (acquireFocus()) speechHoldsFocus.set(true)
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, alertVolume.coerceIn(0f, 1f))
+        }
         val result = try {
-            tts?.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+            tts?.speak(phrase, TextToSpeech.QUEUE_FLUSH, params, UUID.randomUUID().toString())
         } catch (t: Throwable) {
             Log.w(TAG, "TTS speak failed", t)
             TextToSpeech.ERROR
@@ -285,7 +301,11 @@ class SentinelAudioEngine(
             if (session?.isAlive == true) return true
             if (isInCall()) return false
             if (!acquireFocus()) return false
-            val created = ToneSession.create(attributesFor(viaCarAudio, speech = false), ToneSessionHooks())
+            val created = ToneSession.create(
+                attributes = attributesFor(viaCarAudio, speech = false),
+                initialVolume = alertVolume,
+                hooks = ToneSessionHooks()
+            )
             if (created == null) {
                 releaseFocus()
                 return false
@@ -343,6 +363,13 @@ class SentinelAudioEngine(
             if (pcm.isNotEmpty()) queue.add(pcm)
         }
 
+        fun setVolume(volume: Float) {
+            try {
+                track.setVolume(volume.coerceIn(0f, 1f))
+            } catch (_: Throwable) {
+            }
+        }
+
         fun requestStop() {
             stopRequested = true
         }
@@ -384,7 +411,7 @@ class SentinelAudioEngine(
         }
 
         companion object {
-            fun create(attributes: AudioAttributes, hooks: Hooks): ToneSession? = try {
+            fun create(attributes: AudioAttributes, initialVolume: Float, hooks: Hooks): ToneSession? = try {
                 val minBuf = AudioTrack.getMinBufferSize(
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_OUT_MONO,
@@ -402,6 +429,7 @@ class SentinelAudioEngine(
                     .setBufferSizeInBytes(maxOf(minBuf, CHUNK_SAMPLES * 2 * 3))
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
+                track.setVolume(initialVolume.coerceIn(0f, 1f))
                 ToneSession(track, hooks).apply { isDaemon = true }
             } catch (t: Throwable) {
                 Log.w(TAG, "Unable to create tone AudioTrack", t)

@@ -271,6 +271,18 @@ fun SettingsAndSignaturesScreen(
                     )
                 }
 
+                LabeledSlider(
+                    label = "Alert Volume",
+                    valueText = "${(settings.alertVolume * 100f).roundToInt()}%",
+                    value = settings.alertVolume * 100f,
+                    valueRange = 0f..100f,
+                    enabled = settings.audioMode != AudioMode.VISUAL_ONLY,
+                    format = { "${it.roundToInt()}%" },
+                    onValueChange = { v ->
+                        onUpdateSettings { it.copy(alertVolume = (v / 100f).coerceIn(0f, 1f)) }
+                    }
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

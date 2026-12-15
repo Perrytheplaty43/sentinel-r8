@@ -14,7 +14,7 @@ class SentinelApp : Application() {
         SentinelServiceController.bind(repository)
 
         val osmConfig = Configuration.getInstance()
-        osmConfig.userAgentValue = packageName
+        osmConfig.userAgentValue = "SentinelR8/1.0 ($packageName)"
         osmConfig.osmdroidBasePath = filesDir
         // filesDir, not cacheDir: the system may purge cacheDir, which defeats offline map use.
         osmConfig.osmdroidTileCache = filesDir.resolve("osmdroid/tiles")

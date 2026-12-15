@@ -160,7 +160,9 @@ data class SentinelSettings(
     /** Route alerts through car audio (navigation usage) or keep them on the phone speaker (alarm usage). */
     val alertsViaCarAudio: Boolean = true,
     /** Reduced-motion / night HUD: no radar sweep or pulsing, dimmer palette. */
-    val reducedMotionHud: Boolean = false
+    val reducedMotionHud: Boolean = false,
+    /** Relative alert gain (0.0..1.0) applied to both synthesized tones and TTS voice callouts. */
+    val alertVolume: Float = 0.85f
 )
 
 data class SentinelHudState(

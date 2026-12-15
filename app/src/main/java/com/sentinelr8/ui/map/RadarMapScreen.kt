@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -54,7 +56,7 @@ import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
 import com.sentinelr8.ui.theme.accentColor
 import org.osmdroid.tileprovider.cachemanager.CacheManager
-import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
@@ -64,20 +66,25 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polygon
 import kotlin.math.roundToInt
 
-private val CartoDarkMatterTileSource = XYTileSource(
-    "CartoDarkMatter",
-    0,
-    19,
-    256,
-    ".png",
-    arrayOf(
-        "https://a.basemaps.cartocdn.com/dark_all/",
-        "https://b.basemaps.cartocdn.com/dark_all/",
-        "https://c.basemaps.cartocdn.com/dark_all/",
-        "https://d.basemaps.cartocdn.com/dark_all/"
-    ),
-    "© OpenStreetMap contributors, © CARTO"
-)
+/**
+ * Dark-OLED color filter for standard OpenStreetMap (MAPNIK) tiles:
+ * inverts luminance while preserving cool slate/navy tones for glare-free night driving
+ * with zero API key requirements.
+ */
+private fun createDarkOledTileFilter(): ColorMatrixColorFilter {
+    val invert = ColorMatrix(
+        floatArrayOf(
+            -1f, 0f, 0f, 0f, 235f,
+            0f, -1f, 0f, 0f, 238f,
+            0f, 0f, -1f, 0f, 245f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+    // Slight desaturation so inverted map features stay clean against crimson/amber/cyan markers
+    val desaturate = ColorMatrix().apply { setSaturation(0.35f) }
+    invert.postConcat(desaturate)
+    return ColorMatrixColorFilter(invert)
+}
 
 @Composable
 fun RadarMapScreen(
@@ -101,7 +108,8 @@ fun RadarMapScreen(
 
     val mapView = remember {
         MapView(context).apply {
-            setTileSource(CartoDarkMatterTileSource)
+            setTileSource(TileSourceFactory.MAPNIK)
+            overlayManager.tilesOverlay.setColorFilter(createDarkOledTileFilter())
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             controller.setZoom(14.5)
