@@ -3,6 +3,9 @@ package com.sentinelr8.engine.intelligence
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
+import com.sentinelr8.domain.model.DirectionEstimate
+import com.sentinelr8.domain.model.DirectionSource
+import com.sentinelr8.domain.model.DistanceEstimate
 import com.sentinelr8.domain.model.LockoutEntry
 import com.sentinelr8.domain.model.MatchEvidence
 import com.sentinelr8.domain.model.RawSignalObservation
@@ -15,6 +18,7 @@ import com.sentinelr8.engine.location.GeoMath
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 data class FusionSnapshot(
@@ -49,6 +53,7 @@ class ThreatFusionEngine(
         var rawRssi: Int,
         var smoothedRssi: Double,
         val samples: ArrayDeque<Pair<Long, Int>>,
+        val rfSamples: ArrayDeque<RfSample>,
         val firstSeenMs: Long,
         var lastSeenMs: Long,
         var latitude: Double?,
@@ -59,7 +64,10 @@ class ThreatFusionEngine(
         var observedName: String?,
         var trend: ApproachTrend = ApproachTrend.STEADY,
         var lastSampleTs: Long,
-        var lastSampleRssi: Int
+        var lastSampleRssi: Int,
+        var lastTxPowerDbm: Int? = null,
+        var frequencyMhz: Int? = null,
+        val directionStabilizer: DirectionStabilizer = DirectionStabilizer()
     )
 
     private data class SimulatedEntry(
@@ -70,6 +78,12 @@ class ThreatFusionEngine(
     private val tracked = LinkedHashMap<String, TrackedEntry>()
     private val simulated = LinkedHashMap<String, SimulatedEntry>()
     private val mutedUntilMs = HashMap<String, Long>()
+    private val rttSamples = HashMap<String, RttVelocitySample>()
+
+    @Synchronized
+    fun ingestRttVelocity(bssid: String, sample: RttVelocitySample) {
+        rttSamples[bssid.uppercase(Locale.US)] = sample
+    }
 
     /**
      * Hot-path entry point: matches and tracks one observation without building a snapshot.
@@ -80,7 +94,16 @@ class ThreatFusionEngine(
         settings: SentinelSettings,
         rules: List<SignatureRule>,
         currentLat: Double?,
-        currentLng: Double?
+        currentLng: Double?,
+        speedMph: Float = 0f,
+        headingDegrees: Float = 0f,
+        headingValid: Boolean = false,
+        /**
+         * True when [currentLat]/[currentLng] come from a fix recent enough to stamp onto RF samples
+         * for 2D geometry (a few seconds). A stale fix would make the car look parked to the curve
+         * solver, so stale positions/headings are recorded as unknown on the RF sample only.
+         */
+        rfPositionFresh: Boolean = true
     ): ObservationOutcome {
         val normalizedMac = observation.macOrId.uppercase(Locale.US)
         val key = "${observation.source.name}:$normalizedMac"
@@ -97,10 +120,23 @@ class ThreatFusionEngine(
 
         val match = SignatureMatcher.matchDetailed(observation, rules) ?: return ObservationOutcome.IGNORED
         val name = observation.nameOrSsid?.trim()?.takeIf { it.isNotEmpty() }
+        val rfSample = RfSample(
+            tsMs = ts,
+            rssi = observation.rssi,
+            lat = currentLat.takeIf { rfPositionFresh },
+            lng = currentLng.takeIf { rfPositionFresh },
+            speedMps = speedMph * MPH_TO_MPS,
+            headingDeg = headingDegrees,
+            headingValid = headingValid && rfPositionFresh,
+            frequencyMhz = observation.frequencyMhz,
+            txPowerDbm = observation.txPowerDbm
+        )
 
         if (existing == null) {
             val samples = ArrayDeque<Pair<Long, Int>>()
             samples.addLast(ts to observation.rssi)
+            val rfDeque = ArrayDeque<RfSample>()
+            rfDeque.addLast(rfSample)
             tracked[key] = TrackedEntry(
                 id = key,
                 macOrId = normalizedMac,
@@ -112,6 +148,7 @@ class ThreatFusionEngine(
                 rawRssi = observation.rssi,
                 smoothedRssi = observation.rssi.toDouble(),
                 samples = samples,
+                rfSamples = rfDeque,
                 firstSeenMs = ts,
                 lastSeenMs = ts,
                 latitude = currentLat,
@@ -121,7 +158,9 @@ class ThreatFusionEngine(
                 peakLongitude = currentLng,
                 observedName = name,
                 lastSampleTs = ts,
-                lastSampleRssi = observation.rssi
+                lastSampleRssi = observation.rssi,
+                lastTxPowerDbm = observation.txPowerDbm,
+                frequencyMhz = observation.frequencyMhz
             )
             return ObservationOutcome.NEW_THREAT
         }
@@ -139,6 +178,8 @@ class ThreatFusionEngine(
         existing.lastSeenMs = ts
         existing.lastSampleTs = ts
         existing.lastSampleRssi = observation.rssi
+        if (observation.txPowerDbm != null) existing.lastTxPowerDbm = observation.txPowerDbm
+        if (observation.frequencyMhz != null) existing.frequencyMhz = observation.frequencyMhz
         if (currentLat != null && currentLng != null) {
             existing.latitude = currentLat
             existing.longitude = currentLng
@@ -165,6 +206,14 @@ class ThreatFusionEngine(
         ) {
             existing.samples.removeFirst()
         }
+
+        existing.rfSamples.addLast(rfSample)
+        val rfHorizon = ts - maxRfSampleWindowMs(existing.source)
+        while (existing.rfSamples.size > 1 &&
+            (existing.rfSamples.first().tsMs < rfHorizon || existing.rfSamples.size > MAX_TREND_SAMPLES)
+        ) {
+            existing.rfSamples.removeFirst()
+        }
         return ObservationOutcome.UPDATED
     }
 
@@ -179,9 +228,22 @@ class ThreatFusionEngine(
         speedMph: Float,
         wazeAlerts: List<DetectedThreat> = emptyList(),
         nowMs: Long = observation.timestampMs,
-        gpsFresh: Boolean = true
+        gpsFresh: Boolean = true,
+        headingDegrees: Float = 0f,
+        headingValid: Boolean = false,
+        knownSites: List<KnownSite> = emptyList(),
+        r8Alerts: List<DetectedThreat> = emptyList()
     ): FusionSnapshot {
-        ingest(observation, settings, rules, currentLat, currentLng)
+        ingest(
+            observation = observation,
+            settings = settings,
+            rules = rules,
+            currentLat = currentLat,
+            currentLng = currentLng,
+            speedMph = speedMph,
+            headingDegrees = headingDegrees,
+            headingValid = headingValid
+        )
         return evaluate(
             settings = settings,
             lockouts = lockouts,
@@ -190,7 +252,11 @@ class ThreatFusionEngine(
             speedMph = speedMph,
             wazeAlerts = wazeAlerts,
             nowMs = nowMs,
-            gpsFresh = gpsFresh
+            gpsFresh = gpsFresh,
+            headingDegrees = headingDegrees,
+            headingValid = headingValid,
+            knownSites = knownSites,
+            r8Alerts = r8Alerts
         )
     }
 
@@ -207,7 +273,11 @@ class ThreatFusionEngine(
         speedMph: Float,
         wazeAlerts: List<DetectedThreat> = emptyList(),
         nowMs: Long = System.currentTimeMillis(),
-        gpsFresh: Boolean = true
+        gpsFresh: Boolean = true,
+        headingDegrees: Float = 0f,
+        headingValid: Boolean = false,
+        knownSites: List<KnownSite> = emptyList(),
+        r8Alerts: List<DetectedThreat> = emptyList()
     ): FusionSnapshot {
         val iterator = tracked.entries.iterator()
         while (iterator.hasNext()) {
@@ -227,11 +297,18 @@ class ThreatFusionEngine(
             if (nowMs >= muteIter.next().value) muteIter.remove()
         }
 
+        val rttIter = rttSamples.entries.iterator()
+        while (rttIter.hasNext()) {
+            if (nowMs - rttIter.next().value.timestampMs > RTT_RETENTION_MS) rttIter.remove()
+        }
+
         val entries = tracked.values.toList()
         val highPatrolBle = entries.filter {
             it.rule.category == ThreatCategory.MOBILE_PATROL_BLE && it.confidence == ConfidenceLevel.HIGH
         }
         val alprEntries = entries.filter { it.rule.category == ThreatCategory.FIXED_ALPR }
+        val knownSiteByMac = knownSites.associateBy { it.macOrId.uppercase(Locale.US) }
+        val coFusedSiteMacs = HashSet<String>()
 
         val rfThreats = entries.map { entry ->
             val boosted = when {
@@ -258,6 +335,89 @@ class ThreatFusionEngine(
 
             entry.trend = computeTrend(entry, speedMph)
 
+            // Co-fuse live RF track with KnownSite if MAC matches within 250 m.
+            val matchedSite = knownSiteByMac[entry.macOrId]
+            val coFusedDistance = if (matchedSite != null && currentLat != null && currentLng != null) {
+                GeoMath.distanceMeters(currentLat, currentLng, matchedSite.latitude, matchedSite.longitude)
+                    .takeIf { it <= KNOWN_SITE_COFUSION_RADIUS_M }
+            } else {
+                null
+            }
+
+            val directionEst: DirectionEstimate
+            val distanceEst: DistanceEstimate
+            val outLat: Double?
+            val outLng: Double?
+            val outDistM: Double?
+            val outBearingDeg: Double?
+
+            if (matchedSite != null && coFusedDistance != null && currentLat != null && currentLng != null) {
+                coFusedSiteMacs += entry.macOrId
+                val compassBearing = GeoMath.bearingDegrees(
+                    currentLat, currentLng, matchedSite.latitude, matchedSite.longitude
+                )
+                val relBearing = if (headingValid) {
+                    KnownSiteIndex.computeRelativeBearing(compassBearing, headingDegrees.toDouble())
+                } else {
+                    null
+                }
+                directionEst = DirectionEstimate(
+                    relative = KnownSiteIndex.relativeDirectionFromBearing(relBearing),
+                    source = DirectionSource.EXACT_GPS,
+                    relativeBearingDeg = relBearing,
+                    compassBearingDeg = compassBearing,
+                    angularUncertaintyDeg = KnownSiteIndex.positionalUncertaintyDeg(coFusedDistance),
+                    confidence = if (headingValid) 0.95f else 0.70f,
+                    isFastClosing = false
+                )
+                distanceEst = DistanceEstimate(
+                    meters = coFusedDistance,
+                    minMeters = (coFusedDistance - KnownSiteIndex.SITE_POSITION_ERROR_M).coerceAtLeast(0.0),
+                    maxMeters = coFusedDistance + KnownSiteIndex.SITE_POSITION_ERROR_M,
+                    isExact = true,
+                    source = DirectionSource.EXACT_GPS
+                )
+                outLat = matchedSite.latitude
+                outLng = matchedSite.longitude
+                outDistM = coFusedDistance
+                outBearingDeg = compassBearing
+            } else {
+                // Wi-Fi results can arrive out of order (cached scan ages); the estimators need time order.
+                val rfList = entry.rfSamples.sortedBy { it.tsMs }
+                // RTT is keyed by Wi-Fi BSSID; never let a BLE track borrow a same-MAC RTT sample.
+                val rttSample = if (entry.source == SignalSource.WIFI) rttSamples[entry.macOrId] else null
+                val rawDirection = RfDirectionEstimator.estimateDirection(
+                    samples = rfList,
+                    category = entry.rule.category,
+                    source = entry.source,
+                    speedMph = speedMph,
+                    gpsFresh = gpsFresh,
+                    nowMs = nowMs,
+                    rttSample = rttSample
+                )
+                directionEst = entry.directionStabilizer.update(rawDirection, nowMs, speedMph * MPH_TO_MPS)
+                val fit = RfDirectionEstimator.fitWeightedQuadratic(
+                    rfList,
+                    RfDirectionEstimator.adaptiveWindowSec(speedMph * MPH_TO_MPS)
+                )
+                distanceEst = RfDirectionEstimator.estimateDistance(
+                    smoothedRssi = entry.smoothedRssi,
+                    category = entry.rule.category,
+                    source = entry.source,
+                    txPowerDbm = entry.lastTxPowerDbm,
+                    frequencyMhz = entry.frequencyMhz,
+                    speedMph = speedMph,
+                    gpsFresh = gpsFresh,
+                    fit = fit,
+                    rttSample = rttSample,
+                    nowMs = nowMs
+                )
+                outLat = entry.latitude
+                outLng = entry.longitude
+                outDistM = distanceEst.meters
+                outBearingDeg = directionEst.compassBearingDeg
+            }
+
             DetectedThreat(
                 id = entry.id,
                 macOrId = entry.macOrId,
@@ -272,10 +432,10 @@ class ThreatFusionEngine(
                 trend = entry.trend,
                 firstSeenMs = entry.firstSeenMs,
                 lastSeenMs = entry.lastSeenMs,
-                latitude = entry.latitude,
-                longitude = entry.longitude,
-                distanceMeters = null,
-                bearingDegrees = null,
+                latitude = outLat,
+                longitude = outLng,
+                distanceMeters = outDistM,
+                bearingDegrees = outBearingDeg,
                 isLockedOut = isThreatLockedOut(entry.macOrId, lockouts, currentLat, currentLng),
                 isMuted = isTemporarilyMuted(entry.macOrId, nowMs),
                 subtype = null,
@@ -285,7 +445,35 @@ class ThreatFusionEngine(
                 observedName = entry.observedName,
                 ruleId = entry.rule.id,
                 matchEvidence = entry.evidenceLabel,
-                spokenLabel = entry.rule.spokenLabel
+                spokenLabel = entry.rule.spokenLabel,
+                direction = directionEst,
+                distanceEstimate = distanceEst
+            )
+        }
+
+        val localMapThreats = if (currentLat != null && currentLng != null && knownSites.isNotEmpty()) {
+            KnownSiteIndex.projectNearby(
+                sites = knownSites,
+                lat = currentLat,
+                lon = currentLng,
+                headingDeg = headingDegrees,
+                headingValid = headingValid,
+                nowMs = nowMs
+            ).filter { it.macOrId.uppercase(Locale.US) !in coFusedSiteMacs }
+                .map { siteThreat ->
+                    siteThreat.copy(
+                        isLockedOut = isThreatLockedOut(siteThreat.macOrId, lockouts, currentLat, currentLng),
+                        isMuted = isTemporarilyMuted(siteThreat.macOrId, nowMs)
+                    )
+                }
+        } else {
+            emptyList()
+        }
+
+        val normalizedR8 = r8Alerts.map { alert ->
+            alert.copy(
+                isLockedOut = isThreatLockedOut(alert.macOrId, lockouts, currentLat, currentLng),
+                isMuted = isTemporarilyMuted(alert.macOrId, nowMs)
             )
         }
 
@@ -297,7 +485,8 @@ class ThreatFusionEngine(
             )
         }
 
-        val combinedRf = (rfThreats + simThreats).sortedWith(THREAT_PRIORITY_COMPARATOR)
+        val combinedActive = (rfThreats + localMapThreats + normalizedR8 + simThreats)
+            .sortedWith(THREAT_PRIORITY_COMPARATOR)
         val normalizedWaze = wazeAlerts.map { alert ->
             alert.copy(
                 isLockedOut = isThreatLockedOut(alert.macOrId, lockouts, currentLat, currentLng),
@@ -305,14 +494,14 @@ class ThreatFusionEngine(
             )
         }
 
-        val allCandidates = (combinedRf + normalizedWaze)
+        val allCandidates = (combinedActive + normalizedWaze)
             .filter { !it.isLockedOut && !it.isMuted }
             .sortedWith(THREAT_PRIORITY_COMPARATOR)
 
         val quietRideActive = settings.quietRideEnabled && gpsFresh && speedMph < settings.quietRideMph
 
         return FusionSnapshot(
-            activeThreats = combinedRf,
+            activeThreats = combinedActive,
             topThreat = allCandidates.firstOrNull(),
             quietRideActive = quietRideActive
         )
@@ -353,6 +542,7 @@ class ThreatFusionEngine(
         tracked.clear()
         simulated.clear()
         mutedUntilMs.clear()
+        rttSamples.clear()
     }
 
     private fun isTemporarilyMuted(macOrId: String, nowMs: Long): Boolean {
@@ -418,6 +608,9 @@ class ThreatFusionEngine(
         const val DEFAULT_EDGE_HYSTERESIS_DB = 5
         const val DEFAULT_TEMP_MUTE_MS = 300_000L
         const val WIFI_STALE_TIMEOUT_MS = 60_000L
+        const val KNOWN_SITE_COFUSION_RADIUS_M = 250.0
+        private const val RTT_RETENTION_MS = 10_000L
+        private const val MPH_TO_MPS = 0.44704f
         private const val MIN_EWMA_ALPHA = 0.05
         private const val MAX_TREND_SAMPLES = 400
 
@@ -445,6 +638,9 @@ class ThreatFusionEngine(
 
         private fun maxTrendWindowMs(source: SignalSource): Long =
             if (source == SignalSource.WIFI) 120_000L else 5_000L
+
+        private fun maxRfSampleWindowMs(source: SignalSource): Long =
+            if (source == SignalSource.WIFI) 120_000L else 20_000L
 
         /** Least-squares slope of RSSI vs time, in dB per millisecond. */
         fun regressionSlopePerMs(points: List<Pair<Long, Int>>): Double {
@@ -487,9 +683,19 @@ class ThreatFusionEngine(
          */
         fun priorityScore(t: DetectedThreat): Double {
             var score = confidenceRank(t.confidence) * 10.0 + t.signalBars
-            if (t.source == SignalSource.WAZE) {
-                score -= 15.0
-                if (t.trend == ApproachTrend.RECEDING) score -= 10.0
+            when (t.source) {
+                SignalSource.UNIDEN_R8 -> {
+                    score = max(score, 30.0 + t.signalBars) + 2.0
+                }
+                SignalSource.LOCAL_MAP -> {
+                    score -= 5.0
+                    if (t.trend == ApproachTrend.RECEDING) score -= 10.0
+                }
+                SignalSource.WAZE -> {
+                    score -= 15.0
+                    if (t.trend == ApproachTrend.RECEDING) score -= 10.0
+                }
+                else -> Unit
             }
             return score
         }

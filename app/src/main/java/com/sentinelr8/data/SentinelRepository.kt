@@ -86,6 +86,10 @@ class SentinelRepository(context: Context) {
         database.sightingDao().clearAll()
     }
 
+    suspend fun getKnownFixedSightings(): List<SightingRecord> = withContext(Dispatchers.IO) {
+        database.sightingDao().getGeolocatedFixedCandidates().map { it.toDomain() }
+    }
+
     suspend fun saveCustomSignature(rule: SignatureRule) {
         require(rule.id !in DefaultSignatureCatalog.defaultRuleIds) {
             "Built-in rules are toggled with setBuiltInRuleEnabled, not copied"
@@ -168,7 +172,9 @@ class SentinelRepository(context: Context) {
             masterMuted = prefs.getBoolean(KEY_MASTER_MUTED, false),
             alertsViaCarAudio = prefs.getBoolean(KEY_ALERTS_VIA_CAR_AUDIO, true),
             reducedMotionHud = prefs.getBoolean(KEY_REDUCED_MOTION_HUD, false),
-            alertVolume = prefs.getFloat(KEY_ALERT_VOLUME, 0.85f).coerceIn(0f, 1f)
+            alertVolume = prefs.getFloat(KEY_ALERT_VOLUME, 0.85f).coerceIn(0f, 1f),
+            wifiRttEnabled = prefs.getBoolean(KEY_WIFI_RTT_ENABLED, false),
+            unidenR8Enabled = prefs.getBoolean(KEY_UNIDEN_R8_ENABLED, false)
         )
     }
 
@@ -185,6 +191,8 @@ class SentinelRepository(context: Context) {
             .putBoolean(KEY_ALERTS_VIA_CAR_AUDIO, settings.alertsViaCarAudio)
             .putBoolean(KEY_REDUCED_MOTION_HUD, settings.reducedMotionHud)
             .putFloat(KEY_ALERT_VOLUME, settings.alertVolume.coerceIn(0f, 1f))
+            .putBoolean(KEY_WIFI_RTT_ENABLED, settings.wifiRttEnabled)
+            .putBoolean(KEY_UNIDEN_R8_ENABLED, settings.unidenR8Enabled)
             .apply()
     }
 
@@ -256,7 +264,7 @@ class SentinelRepository(context: Context) {
         bleManufacturerIds = splitCsv(bleManufacturerIdsCsv).mapNotNull { parseIntFlexible(it) },
         allowedSources = splitCsv(allowedSourcesCsv)
             .mapNotNull { runCatching { SignalSource.valueOf(it) }.getOrNull() }
-            .filter { it != SignalSource.WAZE }
+            .filter { it == SignalSource.BLE || it == SignalSource.WIFI }
             .toSet()
             .ifEmpty { setOf(SignalSource.BLE, SignalSource.WIFI) },
         isCustom = true,
@@ -274,7 +282,9 @@ class SentinelRepository(context: Context) {
         bleServiceUuidsCsv = bleServiceUuids.joinToString(","),
         bleManufacturerIdsCsv = bleManufacturerIds.joinToString(","),
         enabled = enabled,
-        allowedSourcesCsv = allowedSources.filter { it != SignalSource.WAZE }.joinToString(",") { it.name }
+        allowedSourcesCsv = allowedSources
+            .filter { it == SignalSource.BLE || it == SignalSource.WIFI }
+            .joinToString(",") { it.name }
     )
 
     companion object {
@@ -290,6 +300,8 @@ class SentinelRepository(context: Context) {
         private const val KEY_ALERTS_VIA_CAR_AUDIO = "alerts_via_car_audio"
         private const val KEY_REDUCED_MOTION_HUD = "reduced_motion_hud"
         private const val KEY_ALERT_VOLUME = "alert_volume"
+        private const val KEY_WIFI_RTT_ENABLED = "wifi_rtt_enabled"
+        private const val KEY_UNIDEN_R8_ENABLED = "uniden_r8_enabled"
         const val EXPORT_DIR = "exports"
 
         fun mergeRules(

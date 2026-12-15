@@ -100,6 +100,9 @@ interface SightingDao {
     @Query("SELECT * FROM sightings WHERE speedMph < :maxSpeedMph AND latitude IS NOT NULL AND timestampMs >= :sinceMs")
     suspend fun getSlowSightingsSince(maxSpeedMph: Float, sinceMs: Long): List<SightingEntity>
 
+    @Query("SELECT * FROM sightings WHERE latitude IS NOT NULL AND longitude IS NOT NULL AND category IN ('FIXED_ALPR','CUSTOM') ORDER BY timestampMs DESC LIMIT 2000")
+    suspend fun getGeolocatedFixedCandidates(): List<SightingEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: SightingEntity): Long
 

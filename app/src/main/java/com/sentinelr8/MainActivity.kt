@@ -283,6 +283,9 @@ private fun buildRequiredPermissions(): Array<String> {
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         perms += Manifest.permission.POST_NOTIFICATIONS
+        // Same "Nearby devices" group as BLUETOOTH_SCAN, so normally no extra dialog. Only the opt-in
+        // Wi-Fi RTT engine needs it; scanning itself is gated on fine location alone.
+        perms += Manifest.permission.NEARBY_WIFI_DEVICES
     }
     return perms.toTypedArray()
 }

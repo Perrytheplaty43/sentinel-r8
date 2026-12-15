@@ -94,6 +94,9 @@ class WifiThreatScanner(
     /** Number of genuinely new scan result sets delivered (not cached re-reads). */
     val scanCount: StateFlow<Long> = _scanCount.asStateFlow()
 
+    private val _latestScanResults = MutableStateFlow<List<ScanResult>>(emptyList())
+    val latestScanResults: StateFlow<List<ScanResult>> = _latestScanResults.asStateFlow()
+
     private val wifiManager: WifiManager? =
         context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
 
@@ -189,6 +192,7 @@ class WifiThreatScanner(
         }
         receiver = null
         lastProcessedTimestampUs.clear()
+        _latestScanResults.value = emptyList()
     }
 
     @Suppress("DEPRECATION")
@@ -220,6 +224,8 @@ class WifiThreatScanner(
             return
         }
 
+        _latestScanResults.value = results
+
         val now = System.currentTimeMillis()
         val nowElapsedUs = SystemClock.elapsedRealtimeNanos() / 1_000L
 
@@ -236,7 +242,9 @@ class WifiThreatScanner(
                 rssi = sr.level,
                 source = SignalSource.WIFI,
                 frequencyMhz = sr.frequency,
-                timestampMs = (now - ageMs).coerceAtMost(now)
+                timestampMs = (now - ageMs).coerceAtMost(now),
+                txPowerDbm = extractTxPowerDbm(sr),
+                timestampNanos = sr.timestamp.takeIf { it > 0L }?.let { it * 1_000L }
             )
             onObservationCallback?.invoke(obs)
         }
@@ -258,8 +266,26 @@ class WifiThreatScanner(
         return raw?.takeUnless { it.equals("<unknown ssid>", ignoreCase = true) }
     }
 
+    private fun extractTxPowerDbm(sr: ScanResult): Int? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return runCatching {
+            val ies = sr.informationElements ?: return@runCatching null
+            for (ie in ies) {
+                if (ie.id == IE_ID_TPC_REPORT) {
+                    val buf = ie.bytes ?: continue
+                    if (buf.remaining() >= 1) {
+                        val txPower = buf.get(buf.position()).toInt()
+                        if (txPower in -30..36) return@runCatching txPower
+                    }
+                }
+            }
+            null
+        }.getOrNull()
+    }
+
     companion object {
         private const val TAG = "WifiThreatScanner"
+        private const val IE_ID_TPC_REPORT = 35
         /** Must stay below ThreatFusionEngine.WIFI_STALE_TIMEOUT_MS so accepted results never arrive pre-expired. */
         const val MAX_SCAN_RESULT_AGE_MS = 45_000L
         private const val DEDUPE_MAP_LIMIT = 2_000

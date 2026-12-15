@@ -74,7 +74,11 @@ class SightingAccumulator(
     }
 
     private fun isLoggable(t: DetectedThreat): Boolean =
-        !t.isLockedOut && !t.id.startsWith("TEST:") && t.source != SignalSource.WAZE
+        !t.isLockedOut &&
+            !t.id.startsWith("TEST:") &&
+            t.source != SignalSource.WAZE &&
+            t.source != SignalSource.LOCAL_MAP &&
+            t.source != SignalSource.UNIDEN_R8
 
     private fun toRecord(p: Pending, nowMs: Long, currentLat: Double?, currentLng: Double?): SightingRecord {
         val t = p.threat

@@ -3,6 +3,8 @@ package com.sentinelr8.engine.audio
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
+import com.sentinelr8.domain.model.RelativeDirection
+import com.sentinelr8.domain.model.ThreatCategory
 
 /**
  * Encounter-based alert policy (pure Kotlin, unit tested).
@@ -18,6 +20,7 @@ class AlertPolicy(
     private val encounterGapMs: Long = 60_000L,
     private val minRepeatMs: Long = 10_000L,
     private val steadyBeepCutoffMs: Long = 30_000L,
+    private val passingTransitionMinMs: Long = 4_000L,
     private val maxTracked: Int = 256
 ) {
     private class Encounter(
@@ -26,6 +29,8 @@ class AlertPolicy(
         var announcedBars: Int = 0,
         var announcedTrend: ApproachTrend = ApproachTrend.STEADY,
         var announcedConfidence: ConfidenceLevel = ConfidenceLevel.LOW,
+        var announcedDirection: RelativeDirection = RelativeDirection.UNKNOWN,
+        var passingTransitionAnnounced: Boolean = false,
         var announced: Boolean = false,
         var maxBars: Int = 0,
         var lastEscalationMs: Long
@@ -38,6 +43,22 @@ class AlertPolicy(
     fun shouldAnnounce(threat: DetectedThreat, nowMs: Long): Boolean {
         val e = touch(threat, nowMs)
         if (!e.announced) return true
+
+        val isHighPatrol = threat.confidence == ConfidenceLevel.HIGH &&
+            (threat.category == ThreatCategory.MOBILE_PATROL_BLE ||
+                threat.category == ThreatCategory.MOBILE_PATROL_ROUTER)
+        val wasAhead = e.announcedDirection == RelativeDirection.AHEAD ||
+            e.announcedDirection == RelativeDirection.AHEAD_LEFT ||
+            e.announcedDirection == RelativeDirection.AHEAD_RIGHT
+        if (isHighPatrol &&
+            !e.passingTransitionAnnounced &&
+            wasAhead &&
+            threat.direction.relative == RelativeDirection.BESIDE &&
+            nowMs - e.announcedAtMs >= passingTransitionMinMs
+        ) {
+            return true
+        }
+
         if (nowMs - e.announcedAtMs < minRepeatMs) return false
         val escalatedBars = threat.signalBars >= e.announcedBars + 2
         val becameApproaching = threat.trend == ApproachTrend.APPROACHING &&
@@ -49,16 +70,26 @@ class AlertPolicy(
     @Synchronized
     fun markAnnounced(threat: DetectedThreat, nowMs: Long) {
         val e = touch(threat, nowMs)
+        val wasAhead = e.announced && (
+            e.announcedDirection == RelativeDirection.AHEAD ||
+                e.announcedDirection == RelativeDirection.AHEAD_LEFT ||
+                e.announcedDirection == RelativeDirection.AHEAD_RIGHT
+            )
+        if (wasAhead && threat.direction.relative == RelativeDirection.BESIDE) {
+            e.passingTransitionAnnounced = true
+        }
         e.announced = true
         e.announcedAtMs = nowMs
         e.announcedBars = threat.signalBars
         e.announcedTrend = threat.trend
         e.announcedConfidence = threat.confidence
+        e.announcedDirection = threat.direction.relative
         e.lastEscalationMs = nowMs
     }
 
     @Synchronized
     fun beepsAllowed(threat: DetectedThreat, nowMs: Long): Boolean {
+        if (threat.direction.relative == RelativeDirection.BEHIND) return false
         val e = touch(threat, nowMs)
         if (threat.trend == ApproachTrend.APPROACHING) return true
         return nowMs - e.lastEscalationMs <= steadyBeepCutoffMs

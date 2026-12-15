@@ -10,6 +10,9 @@
     <!-- Wi-Fi scanning -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <!-- API 33+: required by WifiRttManager.startRanging (opt-in Wi-Fi RTT). Not neverForLocation:
+         RTT ranging is inherently a location measurement. -->
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
 
     <!-- Location for RF scanning, GPS speed/heading, and lockouts -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

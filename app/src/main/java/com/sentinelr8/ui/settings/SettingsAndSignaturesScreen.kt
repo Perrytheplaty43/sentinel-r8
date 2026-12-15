@@ -411,6 +411,115 @@ fun SettingsAndSignaturesScreen(
             }
         }
 
+        // 3b. Advanced Direction & Ranging
+        item {
+            SectionCard(title = "ADVANCED DIRECTION & RANGING") {
+                // Wi-Fi One-Sided RTT (Active Ranging)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Wi-Fi One-Sided RTT",
+                                style = SentinelTextStyles.TelemetryMono,
+                                color = SentinelColors.TextPrimary
+                            )
+                            StatusBadge(
+                                text = if (hudState.wifiRttSupported) "SUPPORTED" else "UNAVAILABLE",
+                                color = if (hudState.wifiRttSupported) SentinelColors.ArmedGreen else SentinelColors.TextMuted,
+                                bg = if (hudState.wifiRttSupported) SentinelColors.ArmedGreenDim else SentinelColors.ElevatedCard
+                            )
+                        }
+                        Text(
+                            text = "Active Ranging: transmits 802.11 frames to compute ~2–4m closing velocity against patrol routers. Off by default for 100% passive scanning.",
+                            style = SentinelTextStyles.TelemetryMonoSmall,
+                            color = SentinelColors.TextMuted
+                        )
+                    }
+                    Switch(
+                        checked = settings.wifiRttEnabled,
+                        enabled = hudState.wifiRttSupported || settings.wifiRttEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateSettings { it.copy(wifiRttEnabled = enabled) }
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = SentinelColors.PitchBlack,
+                            checkedTrackColor = SentinelColors.FixedAlprCyan
+                        )
+                    )
+                }
+
+                // Uniden R8 / R8w BLE Bridge
+                val r8Connected = hudState.unidenR8Status.contains("Connected", ignoreCase = true) ||
+                    hudState.unidenR8Status.contains("Live", ignoreCase = true)
+                val r8Active = settings.unidenR8Enabled &&
+                    !hudState.unidenR8Status.equals("Off", ignoreCase = true) &&
+                    !hudState.unidenR8Status.equals("Idle", ignoreCase = true)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Uniden R8 / R8w BLE Bridge",
+                                style = SentinelTextStyles.TelemetryMono,
+                                color = SentinelColors.TextPrimary
+                            )
+                            StatusBadge(
+                                text = hudState.unidenR8Status.uppercase(),
+                                color = when {
+                                    r8Connected -> SentinelColors.ArmedGreen
+                                    r8Active -> SentinelColors.RadarBandMagenta
+                                    else -> SentinelColors.TextMuted
+                                },
+                                bg = when {
+                                    r8Connected -> SentinelColors.ArmedGreenDim
+                                    r8Active -> SentinelColors.RadarBandMagentaDim
+                                    else -> SentinelColors.ElevatedCard
+                                }
+                            )
+                        }
+                        Text(
+                            text = "Pair your R8@XX detector in Android Bluetooth settings to fuse live Ka/K/Laser arrows into Sentinel R8's HUD. Radar audio stays on the R8 to prevent double-beeps.",
+                            style = SentinelTextStyles.TelemetryMonoSmall,
+                            color = SentinelColors.TextMuted
+                        )
+                    }
+                    Switch(
+                        checked = settings.unidenR8Enabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateSettings { it.copy(unidenR8Enabled = enabled) }
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = SentinelColors.PitchBlack,
+                            checkedTrackColor = SentinelColors.RadarBandMagenta
+                        )
+                    )
+                }
+            }
+        }
+
         // 4. Custom Signature Manager Header
         item {
             Row(

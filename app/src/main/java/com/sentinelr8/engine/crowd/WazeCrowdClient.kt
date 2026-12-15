@@ -3,8 +3,12 @@ package com.sentinelr8.engine.crowd
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
+import com.sentinelr8.domain.model.DirectionEstimate
+import com.sentinelr8.domain.model.DirectionSource
+import com.sentinelr8.domain.model.DistanceEstimate
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
+import com.sentinelr8.engine.intelligence.KnownSiteIndex
 import com.sentinelr8.engine.location.GeoMath
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -199,16 +203,36 @@ class WazeCrowdClient(
             if (distMeters > maxDistanceMeters) continue
 
             val compassBearing = GeoMath.bearingDegrees(userLat, userLng, alert.latitude, alert.longitude)
-            val trend = if (!headingValid) {
+            val relativeBearing = if (headingValid) {
+                computeRelativeBearing(compassBearing, vehicleHeadingDegrees.toDouble())
+            } else {
+                null
+            }
+            val trend = if (relativeBearing == null) {
                 ApproachTrend.STEADY
             } else {
-                val relativeBearing = computeRelativeBearing(compassBearing, vehicleHeadingDegrees.toDouble())
                 when {
                     relativeBearing <= 60.0 || relativeBearing >= 300.0 -> ApproachTrend.APPROACHING
                     relativeBearing in 120.0..240.0 -> ApproachTrend.RECEDING
                     else -> ApproachTrend.STEADY
                 }
             }
+            val directionEst = DirectionEstimate(
+                relative = KnownSiteIndex.relativeDirectionFromBearing(relativeBearing),
+                source = DirectionSource.EXACT_GPS,
+                relativeBearingDeg = relativeBearing,
+                compassBearingDeg = compassBearing,
+                // Crowd reports are placed by hand on a phone map: treat them as ~100 m accurate.
+                angularUncertaintyDeg = KnownSiteIndex.positionalUncertaintyDeg(distMeters, positionErrorM = 100.0),
+                confidence = 0.95f
+            )
+            val distanceEst = DistanceEstimate(
+                meters = distMeters,
+                minMeters = distMeters,
+                maxMeters = distMeters,
+                isExact = true,
+                source = DirectionSource.EXACT_GPS
+            )
 
             val confidence = when {
                 alert.subtype.equals("POLICE_WITH_MOBILE_CAMERA", ignoreCase = true) -> ConfidenceLevel.HIGH
@@ -244,7 +268,9 @@ class WazeCrowdClient(
                     bearingDegrees = compassBearing,
                     isLockedOut = false,
                     isMuted = false,
-                    subtype = alert.subtype
+                    subtype = alert.subtype,
+                    direction = directionEst,
+                    distanceEstimate = distanceEst
                 )
             )
         }

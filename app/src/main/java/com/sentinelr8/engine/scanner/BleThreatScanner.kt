@@ -379,6 +379,19 @@ class BleThreatScanner(
         val isRandom = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
             runCatching { device.addressType == BluetoothDevice.ADDRESS_TYPE_RANDOM }.getOrDefault(false)
 
+        val resultTxPower = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            result.txPower.takeIf { it != ScanResult.TX_POWER_NOT_PRESENT && it in -127..20 }
+        } else {
+            null
+        }
+        val txPowerDbm = resultTxPower
+            ?: record?.txPowerLevel?.takeIf { it != Int.MIN_VALUE && it in -127..20 }
+        val phyType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            result.primaryPhy
+        } else {
+            null
+        }
+
         packetCount++
         callback(
             RawSignalObservation(
@@ -390,7 +403,10 @@ class BleThreatScanner(
                 manufacturerIds = manufacturerIds,
                 frequencyMhz = null,
                 timestampMs = System.currentTimeMillis(),
-                isRandomAddress = isRandom
+                isRandomAddress = isRandom,
+                txPowerDbm = txPowerDbm,
+                phyType = phyType,
+                timestampNanos = result.timestampNanos
             )
         )
     }

@@ -1,0 +1,227 @@
+package com.sentinelr8.engine.intelligence
+
+import com.sentinelr8.domain.model.ApproachTrend
+import com.sentinelr8.domain.model.ConfidenceLevel
+import com.sentinelr8.domain.model.DetectedThreat
+import com.sentinelr8.domain.model.DirectionEstimate
+import com.sentinelr8.domain.model.DirectionSource
+import com.sentinelr8.domain.model.LockoutEntry
+import com.sentinelr8.domain.model.RawSignalObservation
+import com.sentinelr8.domain.model.RelativeDirection
+import com.sentinelr8.domain.model.SentinelSettings
+import com.sentinelr8.domain.model.SightingRecord
+import com.sentinelr8.domain.model.SignalSource
+import com.sentinelr8.domain.model.SignatureRule
+import com.sentinelr8.domain.model.ThreatCategory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KnownSiteIndexTest {
+
+    private fun sighting(
+        mac: String,
+        category: ThreatCategory,
+        peakRssi: Int,
+        lat: Double,
+        lon: Double,
+        tsMs: Long
+    ) = SightingRecord(
+        macOrId = mac,
+        label = "Flock ALPR",
+        vendor = "Flock Safety",
+        category = category,
+        confidence = ConfidenceLevel.HIGH,
+        source = SignalSource.BLE,
+        peakRssi = peakRssi,
+        latitude = lat,
+        longitude = lon,
+        speedMph = 35f,
+        timestampMs = tsMs
+    )
+
+    @Test
+    fun buildQualifiesFixedAlprAndCustomWithPeakRssiCentroidAndLockoutExclusion() {
+        val day1 = 1_700_000_000_000L
+        val day2 = day1 + 86_400_000L
+
+        val records = listOf(
+            // Single strong FIXED_ALPR (-78 >= -85) -> qualifies
+            sighting("B4:1E:52:00:00:01", ThreatCategory.FIXED_ALPR, -78, 37.7750, -122.4194, day1),
+            // Single weak FIXED_ALPR (-92 < -85) -> does NOT qualify
+            sighting("B4:1E:52:00:00:02", ThreatCategory.FIXED_ALPR, -92, 37.7760, -122.4194, day1),
+            // Two weak FIXED_ALPR sightings within 75 m -> qualifies, centroid pulled toward stronger one
+            sighting("B4:1E:52:00:00:03", ThreatCategory.FIXED_ALPR, -90, 37.7770, -122.4194, day1),
+            sighting("B4:1E:52:00:00:03", ThreatCategory.FIXED_ALPR, -60, 37.7774, -122.4194, day1 + 5_000L),
+            // Two CUSTOM sightings on the SAME day -> does NOT qualify
+            sighting("AA:BB:CC:00:00:04", ThreatCategory.CUSTOM, -65, 37.7780, -122.4194, day1),
+            sighting("AA:BB:CC:00:00:04", ThreatCategory.CUSTOM, -62, 37.7781, -122.4194, day1 + 3_600_000L),
+            // Two CUSTOM sightings on DISTINCT days within 75 m -> qualifies
+            sighting("AA:BB:CC:00:00:05", ThreatCategory.CUSTOM, -65, 37.7790, -122.4194, day1),
+            sighting("AA:BB:CC:00:00:05", ThreatCategory.CUSTOM, -62, 37.7791, -122.4194, day2),
+            // Locked-out FIXED_ALPR -> excluded
+            sighting("B4:1E:52:00:00:06", ThreatCategory.FIXED_ALPR, -60, 37.7800, -122.4194, day1)
+        )
+
+        val lockouts = listOf(
+            LockoutEntry(
+                id = 1L,
+                macOrId = "B4:1E:52:00:00:06",
+                label = "Ignored Camera",
+                latitude = 37.7800,
+                longitude = -122.4194,
+                radiusMeters = 150.0
+            )
+        )
+
+        val sites = KnownSiteIndex.build(records, lockouts)
+        val macs = sites.map { it.macOrId }.toSet()
+
+        assertTrue("B4:1E:52:00:00:01" in macs)
+        assertFalse("B4:1E:52:00:00:02" in macs)
+        assertTrue("B4:1E:52:00:00:03" in macs)
+        assertFalse("AA:BB:CC:00:00:04" in macs)
+        assertTrue("AA:BB:CC:00:00:05" in macs)
+        assertFalse("B4:1E:52:00:00:06" in macs)
+
+        val weightedSite = sites.first { it.macOrId == "B4:1E:52:00:00:03" }
+        assertTrue(
+            "Peak-RSSI weighted centroid should be pulled very close to -60 dBm sighting at 37.7774",
+            weightedSite.latitude > 37.77735
+        )
+    }
+
+    @Test
+    fun projectNearbyFiltersAheadAndPassingRangesWithExactGps() {
+        val userLat = 37.7749
+        val userLon = -122.4194
+        // ~111.32 m per 0.001 deg lat
+        val sites = listOf(
+            // 500 m North (ahead when heading 0) -> included
+            KnownSite("AA:01", "Ahead 500m", "Flock", ThreatCategory.FIXED_ALPR, userLat + 0.0045, userLon, 3, -65),
+            // 1000 m North (> 800 m) -> excluded
+            KnownSite("AA:02", "Too Far", "Flock", ThreatCategory.FIXED_ALPR, userLat + 0.0090, userLon, 3, -65),
+            // 100 m South (behind, <= 150 m passing) -> included
+            KnownSite("AA:03", "Passing Behind", "Flock", ThreatCategory.FIXED_ALPR, userLat - 0.0009, userLon, 2, -70),
+            // 300 m South (behind, > 150 m) -> excluded
+            KnownSite("AA:04", "Far Behind", "Flock", ThreatCategory.FIXED_ALPR, userLat - 0.0027, userLon, 2, -70)
+        )
+
+        val projected = KnownSiteIndex.projectNearby(
+            sites = sites,
+            lat = userLat,
+            lon = userLon,
+            headingDeg = 0f,
+            headingValid = true,
+            nowMs = 10_000L
+        )
+        assertEquals(listOf("AA:03", "AA:01"), projected.map { it.macOrId })
+
+        val ahead = projected.first { it.macOrId == "AA:01" }
+        assertEquals(SignalSource.LOCAL_MAP, ahead.source)
+        assertEquals(DirectionSource.EXACT_GPS, ahead.direction.source)
+        assertEquals(RelativeDirection.AHEAD, ahead.direction.relative)
+        assertTrue(ahead.direction.hasExactBearing)
+        assertNotNull(ahead.distanceEstimate)
+        assertTrue(ahead.distanceEstimate!!.isExact)
+
+        val behind = projected.first { it.macOrId == "AA:03" }
+        assertEquals(RelativeDirection.BEHIND, behind.direction.relative)
+        assertEquals(ApproachTrend.RECEDING, behind.trend)
+    }
+
+    @Test
+    fun fusionEngineCoFusesLiveRfWithKnownSiteAndRanksUnidenR8High() {
+        val engine = ThreatFusionEngine()
+        val flockRule = SignatureRule(
+            id = "flock",
+            label = "Flock Safety ALPR",
+            vendor = "Flock Safety",
+            category = ThreatCategory.FIXED_ALPR,
+            baseConfidence = ConfidenceLevel.HIGH,
+            ouiPrefixes = listOf("B4:1E:52")
+        )
+        val userLat = 37.7749
+        val userLon = -122.4194
+        val siteAhead100m = KnownSite(
+            macOrId = "B4:1E:52:11:22:33",
+            label = "Flock Safety ALPR",
+            vendor = "Flock Safety",
+            category = ThreatCategory.FIXED_ALPR,
+            latitude = userLat + 0.0009,
+            longitude = userLon,
+            sightingCount = 4,
+            peakRssi = -60
+        )
+        val otherSiteAhead500m = KnownSite(
+            macOrId = "B4:1E:52:44:55:66",
+            label = "Flock Ahead",
+            vendor = "Flock Safety",
+            category = ThreatCategory.FIXED_ALPR,
+            latitude = userLat + 0.0045,
+            longitude = userLon,
+            sightingCount = 2,
+            peakRssi = -72
+        )
+
+        val r8Alert = DetectedThreat(
+            id = "R8:KA_34.7",
+            macOrId = "R8:KA_34.7",
+            displayName = "Ka 34.700 GHz",
+            vendor = "Uniden R8",
+            category = ThreatCategory.RADAR_BAND,
+            confidence = ConfidenceLevel.HIGH,
+            source = SignalSource.UNIDEN_R8,
+            rawRssi = -55,
+            smoothedRssi = -55.0,
+            signalBars = 6,
+            trend = ApproachTrend.APPROACHING,
+            firstSeenMs = 1_000L,
+            lastSeenMs = 1_000L,
+            direction = DirectionEstimate(
+                relative = RelativeDirection.AHEAD,
+                source = DirectionSource.UNIDEN_R8,
+                angularUncertaintyDeg = 30.0,
+                confidence = 0.95f
+            )
+        )
+
+        val snap = engine.processObservation(
+            observation = RawSignalObservation(
+                macOrId = "B4:1E:52:11:22:33",
+                nameOrSsid = null,
+                rssi = -62,
+                source = SignalSource.BLE,
+                timestampMs = 1_000L
+            ),
+            settings = SentinelSettings(),
+            rules = listOf(flockRule),
+            lockouts = emptyList(),
+            currentLat = userLat,
+            currentLng = userLon,
+            speedMph = 45f,
+            nowMs = 1_000L,
+            headingDegrees = 0f,
+            headingValid = true,
+            knownSites = listOf(siteAhead100m, otherSiteAhead500m),
+            r8Alerts = listOf(r8Alert)
+        )
+
+        // Live RF track for B4:1E:52:11:22:33 is co-fused (no duplicate LOCAL_MAP entry)
+        val matchingMac = snap.activeThreats.filter { it.macOrId == "B4:1E:52:11:22:33" }
+        assertEquals(1, matchingMac.size)
+        val coFused = matchingMac.first()
+        assertEquals(SignalSource.BLE, coFused.source)
+        assertEquals(DirectionSource.EXACT_GPS, coFused.direction.source)
+        assertEquals(RelativeDirection.AHEAD, coFused.direction.relative)
+        assertTrue(coFused.distanceEstimate!!.isExact)
+
+        // Un-fused site appears as LOCAL_MAP
+        assertTrue(snap.activeThreats.any { it.macOrId == "B4:1E:52:44:55:66" && it.source == SignalSource.LOCAL_MAP })
+
+        // Uniden R8 ranks at the top
+        assertEquals("R8:KA_34.7", snap.topThreat?.id)
+    }
+}

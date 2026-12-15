@@ -330,12 +330,26 @@ object SignatureMatcher {
     }
     private val NO_MATCH = Any()
 
+    fun isSourceCompatible(source: SignalSource, category: ThreatCategory): Boolean {
+        if (source == SignalSource.WAZE || source == SignalSource.LOCAL_MAP || source == SignalSource.UNIDEN_R8) {
+            return false
+        }
+        if (category == ThreatCategory.CROWD_POLICE || category == ThreatCategory.RADAR_BAND) {
+            return false
+        }
+        return true
+    }
+
     /** Back-compatible convenience: returns only the winning rule. */
     fun match(observation: RawSignalObservation, rules: List<SignatureRule>): SignatureRule? =
         matchDetailed(observation, rules)?.rule
 
     fun matchDetailed(observation: RawSignalObservation, rules: List<SignatureRule>): MatchResult? {
-        if (rules.isEmpty() || observation.source == SignalSource.WAZE) return null
+        if (rules.isEmpty() ||
+            observation.source == SignalSource.WAZE ||
+            observation.source == SignalSource.LOCAL_MAP ||
+            observation.source == SignalSource.UNIDEN_R8
+        ) return null
 
         val key = cacheKey(observation)
         synchronized(lock) {
@@ -399,7 +413,7 @@ object SignatureMatcher {
         for (compiledRule in rules) {
             val rule = compiledRule.rule
             if (!rule.enabled) continue
-            if (rule.category == ThreatCategory.CROWD_POLICE) continue
+            if (!isSourceCompatible(observation.source, rule.category)) continue
             if (observation.source !in rule.allowedSources) continue
 
             val candidate = bestEvidence(compiledRule, observation, normalizedMac, trimmedName, expandedObsUuids)

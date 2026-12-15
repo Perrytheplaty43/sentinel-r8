@@ -24,8 +24,12 @@ import com.sentinelr8.data.SentinelRepository
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
+import com.sentinelr8.domain.model.DirectionEstimate
+import com.sentinelr8.domain.model.DirectionSource
+import com.sentinelr8.domain.model.DistanceEstimate
 import com.sentinelr8.domain.model.LockoutEntry
 import com.sentinelr8.domain.model.RawSignalObservation
+import com.sentinelr8.domain.model.RelativeDirection
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.SignalSource
@@ -35,13 +39,17 @@ import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
 import com.sentinelr8.engine.audio.SentinelAudioEngine
 import com.sentinelr8.engine.crowd.WazeCrowdClient
 import com.sentinelr8.engine.intelligence.FusionSnapshot
+import com.sentinelr8.engine.intelligence.KnownSite
+import com.sentinelr8.engine.intelligence.KnownSiteIndex
 import com.sentinelr8.engine.intelligence.ObservationOutcome
 import com.sentinelr8.engine.intelligence.SightingAccumulator
 import com.sentinelr8.engine.intelligence.ThreatFusionEngine
 import com.sentinelr8.engine.location.GeoMath
 import com.sentinelr8.engine.location.LocationTracker
 import com.sentinelr8.engine.location.LocationUpdate
+import com.sentinelr8.engine.r8.UnidenR8BleClient
 import com.sentinelr8.engine.scanner.BleThreatScanner
+import com.sentinelr8.engine.scanner.WifiRttRangingEngine
 import com.sentinelr8.engine.scanner.WifiThreatScanner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +86,8 @@ object SentinelServiceController {
 
     @Volatile internal var latestLockouts: List<LockoutEntry> = emptyList()
     @Volatile internal var latestWazeAlerts: List<DetectedThreat> = emptyList()
+    @Volatile internal var latestR8Alerts: List<DetectedThreat> = emptyList()
+    @Volatile internal var latestKnownSites: List<KnownSite> = emptyList()
     @Volatile internal var activeService: SentinelScanService? = null
 
     private var repository: SentinelRepository? = null
@@ -100,11 +110,30 @@ object SentinelServiceController {
         controllerScope.launch {
             repo.observeLockouts().collect { lockouts ->
                 latestLockouts = lockouts
+                rebuildKnownSites(repo, lockouts)
                 refreshHudFromEngine()
             }
         }
         controllerScope.launch {
             repo.observeEffectiveRules().collect { rules -> _rules.value = rules }
+        }
+        refreshKnownSites()
+    }
+
+    internal fun refreshKnownSites() {
+        val repo = repository ?: return
+        controllerScope.launch {
+            rebuildKnownSites(repo, latestLockouts)
+            refreshHudFromEngine()
+        }
+    }
+
+    private suspend fun rebuildKnownSites(repo: SentinelRepository, lockouts: List<LockoutEntry>) {
+        runCatching {
+            val sightings = repo.getKnownFixedSightings()
+            latestKnownSites = KnownSiteIndex.build(sightings, lockouts)
+        }.onFailure {
+            Log.w(TAG, "Failed to rebuild KnownSiteIndex", it)
         }
     }
 
@@ -181,7 +210,10 @@ object SentinelServiceController {
 
     fun lockoutTopThreat(): LockoutResult? {
         val top = _hudState.value.topThreat ?: return null
-        if (top.source == SignalSource.WAZE) return null
+        if (top.source == SignalSource.WAZE ||
+            top.source == SignalSource.LOCAL_MAP ||
+            top.source == SignalSource.UNIDEN_R8
+        ) return null
         return lockoutThreat(top.copy(isLockedOut = false))
     }
 
@@ -264,7 +296,19 @@ object SentinelServiceController {
             latitude = state.currentLatitude,
             longitude = state.currentLongitude,
             matchEvidence = "TEST",
-            spokenLabel = "Axon signal test"
+            spokenLabel = "Axon signal test",
+            direction = DirectionEstimate(
+                relative = RelativeDirection.AHEAD,
+                source = DirectionSource.KINEMATIC_RF,
+                confidence = 0.88f
+            ),
+            distanceEstimate = DistanceEstimate(
+                meters = 45.0,
+                minMeters = 30.0,
+                maxMeters = 65.0,
+                isExact = false,
+                source = DirectionSource.KINEMATIC_RF
+            )
         )
         val simulatedFlock = DetectedThreat(
             id = "TEST:FLOCK_ALPR",
@@ -283,7 +327,21 @@ object SentinelServiceController {
             latitude = state.currentLatitude,
             longitude = state.currentLongitude,
             matchEvidence = "TEST",
-            spokenLabel = "Flock camera test"
+            spokenLabel = "Flock camera test",
+            direction = DirectionEstimate(
+                relative = RelativeDirection.AHEAD_RIGHT,
+                source = DirectionSource.EXACT_GPS,
+                relativeBearingDeg = 22.0,
+                angularUncertaintyDeg = 8.0,
+                confidence = 0.95f
+            ),
+            distanceEstimate = DistanceEstimate(
+                meters = 122.0,
+                minMeters = 122.0,
+                maxMeters = 122.0,
+                isExact = true,
+                source = DirectionSource.EXACT_GPS
+            )
         )
 
         fusionEngine.injectSimulatedThreats(listOf(simulatedAxon, simulatedFlock), durationMs = 8_000L, nowMs = now)
@@ -320,7 +378,11 @@ object SentinelServiceController {
             speedMph = current.speedMph,
             wazeAlerts = latestWazeAlerts,
             nowMs = nowMs,
-            gpsFresh = gpsFresh
+            gpsFresh = gpsFresh,
+            headingDegrees = current.headingDegrees,
+            headingValid = current.headingValid,
+            knownSites = latestKnownSites,
+            r8Alerts = latestR8Alerts
         )
     }
 
@@ -351,6 +413,8 @@ class SentinelScanService : Service() {
 
     private lateinit var bleScanner: BleThreatScanner
     private lateinit var wifiScanner: WifiThreatScanner
+    private lateinit var rttEngine: WifiRttRangingEngine
+    private lateinit var r8Client: UnidenR8BleClient
     private lateinit var locationTracker: LocationTracker
     private lateinit var audioEngine: SentinelAudioEngine
     private val wazeClient = WazeCrowdClient()
@@ -374,8 +438,13 @@ class SentinelScanService : Service() {
         SentinelServiceController.activeService = this
         bleScanner = BleThreatScanner(this)
         wifiScanner = WifiThreatScanner(this)
+        rttEngine = WifiRttRangingEngine(this)
+        r8Client = UnidenR8BleClient(this)
         locationTracker = LocationTracker(this)
         audioEngine = SentinelAudioEngine(this)
+        SentinelServiceController.updateHudState {
+            it.copy(wifiRttSupported = WifiRttRangingEngine.isSupported(this))
+        }
         createNotificationChannel()
     }
 
@@ -423,6 +492,7 @@ class SentinelScanService : Service() {
 
     override fun onDestroy() {
         stopAllScanning()
+        if (::rttEngine.isInitialized) rttEngine.release()
         audioEngine.shutdown()
         serviceScope.cancel()
         if (SentinelServiceController.activeService === this) {
@@ -436,7 +506,45 @@ class SentinelScanService : Service() {
     }
 
     internal fun onSettingsChanged() {
+        syncOptionalEngines()
         updateNotification()
+    }
+
+    private fun syncOptionalEngines() {
+        val settings = SentinelServiceController.hudState.value.settings
+        if (::rttEngine.isInitialized) {
+            if (scanningStarted && settings.wifiRttEnabled) {
+                rttEngine.start(
+                    scope = serviceScope,
+                    scanResultsFlow = wifiScanner.latestScanResults,
+                    activeThreatBssidsProvider = {
+                        SentinelServiceController.hudState.value.activeThreats
+                            .asSequence()
+                            .filter { it.source == SignalSource.WIFI }
+                            .map { it.macOrId.uppercase(Locale.US) }
+                            .toSet()
+                    },
+                    onVelocity = { bssid, sample ->
+                        SentinelServiceController.fusionEngine.ingestRttVelocity(bssid, sample)
+                    }
+                )
+            } else {
+                rttEngine.stop()
+            }
+        }
+
+        if (::r8Client.isInitialized) {
+            if (scanningStarted && settings.unidenR8Enabled) {
+                r8Client.start(serviceScope)
+            } else {
+                r8Client.stop()
+                if (SentinelServiceController.latestR8Alerts.isNotEmpty()) {
+                    SentinelServiceController.latestR8Alerts = emptyList()
+                    SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
+                }
+                SentinelServiceController.updateHudState { it.copy(unidenR8Status = "Off") }
+            }
+        }
     }
 
     private fun hasFineLocation(): Boolean =
@@ -462,18 +570,46 @@ class SentinelScanService : Service() {
         locationTracker.start { loc -> SentinelServiceController.onLocationUpdate(loc) }
 
         SentinelServiceController.updateHudState {
-            it.copy(isScanning = true, bleActive = bleStarted, wifiActive = wifiStarted)
+            it.copy(
+                isScanning = true,
+                bleActive = bleStarted,
+                wifiActive = wifiStarted,
+                wifiRttSupported = WifiRttRangingEngine.isSupported(this)
+            )
+        }
+        syncOptionalEngines()
+
+        jobs += serviceScope.launch {
+            r8Client.status.collect { r8Status ->
+                SentinelServiceController.updateHudState { it.copy(unidenR8Status = r8Status) }
+            }
+        }
+
+        jobs += serviceScope.launch {
+            r8Client.alerts.collect { r8Alerts ->
+                SentinelServiceController.latestR8Alerts = r8Alerts
+                SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
+            }
         }
 
         jobs += serviceScope.launch {
             for (obs in observationChannel) {
                 val state = SentinelServiceController.hudState.value
+                // Only stamp the fix onto the RF sample when it was taken within a few seconds of the
+                // observation itself (Wi-Fi scan results can be up to 45 s old on arrival).
+                val fixTs = state.locationTimestampMs
+                val rfPositionFresh = fixTs != null &&
+                    kotlin.math.abs(obs.timestampMs - fixTs) <= RF_SAMPLE_POSITION_MAX_SKEW_MS
                 val outcome = SentinelServiceController.fusionEngine.ingest(
                     observation = obs,
                     settings = state.settings,
                     rules = SentinelServiceController.latestRules,
                     currentLat = state.currentLatitude,
-                    currentLng = state.currentLongitude
+                    currentLng = state.currentLongitude,
+                    speedMph = state.speedMph,
+                    headingDegrees = state.headingDegrees,
+                    headingValid = state.headingValid,
+                    rfPositionFresh = rfPositionFresh
                 )
                 if (outcome == ObservationOutcome.NEW_THREAT) refreshRequests.trySend(Unit)
             }
@@ -586,6 +722,8 @@ class SentinelScanService : Service() {
         while (observationChannel.tryReceive().isSuccess) Unit
         if (::bleScanner.isInitialized) bleScanner.stop()
         if (::wifiScanner.isInitialized) wifiScanner.stop()
+        if (::rttEngine.isInitialized) rttEngine.stop()
+        if (::r8Client.isInitialized) r8Client.stop()
         if (::locationTracker.isInitialized) locationTracker.stop()
         unregisterScreenReceiver()
         releaseWakeLock()
@@ -597,6 +735,7 @@ class SentinelScanService : Service() {
         if (::audioEngine.isInitialized) audioEngine.onTopThreatUpdate(null, SentinelServiceController.hudState.value.settings, false)
         SentinelServiceController.fusionEngine.clear()
         SentinelServiceController.latestWazeAlerts = emptyList()
+        SentinelServiceController.latestR8Alerts = emptyList()
 
         SentinelServiceController.updateHudState {
             it.copy(
@@ -607,6 +746,7 @@ class SentinelScanService : Service() {
                 wazeAlerts = emptyList(),
                 topThreat = null,
                 wazeStatus = "Idle",
+                unidenR8Status = "Off",
                 bleScreenOffFilteredMode = false
             )
         }
@@ -615,9 +755,15 @@ class SentinelScanService : Service() {
     private fun logSightings(records: List<com.sentinelr8.domain.model.SightingRecord>) {
         if (records.isEmpty()) return
         val repo = runCatching { com.sentinelr8.SentinelApp.repository }.getOrNull() ?: return
+        val hasFixedSiteCandidate = records.any {
+            it.category == ThreatCategory.FIXED_ALPR || it.category == ThreatCategory.CUSTOM
+        }
         ioScope.launch {
             for (r in records) {
                 runCatching { repo.logSighting(r) }.onFailure { Log.w(TAG, "Failed to log sighting", it) }
+            }
+            if (hasFixedSiteCandidate) {
+                SentinelServiceController.refreshKnownSites()
             }
         }
     }
@@ -759,7 +905,11 @@ class SentinelScanService : Service() {
             val mutedTag = if (state.settings.masterMuted) " · MUTED" else ""
             "$radios active · ${(state.speedMph / 5).toInt() * 5} MPH$mutedTag"
         }
-        return NotificationContent(title, subtitle, state.settings.masterMuted, top != null && top.source != SignalSource.WAZE)
+        val canLockout = top != null &&
+            top.source != SignalSource.WAZE &&
+            top.source != SignalSource.LOCAL_MAP &&
+            top.source != SignalSource.UNIDEN_R8
+        return NotificationContent(title, subtitle, state.settings.masterMuted, canLockout)
     }
 
     private fun buildNotification(content: NotificationContent = notificationContent()): Notification {
@@ -799,6 +949,8 @@ class SentinelScanService : Service() {
         private const val NOTIFICATION_ID = 8088
         private const val WAZE_POLL_INTERVAL_MS = 20_000L
         private const val BLE_REFRESH_INTERVAL_MS = 25 * 60 * 1_000L
+        /** Max |observation time - GPS fix time| for stamping the fix onto an RF sample used for 2D geometry. */
+        private const val RF_SAMPLE_POSITION_MAX_SKEW_MS = 3_000L
         private const val WAKE_LOCK_TIMEOUT_MS = 2 * 60 * 60 * 1_000L
 
         const val ACTION_START = "com.sentinelr8.action.START_SCAN"

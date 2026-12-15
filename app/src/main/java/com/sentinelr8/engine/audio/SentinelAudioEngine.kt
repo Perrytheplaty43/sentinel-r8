@@ -17,7 +17,11 @@ import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.AudioMode
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
+import com.sentinelr8.domain.model.DirectionSource
+import com.sentinelr8.domain.model.DistanceEstimate
+import com.sentinelr8.domain.model.RelativeDirection
 import com.sentinelr8.domain.model.SentinelSettings
+import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
 import java.util.Locale
 import java.util.UUID
@@ -25,6 +29,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -180,6 +185,8 @@ class SentinelAudioEngine(
         if (settings.masterMuted || settings.audioMode == AudioMode.VISUAL_ONLY) return false
         if (settings.alertVolume <= 0.01f) return false
         if (threat.isLockedOut || threat.isMuted) return false
+        // The physical Uniden R8 in the car is already alerting; never double-beep or echo it on the phone.
+        if (threat.source == SignalSource.UNIDEN_R8) return false
         if (quietRideActive && threat.confidence != ConfidenceLevel.HIGH) return false
         // Crowd reports behind the car are shown on the HUD only.
         if (threat.category == ThreatCategory.CROWD_POLICE && threat.trend == ApproachTrend.RECEDING) return false
@@ -490,6 +497,8 @@ class SentinelAudioEngine(
                 else listOf(698.46 to 65, 0.0 to 25, 523.25 to 65, 0.0 to 25, 783.99 to 85)
             ThreatCategory.CUSTOM ->
                 if (shortPulse) listOf(622.25 to 50) else listOf(622.25 to 90)
+            ThreatCategory.RADAR_BAND ->
+                if (shortPulse) listOf(1046.5 to 45) else listOf(1046.5 to 75)
         }
 
         fun synthesizeSequence(notes: List<Pair<Double, Int>>): ShortArray {
@@ -530,7 +539,86 @@ class SentinelAudioEngine(
                 .trim()
         }
 
+        private fun spokenDistance(estimate: DistanceEstimate): String {
+            val feet = estimate.meters * 3.28084
+            val miles = estimate.meters / 1609.344
+            return if (estimate.isExact) {
+                if (miles >= 0.25) {
+                    String.format(Locale.US, "%.1f miles", miles)
+                } else {
+                    val roundedFeet = ((feet / 10.0).roundToInt().coerceAtLeast(1) * 10)
+                    "$roundedFeet feet"
+                }
+            } else {
+                if (miles >= 0.5) {
+                    String.format(Locale.US, "about %.1f miles", miles)
+                } else if (feet < 100.0) {
+                    val roundedFeet = ((feet / 25.0).roundToInt().coerceAtLeast(1) * 25)
+                    "about $roundedFeet feet"
+                } else {
+                    val roundedFeet = ((feet / 50.0).roundToInt().coerceAtLeast(1) * 50)
+                    "about $roundedFeet feet"
+                }
+            }
+        }
+
         fun buildSpokenCallout(threat: DetectedThreat): String {
+            val dir = threat.direction
+            val hasDirectionalCallout = dir.relative != RelativeDirection.UNKNOWN &&
+                (dir.source == DirectionSource.EXACT_GPS || dir.confidence >= 0.65f)
+
+            if (hasDirectionalCallout) {
+                val distPhrase = threat.distanceEstimate?.let { spokenDistance(it) }
+                if (threat.category == ThreatCategory.CROWD_POLICE) {
+                    val prefix = when (threat.subtype?.uppercase(Locale.US)) {
+                        "POLICE_HIDING" -> "Police hiding"
+                        "POLICE_WITH_MOBILE_CAMERA" -> "Mobile speed camera"
+                        else -> "Police reported"
+                    }
+                    val crowdDist = distPhrase ?: threat.distanceMeters?.takeIf { it > 0.0 }?.let { m ->
+                        spokenDistance(
+                            DistanceEstimate(
+                                meters = m,
+                                minMeters = m,
+                                maxMeters = m,
+                                isExact = true,
+                                source = DirectionSource.EXACT_GPS
+                            )
+                        )
+                    }
+                    return when (dir.relative) {
+                        RelativeDirection.AHEAD ->
+                            if (crowdDist != null) "$prefix, $crowdDist ahead" else "$prefix ahead"
+                        RelativeDirection.AHEAD_LEFT ->
+                            if (crowdDist != null) "$prefix, $crowdDist ahead left" else "$prefix ahead left"
+                        RelativeDirection.AHEAD_RIGHT ->
+                            if (crowdDist != null) "$prefix, $crowdDist ahead right" else "$prefix ahead right"
+                        RelativeDirection.BESIDE -> "$prefix passing"
+                        RelativeDirection.BEHIND ->
+                            if (crowdDist != null) "$prefix, $crowdDist behind" else "$prefix behind"
+                        RelativeDirection.PACING -> "$prefix pacing"
+                        RelativeDirection.UNKNOWN -> "$prefix nearby"
+                    }
+                }
+
+                val name = spokenName(threat)
+                return when (dir.relative) {
+                    RelativeDirection.AHEAD -> when {
+                        dir.isFastClosing -> "$name oncoming"
+                        distPhrase != null -> "$name ahead, $distPhrase"
+                        else -> "$name ahead"
+                    }
+                    RelativeDirection.AHEAD_LEFT ->
+                        if (distPhrase != null) "$name ahead left, $distPhrase" else "$name ahead left"
+                    RelativeDirection.AHEAD_RIGHT ->
+                        if (distPhrase != null) "$name ahead right, $distPhrase" else "$name ahead right"
+                    RelativeDirection.BESIDE -> "$name passing"
+                    RelativeDirection.BEHIND -> "$name behind"
+                    RelativeDirection.PACING -> "$name pacing"
+                    RelativeDirection.UNKNOWN -> "$name nearby"
+                }
+            }
+
             val strengthWord = when {
                 threat.signalBars >= 6 -> "strong"
                 threat.trend == ApproachTrend.APPROACHING -> "approaching"
@@ -539,7 +627,8 @@ class SentinelAudioEngine(
             return when (threat.category) {
                 ThreatCategory.MOBILE_PATROL_BLE,
                 ThreatCategory.MOBILE_PATROL_ROUTER,
-                ThreatCategory.CUSTOM -> "${spokenName(threat)}, $strengthWord"
+                ThreatCategory.CUSTOM,
+                ThreatCategory.RADAR_BAND -> "${spokenName(threat)}, $strengthWord"
                 ThreatCategory.FIXED_ALPR -> "${spokenName(threat)} nearby"
                 ThreatCategory.CROWD_POLICE -> {
                     val distMiles = (threat.distanceMeters ?: 0.0) / 1609.344

@@ -3,6 +3,9 @@ package com.sentinelr8.engine.audio
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
+import com.sentinelr8.domain.model.DirectionEstimate
+import com.sentinelr8.domain.model.DirectionSource
+import com.sentinelr8.domain.model.RelativeDirection
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
 import org.junit.Assert.assertFalse
@@ -11,12 +14,18 @@ import org.junit.Test
 
 class AlertPolicyTest {
 
-    private fun threat(bars: Int = 3, trend: ApproachTrend = ApproachTrend.STEADY, conf: ConfidenceLevel = ConfidenceLevel.MEDIUM) =
-        DetectedThreat(
-            id = "t1", macOrId = "t1", displayName = "Cradlepoint", vendor = "v",
-            category = ThreatCategory.MOBILE_PATROL_ROUTER, confidence = conf, source = SignalSource.WIFI,
-            rawRssi = -80, smoothedRssi = -80.0, signalBars = bars, trend = trend, firstSeenMs = 0, lastSeenMs = 0
-        )
+    private fun threat(
+        bars: Int = 3,
+        trend: ApproachTrend = ApproachTrend.STEADY,
+        conf: ConfidenceLevel = ConfidenceLevel.MEDIUM,
+        category: ThreatCategory = ThreatCategory.MOBILE_PATROL_ROUTER,
+        direction: DirectionEstimate = DirectionEstimate.NONE
+    ) = DetectedThreat(
+        id = "t1", macOrId = "t1", displayName = "Cradlepoint", vendor = "v",
+        category = category, confidence = conf, source = SignalSource.WIFI,
+        rawRssi = -80, smoothedRssi = -80.0, signalBars = bars, trend = trend,
+        firstSeenMs = 0, lastSeenMs = 0, direction = direction
+    )
 
     @Test
     fun announcesOncePerEncounterThenOnlyOnEscalation() {
@@ -55,5 +64,57 @@ class AlertPolicyTest {
         assertTrue(p.beepsAllowed(threat(), 10_000))
         assertFalse("A parked router should not beep forever", p.beepsAllowed(threat(), 45_000))
         assertTrue(p.beepsAllowed(threat(trend = ApproachTrend.APPROACHING), 46_000))
+    }
+
+    @Test
+    fun behindDirectionSuppressesGeigerBeeps() {
+        val p = AlertPolicy()
+        val behind = threat(
+            bars = 6,
+            trend = ApproachTrend.APPROACHING,
+            direction = DirectionEstimate(RelativeDirection.BEHIND, DirectionSource.KINEMATIC_RF, confidence = 0.8f)
+        )
+        p.markAnnounced(behind, 0)
+        assertFalse("Threats behind the car must never emit Geiger beeps", p.beepsAllowed(behind, 1_000))
+    }
+
+    @Test
+    fun highConfidencePatrolAllowsSingleAheadToBesideTransitionAfter4Seconds() {
+        val p = AlertPolicy()
+        val ahead = threat(
+            bars = 5,
+            conf = ConfidenceLevel.HIGH,
+            category = ThreatCategory.MOBILE_PATROL_BLE,
+            direction = DirectionEstimate(RelativeDirection.AHEAD, DirectionSource.KINEMATIC_RF, confidence = 0.85f)
+        )
+        val beside = ahead.copy(
+            direction = DirectionEstimate(RelativeDirection.BESIDE, DirectionSource.KINEMATIC_RF, confidence = 0.85f)
+        )
+
+        assertTrue(p.shouldAnnounce(ahead, 0))
+        p.markAnnounced(ahead, 0)
+
+        assertFalse("Too soon after initial callout (< 4s)", p.shouldAnnounce(beside, 3_500))
+        assertTrue("HIGH patrol AHEAD -> BESIDE should announce passing after 4s", p.shouldAnnounce(beside, 4_500))
+        p.markAnnounced(beside, 4_500)
+
+        // Should only fire ONCE per encounter even if it oscillates back to AHEAD -> BESIDE
+        assertFalse("Passing transition must not repeat", p.shouldAnnounce(beside, 9_000))
+    }
+
+    @Test
+    fun mediumConfidenceOrFixedAlprDoesNotTriggerEarlyPassingTransition() {
+        val p = AlertPolicy()
+        val alprAhead = threat(
+            bars = 5,
+            conf = ConfidenceLevel.HIGH,
+            category = ThreatCategory.FIXED_ALPR,
+            direction = DirectionEstimate(RelativeDirection.AHEAD, DirectionSource.EXACT_GPS, confidence = 0.95f)
+        )
+        val alprBeside = alprAhead.copy(
+            direction = DirectionEstimate(RelativeDirection.BESIDE, DirectionSource.EXACT_GPS, confidence = 0.95f)
+        )
+        p.markAnnounced(alprAhead, 0)
+        assertFalse(p.shouldAnnounce(alprBeside, 5_000))
     }
 }

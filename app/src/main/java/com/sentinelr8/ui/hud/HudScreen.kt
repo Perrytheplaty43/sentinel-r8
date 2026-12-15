@@ -43,7 +43,9 @@ import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.LocalPolice
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -72,7 +74,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalConfiguration
@@ -85,6 +90,9 @@ import androidx.compose.ui.unit.sp
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
+import com.sentinelr8.domain.model.DirectionEstimate
+import com.sentinelr8.domain.model.DirectionSource
+import com.sentinelr8.domain.model.RelativeDirection
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.engine.intelligence.ThreatFusionEngine
@@ -365,67 +373,110 @@ private fun TopThreatBanner(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        StatusBadge(
-                            text = topThreat.category.shortLabel(),
-                            color = SentinelColors.PitchBlack,
-                            bg = accent
-                        )
-                        StatusBadge(
-                            text = topThreat.confidence.name,
-                            color = topThreat.confidence.accentColor(),
-                            bg = SentinelColors.PitchBlack.copy(alpha = 0.65f)
-                        )
-                    }
-                    TrendBadge(trend = topThreat.trend)
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = topThreat.displayName,
-                            style = SentinelTextStyles.BannerTitle.copy(
-                                fontSize = if (compact) 17.sp else 21.sp
-                            ),
-                            color = SentinelColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = buildString {
-                                append(topThreat.vendor)
-                                if (topThreat.source == SignalSource.WAZE && topThreat.distanceMeters != null) {
-                                    val miles = topThreat.distanceMeters / 1609.34
-                                    append("  •  ${"%.1f".format(miles)} mi")
-                                } else {
-                                    append("  •  ${topThreat.smoothedRssi.roundToInt()} dBm")
-                                }
-                            },
-                            style = SentinelTextStyles.TelemetryMonoSmall,
-                            color = SentinelColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Text(
-                        text = "${topThreat.signalBars}/8",
-                        style = SentinelTextStyles.TelemetryMono.copy(fontSize = 18.sp),
-                        color = accent
+                    R8ArrowCluster(
+                        direction = topThreat.direction,
+                        accent = accent,
+                        reducedMotion = reducedMotion
                     )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                StatusBadge(
+                                    text = topThreat.category.shortLabel(),
+                                    color = SentinelColors.PitchBlack,
+                                    bg = accent
+                                )
+                                StatusBadge(
+                                    text = topThreat.confidence.name,
+                                    color = topThreat.confidence.accentColor(),
+                                    bg = SentinelColors.PitchBlack.copy(alpha = 0.65f)
+                                )
+                            }
+                            TrendBadge(trend = topThreat.trend)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = topThreat.displayName,
+                                    style = SentinelTextStyles.BannerTitle.copy(
+                                        fontSize = if (compact) 16.sp else 20.sp
+                                    ),
+                                    color = SentinelColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = buildString {
+                                        append(topThreat.vendor)
+                                        if (topThreat.source != SignalSource.WAZE && topThreat.source != SignalSource.LOCAL_MAP) {
+                                            append("  •  ${topThreat.smoothedRssi.roundToInt()} dBm")
+                                        } else if (!topThreat.subtype.isNullOrBlank()) {
+                                            append("  •  ${topThreat.subtype}")
+                                        }
+                                    },
+                                    style = SentinelTextStyles.TelemetryMonoSmall,
+                                    color = SentinelColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            val distanceLabel = topThreat.distanceEstimate?.formatDisplay()
+                            Column(horizontalAlignment = Alignment.End) {
+                                if (distanceLabel != null) {
+                                    Text(
+                                        text = distanceLabel,
+                                        style = SentinelTextStyles.TelemetryMono.copy(
+                                            fontSize = if (compact) 14.sp else 16.sp,
+                                            fontWeight = FontWeight.Black
+                                        ),
+                                        color = SentinelColors.TextPrimary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Text(
+                                        text = "${topThreat.signalBars}/8",
+                                        style = SentinelTextStyles.TelemetryMonoSmall.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = accent,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                } else {
+                                    Text(
+                                        text = "${topThreat.signalBars}/8",
+                                        style = SentinelTextStyles.TelemetryMono.copy(fontSize = 18.sp),
+                                        color = accent,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 SignalStrengthBar(
@@ -435,6 +486,210 @@ private fun TopThreatBanner(
             }
         }
     }
+}
+
+@Composable
+private fun R8ArrowCluster(
+    direction: DirectionEstimate,
+    accent: Color,
+    reducedMotion: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val rel = direction.relative
+    val needsPulse = !reducedMotion && (
+        (direction.isFastClosing && (rel == RelativeDirection.AHEAD || rel == RelativeDirection.AHEAD_LEFT || rel == RelativeDirection.AHEAD_RIGHT)) ||
+            rel == RelativeDirection.PACING
+        )
+    val pulseState: State<Float> = if (needsPulse) {
+        val transition = rememberInfiniteTransition(label = "r8ArrowPulse")
+        transition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = if (rel == RelativeDirection.PACING) 550 else 260,
+                    easing = LinearEasing
+                ),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "r8ArrowAlpha"
+        )
+    } else {
+        remember { mutableFloatStateOf(1f) }
+    }
+
+    val sourceTag = when (direction.source) {
+        DirectionSource.EXACT_GPS -> "GPS"
+        DirectionSource.KINEMATIC_RF -> "RF"
+        DirectionSource.UNIDEN_R8 -> "R8"
+        DirectionSource.DUAL_NODE_ARRAY -> "2X"
+        DirectionSource.NONE -> "—"
+    }
+
+    val litUp = rel == RelativeDirection.AHEAD || rel == RelativeDirection.AHEAD_LEFT || rel == RelativeDirection.AHEAD_RIGHT
+    val litDown = rel == RelativeDirection.BEHIND
+    val litLeft = rel == RelativeDirection.AHEAD_LEFT || rel == RelativeDirection.BESIDE
+    val litRight = rel == RelativeDirection.AHEAD_RIGHT || rel == RelativeDirection.BESIDE
+    val isPacing = rel == RelativeDirection.PACING
+    val isUnknown = rel == RelativeDirection.UNKNOWN
+
+    val borderColor = when {
+        isPacing -> SentinelColors.RouterAmber.copy(alpha = 0.55f)
+        !isUnknown -> accent.copy(alpha = 0.5f)
+        else -> SentinelColors.BorderSubtle
+    }
+
+    Box(
+        modifier = modifier
+            .size(56.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(SentinelColors.PitchBlack)
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+            .padding(top = 4.dp, bottom = 3.dp, start = 4.dp, end = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val halfW = size.width / 2f
+                val halfH = size.height / 2f
+                val p = pulseState.value
+                val dimOutline = SentinelColors.BorderActive.copy(alpha = 0.5f)
+                val litColor = accent
+
+                // Up arrow (12 o'clock)
+                val upPath = Path().apply {
+                    moveTo(cx, 1.5f)
+                    lineTo(cx + 6.5f, 10.5f)
+                    lineTo(cx - 6.5f, 10.5f)
+                    close()
+                }
+                drawR8Arrow(upPath, lit = litUp, color = litColor, alphaScale = p, dimColor = dimOutline)
+
+                // Down arrow (6 o'clock)
+                val downPath = Path().apply {
+                    moveTo(cx, size.height - 1.5f)
+                    lineTo(cx + 6.5f, size.height - 10.5f)
+                    lineTo(cx - 6.5f, size.height - 10.5f)
+                    close()
+                }
+                // BEHIND is steady glow (alphaScale = 1f)
+                drawR8Arrow(downPath, lit = litDown, color = litColor, alphaScale = 1f, dimColor = dimOutline)
+
+                // Left arrow (9 o'clock)
+                val leftPath = Path().apply {
+                    moveTo(2f, cy)
+                    lineTo(11f, cy - 5.5f)
+                    lineTo(11f, cy + 5.5f)
+                    close()
+                }
+                drawR8Arrow(leftPath, lit = litLeft, color = litColor, alphaScale = p, dimColor = dimOutline)
+
+                // Right arrow (3 o'clock)
+                val rightPath = Path().apply {
+                    moveTo(size.width - 2f, cy)
+                    lineTo(size.width - 11f, cy - 5.5f)
+                    lineTo(size.width - 11f, cy + 5.5f)
+                    close()
+                }
+                drawR8Arrow(rightPath, lit = litRight, color = litColor, alphaScale = p, dimColor = dimOutline)
+
+                // Center indicator: pulsing amber ↕ for PACING, or dim center dot for UNKNOWN
+                if (isPacing) {
+                    val amber = SentinelColors.RouterAmber.copy(alpha = p)
+                    val topY = (cy - halfH * 0.42f).coerceAtLeast(11f)
+                    val botY = (cy + halfH * 0.42f).coerceAtMost(size.height - 11f)
+                    drawLine(
+                        color = amber,
+                        start = Offset(cx, topY + 2f),
+                        end = Offset(cx, botY - 2f),
+                        strokeWidth = 2.4f,
+                        cap = StrokeCap.Round
+                    )
+                    val upTip = Path().apply {
+                        moveTo(cx, topY - 1.5f)
+                        lineTo(cx + 4f, topY + 3.5f)
+                        lineTo(cx - 4f, topY + 3.5f)
+                        close()
+                    }
+                    val downTip = Path().apply {
+                        moveTo(cx, botY + 1.5f)
+                        lineTo(cx + 4f, botY - 3.5f)
+                        lineTo(cx - 4f, botY - 3.5f)
+                        close()
+                    }
+                    drawPath(upTip, color = amber)
+                    drawPath(downTip, color = amber)
+                } else if (isUnknown) {
+                    drawCircle(
+                        color = SentinelColors.TextMuted.copy(alpha = 0.7f),
+                        radius = (halfW.coerceAtMost(halfH) * 0.18f).coerceIn(2.5f, 4f),
+                        center = Offset(cx, cy)
+                    )
+                }
+            }
+
+            Text(
+                text = sourceTag,
+                style = SentinelTextStyles.PillLabel.copy(
+                    fontSize = 8.sp,
+                    lineHeight = 9.sp,
+                    letterSpacing = 0.6.sp
+                ),
+                color = when (direction.source) {
+                    DirectionSource.NONE -> SentinelColors.TextDim
+                    DirectionSource.UNIDEN_R8 -> SentinelColors.RadarBandMagenta
+                    else -> if (isPacing) SentinelColors.RouterAmber else accent.copy(alpha = 0.9f)
+                },
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawR8Arrow(
+    path: Path,
+    lit: Boolean,
+    color: Color,
+    alphaScale: Float,
+    dimColor: Color
+) {
+    if (lit) {
+        drawPath(
+            path = path,
+            color = color.copy(alpha = 0.35f * alphaScale),
+            style = Stroke(width = 4.5f)
+        )
+        drawPath(
+            path = path,
+            color = color.copy(alpha = alphaScale)
+        )
+    } else {
+        drawPath(
+            path = path,
+            color = dimColor,
+            style = Stroke(width = 1.1f)
+        )
+    }
+}
+
+private fun RelativeDirection.compactGlyph(): String = when (this) {
+    RelativeDirection.AHEAD -> "▲"
+    RelativeDirection.AHEAD_LEFT -> "↖"
+    RelativeDirection.AHEAD_RIGHT -> "↗"
+    RelativeDirection.BESIDE -> "◀▶"
+    RelativeDirection.BEHIND -> "▼"
+    RelativeDirection.PACING -> "↕"
+    RelativeDirection.UNKNOWN -> "•"
 }
 
 @Composable
@@ -579,55 +834,208 @@ private fun TacticalRadarCanvas(
                 center = center
             )
 
-            // Threat blips
+            // 4-Mode Honest Threat Rendering
             val pulseNow = if (reducedMotion) 1f else blipPulse
+            val sectorDash = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+            val unknownDash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
             threats.filterNot { it.isLockedOut }.forEach { threat ->
                 val ringNorm = (1f - ((threat.signalBars.coerceIn(1, 8) - 1) / 7f) * 0.78f).coerceIn(0.18f, 0.94f)
+                val ringRadius = radius * ringNorm
                 val color = threat.category.accentColor()
                 val isTop = threat.id == topThreatId
-                if (threat.bearingDegrees == null) {
-                    // BLE / Wi-Fi give range (signal strength) but no direction: draw a range ring
-                    // rather than a dot at an invented bearing.
-                    drawCircle(
-                        color = color.copy(alpha = if (threat.isMuted) 0.3f else if (isTop) 0.5f + 0.5f * pulseNow else 0.55f),
-                        radius = radius * ringNorm,
-                        center = center,
-                        style = Stroke(width = if (isTop) 4f else 2.5f)
-                    )
-                    return@forEach
-                }
-                val angleDeg = ((threat.bearingDegrees - headingDegrees - 90.0) % 360.0).toFloat()
-                val rad = angleDeg * (PI / 180.0)
-                val bx = center.x + (radius * ringNorm * cos(rad)).toFloat()
-                val by = center.y + (radius * ringNorm * sin(rad)).toFloat()
-                val blipPos = Offset(bx, by)
+                val dir = threat.direction
+                val muteScale = if (threat.isMuted) 0.35f else 1f
+                val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
+                val arcSize = Size(ringRadius * 2f, ringRadius * 2f)
 
-                // Outer glow halo
-                drawCircle(
-                    color = color.copy(alpha = if (isTop) 0.45f * pulseNow else 0.25f),
-                    radius = if (isTop) 16f else 11f,
-                    center = blipPos
-                )
-                // Core blip
-                drawCircle(
-                    color = if (threat.isMuted) color.copy(alpha = 0.45f) else color,
-                    radius = if (isTop) 7f else 5f,
-                    center = blipPos
-                )
+                val exactRelDeg = dir.relativeBearingDeg
+                    ?: if (dir.hasExactBearing) threat.bearingDegrees?.let { it - headingDegrees } else null
+
+                when {
+                    // Mode 1: Exact GPS / Dual-Node bearing — pinpoint glowing blip + radial tick
+                    dir.hasExactBearing && exactRelDeg != null -> {
+                        val angleDeg = (exactRelDeg - 90.0).toFloat()
+                        val rad = angleDeg * (PI / 180.0)
+                        val cosA = cos(rad).toFloat()
+                        val sinA = sin(rad).toFloat()
+                        val blipPos = Offset(center.x + ringRadius * cosA, center.y + ringRadius * sinA)
+
+                        // Subtle radial tick along bearing
+                        val tickStart = Offset(
+                            center.x + (ringRadius - 9f).coerceAtLeast(6f) * cosA,
+                            center.y + (ringRadius - 9f).coerceAtLeast(6f) * sinA
+                        )
+                        val tickEnd = Offset(
+                            center.x + (ringRadius + 7f).coerceAtMost(radius) * cosA,
+                            center.y + (ringRadius + 7f).coerceAtMost(radius) * sinA
+                        )
+                        drawLine(
+                            color = color.copy(alpha = 0.65f * muteScale),
+                            start = tickStart,
+                            end = tickEnd,
+                            strokeWidth = if (isTop) 2.5f else 1.8f,
+                            cap = StrokeCap.Round
+                        )
+
+                        // Outer glow halo
+                        drawCircle(
+                            color = color.copy(alpha = (if (isTop) 0.45f * pulseNow else 0.25f) * muteScale),
+                            radius = if (isTop) 16f else 11f,
+                            center = blipPos
+                        )
+                        // Core blip
+                        drawCircle(
+                            color = color.copy(alpha = if (threat.isMuted) 0.45f else 1f),
+                            radius = if (isTop) 7f else 5f,
+                            center = blipPos
+                        )
+                    }
+
+                    // Mode 2: Curve-resolved 2D RF — translucent glowing probability wedge + soft midpoint dot
+                    dir.relativeBearingDeg != null && dir.angularUncertaintyDeg > 15.0 -> {
+                        val halfSweep = dir.angularUncertaintyDeg.toFloat().coerceIn(15f, 90f)
+                        val centerAngle = (dir.relativeBearingDeg - 90.0).toFloat()
+                        val startAngle = centerAngle - halfSweep
+                        val sweep = halfSweep * 2f
+
+                        drawArc(
+                            color = color.copy(alpha = (if (isTop) 0.22f * pulseNow else 0.13f) * muteScale),
+                            startAngle = startAngle,
+                            sweepAngle = sweep,
+                            useCenter = true,
+                            topLeft = arcTopLeft,
+                            size = arcSize
+                        )
+                        drawArc(
+                            color = color.copy(alpha = (if (isTop) 0.55f + 0.35f * pulseNow else 0.65f) * muteScale),
+                            startAngle = startAngle,
+                            sweepAngle = sweep,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = Stroke(width = if (isTop) 4.5f else 3f, cap = StrokeCap.Round)
+                        )
+                        val rad = centerAngle * (PI / 180.0)
+                        val midPos = Offset(
+                            center.x + (ringRadius * cos(rad)).toFloat(),
+                            center.y + (ringRadius * sin(rad)).toFloat()
+                        )
+                        drawCircle(
+                            color = color.copy(alpha = 0.55f * muteScale),
+                            radius = if (isTop) 5.5f else 4f,
+                            center = midPos
+                        )
+                    }
+
+                    // Mode 3: 1D Kinematic RF / Uniden R8 sector arcs (never a fake dot!)
+                    dir.hasSectorArc && dir.relative != RelativeDirection.UNKNOWN -> {
+                        val coreAlpha = (if (isTop) 0.6f + 0.4f * pulseNow else 0.75f) * muteScale
+                        val glowAlpha = (if (isTop) 0.3f * pulseNow else 0.18f) * muteScale
+                        val coreWidth = if (isTop) 5.5f else 3.8f
+                        val glowWidth = if (isTop) 13f else 9f
+
+                        fun drawSectorArc(
+                            startAngle: Float,
+                            sweepAngle: Float,
+                            arcColor: Color = color,
+                            dashed: Boolean = false
+                        ) {
+                            val strokeStyle = Stroke(
+                                width = coreWidth,
+                                cap = StrokeCap.Round,
+                                pathEffect = if (dashed) sectorDash else null
+                            )
+                            drawArc(
+                                color = arcColor.copy(alpha = glowAlpha),
+                                startAngle = startAngle,
+                                sweepAngle = sweepAngle,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                style = Stroke(
+                                    width = glowWidth,
+                                    cap = StrokeCap.Round,
+                                    pathEffect = if (dashed) sectorDash else null
+                                )
+                            )
+                            drawArc(
+                                color = arcColor.copy(alpha = coreAlpha),
+                                startAngle = startAngle,
+                                sweepAngle = sweepAngle,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                style = strokeStyle
+                            )
+                        }
+
+                        when (dir.relative) {
+                            RelativeDirection.AHEAD -> {
+                                // 110° forward arc centered at -90° (10 to 2 o'clock) + 12 o'clock chevron
+                                drawSectorArc(startAngle = -145f, sweepAngle = 110f)
+                                val tipY = (center.y - ringRadius - 6f).coerceAtLeast(4f)
+                                val chevron = Path().apply {
+                                    moveTo(center.x, tipY)
+                                    lineTo(center.x + 6f, tipY + 7f)
+                                    lineTo(center.x - 6f, tipY + 7f)
+                                    close()
+                                }
+                                drawPath(chevron, color = color.copy(alpha = coreAlpha))
+                            }
+                            RelativeDirection.AHEAD_LEFT -> {
+                                // 75° arc centered at -130°
+                                drawSectorArc(startAngle = -167.5f, sweepAngle = 75f)
+                            }
+                            RelativeDirection.AHEAD_RIGHT -> {
+                                // 75° arc centered at -50°
+                                drawSectorArc(startAngle = -87.5f, sweepAngle = 75f)
+                            }
+                            RelativeDirection.BESIDE -> {
+                                // Twin 60° side arcs at 0° (3 o'clock) and 180° (9 o'clock)
+                                drawSectorArc(startAngle = -30f, sweepAngle = 60f)
+                                drawSectorArc(startAngle = 150f, sweepAngle = 60f)
+                            }
+                            RelativeDirection.BEHIND -> {
+                                // 110° rear arc centered at +90° (4 to 8 o'clock)
+                                drawSectorArc(startAngle = 35f, sweepAngle = 110f)
+                            }
+                            RelativeDirection.PACING -> {
+                                // Twin dashed 60° arcs at -90° and +90°
+                                val paceColor = SentinelColors.RouterAmber
+                                drawSectorArc(startAngle = -120f, sweepAngle = 60f, arcColor = paceColor, dashed = true)
+                                drawSectorArc(startAngle = 60f, sweepAngle = 60f, arcColor = paceColor, dashed = true)
+                            }
+                            RelativeDirection.UNKNOWN -> Unit
+                        }
+                    }
+
+                    // Mode 4: UNKNOWN — honest 360° range ring (range only, no fake direction)
+                    else -> {
+                        drawCircle(
+                            color = color.copy(alpha = (if (isTop) 0.45f + 0.4f * pulseNow else 0.45f) * muteScale),
+                            radius = ringRadius,
+                            center = center,
+                            style = Stroke(
+                                width = if (isTop) 3.5f else 2.2f,
+                                pathEffect = unknownDash
+                            )
+                        )
+                    }
+                }
             }
         }
 
-        // Subtle ring range markers
+        // Forward / Rear orientation markers
         Text(
-            text = "FAR",
+            text = "▲ FWD",
             style = SentinelTextStyles.PillLabel.copy(fontSize = 8.sp),
-            color = SentinelColors.TextDim,
+            color = SentinelColors.FixedAlprCyan.copy(alpha = 0.85f),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 6.dp)
         )
         Text(
-            text = "NEAR",
+            text = "REAR",
             style = SentinelTextStyles.PillLabel.copy(fontSize = 8.sp),
             color = SentinelColors.TextDim,
             modifier = Modifier
@@ -1139,6 +1547,8 @@ private fun ThreatFeedCard(
                             SignalSource.BLE -> Icons.AutoMirrored.Rounded.BluetoothSearching
                             SignalSource.WIFI -> Icons.Rounded.Wifi
                             SignalSource.WAZE -> Icons.Rounded.LocalPolice
+                            SignalSource.LOCAL_MAP -> Icons.Rounded.MyLocation
+                            SignalSource.UNIDEN_R8 -> Icons.Rounded.Sensors
                         },
                         contentDescription = null,
                         tint = if (dimmed) SentinelColors.TextDim else accent,
@@ -1172,14 +1582,28 @@ private fun ThreatFeedCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Text(
-                        text = if (threat.source == SignalSource.WAZE && threat.distanceMeters != null) {
+                    val dirGlyph = threat.direction.relative.compactGlyph()
+                    val distLabel = threat.distanceEstimate?.formatDisplay()
+                        ?: if ((threat.source == SignalSource.WAZE || threat.source == SignalSource.LOCAL_MAP) && threat.distanceMeters != null) {
                             "${"%.1f".format(threat.distanceMeters / 1609.34)} mi"
                         } else {
-                            "${threat.smoothedRssi.roundToInt()} dBm"
-                        },
+                            null
+                        }
+                    val telemetryRight = buildString {
+                        append(dirGlyph)
+                        if (distLabel != null) {
+                            append(" ").append(distLabel)
+                        }
+                        if (threat.source != SignalSource.WAZE && threat.source != SignalSource.LOCAL_MAP) {
+                            append(" • ${threat.smoothedRssi.roundToInt()} dBm")
+                        }
+                    }
+                    Text(
+                        text = telemetryRight,
                         style = SentinelTextStyles.TelemetryMonoSmall,
-                        color = if (dimmed) SentinelColors.TextDim else accent
+                        color = if (dimmed) SentinelColors.TextDim else accent,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 

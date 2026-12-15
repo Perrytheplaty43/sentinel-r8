@@ -8,6 +8,7 @@ enum class ThreatCategory {
     MOBILE_PATROL_ROUTER,
     FIXED_ALPR,
     CROWD_POLICE,
+    RADAR_BAND,
     CUSTOM
 }
 
@@ -36,7 +37,52 @@ enum class AudioMode {
 enum class SignalSource {
     BLE,
     WIFI,
-    WAZE
+    WAZE,
+    LOCAL_MAP,
+    UNIDEN_R8
+}
+
+@Serializable
+enum class RelativeDirection { AHEAD, AHEAD_LEFT, AHEAD_RIGHT, BESIDE, BEHIND, PACING, UNKNOWN }
+
+@Serializable
+enum class DirectionSource { EXACT_GPS, KINEMATIC_RF, UNIDEN_R8, DUAL_NODE_ARRAY, NONE }
+
+@Serializable
+data class DirectionEstimate(
+    val relative: RelativeDirection = RelativeDirection.UNKNOWN,
+    val source: DirectionSource = DirectionSource.NONE,
+    val relativeBearingDeg: Double? = null,
+    val compassBearingDeg: Double? = null,
+    val angularUncertaintyDeg: Double = 180.0,
+    val confidence: Float = 0f,
+    val isFastClosing: Boolean = false
+) {
+    val hasExactBearing: Boolean get() = relativeBearingDeg != null && angularUncertaintyDeg <= 15.0
+    val hasSectorArc: Boolean get() = relative != RelativeDirection.UNKNOWN && !hasExactBearing
+    companion object { val NONE = DirectionEstimate() }
+}
+
+@Serializable
+data class DistanceEstimate(
+    val meters: Double,
+    val minMeters: Double,
+    val maxMeters: Double,
+    val isExact: Boolean,
+    val source: DirectionSource
+) {
+    fun formatDisplay(): String {
+        val feet = meters * 3.28084
+        val miles = meters / 1609.34
+        return if (isExact) {
+            if (miles >= 0.25) "%.1f mi".format(miles)
+            else "${((feet / 10.0).toInt().coerceAtLeast(1) * 10)} ft"
+        } else {
+            if (miles >= 0.5) "~%.1f mi".format(miles)
+            else if (feet < 100.0) "~${((feet / 25.0).toInt().coerceAtLeast(1) * 25)} ft"
+            else "~${((feet / 50.0).toInt().coerceAtLeast(1) * 50)} ft"
+        }
+    }
 }
 
 data class RawSignalObservation(
@@ -52,7 +98,10 @@ data class RawSignalObservation(
      * True when the BLE stack reports a random (non-public) device address. OUI prefixes are
      * meaningless for random addresses, so the matcher skips OUI evidence for them.
      */
-    val isRandomAddress: Boolean = false
+    val isRandomAddress: Boolean = false,
+    val txPowerDbm: Int? = null,
+    val phyType: Int? = null,
+    val timestampNanos: Long? = null
 )
 
 /** How a signature rule matched an observation, strongest first. */
@@ -114,7 +163,9 @@ data class DetectedThreat(
     /** Human-readable match evidence, e.g. "OUI 00:30:44" or "NAME 'Axon-Body-4'". */
     val matchEvidence: String? = null,
     /** Short spoken label for TTS callouts (no slashes / punctuation). */
-    val spokenLabel: String? = null
+    val spokenLabel: String? = null,
+    val direction: DirectionEstimate = DirectionEstimate.NONE,
+    val distanceEstimate: DistanceEstimate? = null
 )
 
 @Serializable
@@ -162,7 +213,9 @@ data class SentinelSettings(
     /** Reduced-motion / night HUD: no radar sweep or pulsing, dimmer palette. */
     val reducedMotionHud: Boolean = false,
     /** Relative alert gain (0.0..1.0) applied to both synthesized tones and TTS voice callouts. */
-    val alertVolume: Float = 0.85f
+    val alertVolume: Float = 0.85f,
+    val wifiRttEnabled: Boolean = false,
+    val unidenR8Enabled: Boolean = false
 )
 
 data class SentinelHudState(
@@ -191,5 +244,7 @@ data class SentinelHudState(
     val wazeAlerts: List<DetectedThreat> = emptyList(),
     val topThreat: DetectedThreat? = null,
     val settings: SentinelSettings = SentinelSettings(),
-    val wazeStatus: String = "Idle"
+    val wazeStatus: String = "Idle",
+    val unidenR8Status: String = "Off",
+    val wifiRttSupported: Boolean = false
 )
