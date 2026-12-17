@@ -33,6 +33,7 @@ import com.sentinelr8.domain.model.DistanceEstimate
 import com.sentinelr8.domain.model.LockoutEntry
 import com.sentinelr8.domain.model.RawSignalObservation
 import com.sentinelr8.domain.model.RelativeDirection
+import com.sentinelr8.domain.model.RouteRelevance
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.SignalSource
@@ -402,83 +403,192 @@ object SentinelServiceController {
         }
     }
 
+    /** Test-only crowd / aircraft entries, merged into the live lists until [testAlertExpiryMs]. */
+    @Volatile private var testCrowdAlerts: List<DetectedThreat> = emptyList()
+    @Volatile private var testAircraftAlerts: List<DetectedThreat> = emptyList()
+    @Volatile private var testAlertExpiryMs: Long = 0L
+
+    /** Crowd reports to show: live ones plus any active test-scenario reports. */
+    internal fun crowdAlertsForDisplay(nowMs: Long = System.currentTimeMillis()): List<DetectedThreat> =
+        if (nowMs < testAlertExpiryMs) latestCrowdAlerts + testCrowdAlerts else latestCrowdAlerts
+
+    /** Police aircraft to show: live ones plus any active test-scenario aircraft. */
+    internal fun aircraftAlertsForDisplay(nowMs: Long = System.currentTimeMillis()): List<DetectedThreat> =
+        if (nowMs < testAlertExpiryMs) latestAircraftAlerts + testAircraftAlerts else latestAircraftAlerts
+
+    /** Point [distM] metres from (lat, lon) along compass [bearingDeg]. */
+    private fun offsetPoint(lat: Double, lon: Double, bearingDeg: Double, distM: Double): Pair<Double, Double> {
+        val rad = Math.toRadians(bearingDeg)
+        val dLat = distM * Math.cos(rad) / 111_320.0
+        val dLon = distM * Math.sin(rad) / (111_320.0 * Math.cos(Math.toRadians(lat)).coerceAtLeast(0.01))
+        return (lat + dLat) to (lon + dLon)
+    }
+
+    /**
+     * Injects an 18 s multi-layer demo scenario with one alert of every major category, placed
+     * around the car (or a Bellevue, WA fallback point) so it also shows on the radar and map.
+     */
     fun triggerTestAlert() {
         val now = System.currentTimeMillis()
         val state = _hudState.value
+        val baseLat = state.currentLatitude ?: TEST_FALLBACK_LAT
+        val baseLon = state.currentLongitude ?: TEST_FALLBACK_LON
+        val heading = if (state.headingValid) state.headingDegrees.toDouble() else 0.0
+
+        fun at(relBearing: Double, meters: Double) =
+            offsetPoint(baseLat, baseLon, heading + relBearing, meters)
+
+        fun exact(meters: Double) = DistanceEstimate(
+            meters = meters, minMeters = meters, maxMeters = meters,
+            isExact = true, source = DirectionSource.EXACT_GPS
+        )
+
+        val (axonLat, axonLon) = at(0.0, 45.7)
         val simulatedAxon = DetectedThreat(
-            id = "TEST:AXON_SIGNAL",
-            macOrId = "DE:AD:BE:EF:00:01",
-            displayName = "Axon Signal Sidearm (TEST)",
-            vendor = "Axon Enterprise",
-            category = ThreatCategory.MOBILE_PATROL_BLE,
-            confidence = ConfidenceLevel.HIGH,
-            source = SignalSource.BLE,
-            rawRssi = -48,
-            smoothedRssi = -48.0,
-            signalBars = 7,
-            trend = ApproachTrend.APPROACHING,
-            firstSeenMs = now,
-            lastSeenMs = now,
-            latitude = state.currentLatitude,
-            longitude = state.currentLongitude,
-            matchEvidence = "TEST",
-            spokenLabel = "Axon signal test",
+            id = "TEST:AXON_SIGNAL", macOrId = "DE:AD:BE:EF:00:01",
+            displayName = "Axon Signal Sidearm (TEST)", vendor = "Axon Enterprise",
+            category = ThreatCategory.MOBILE_PATROL_BLE, confidence = ConfidenceLevel.HIGH,
+            source = SignalSource.BLE, rawRssi = -48, smoothedRssi = -48.0, signalBars = 7,
+            trend = ApproachTrend.APPROACHING, firstSeenMs = now, lastSeenMs = now,
+            latitude = axonLat, longitude = axonLon, distanceMeters = 45.7, bearingDegrees = heading,
+            matchEvidence = "TEST", spokenLabel = "Axon signal test",
             direction = DirectionEstimate(
-                relative = RelativeDirection.AHEAD,
-                source = DirectionSource.KINEMATIC_RF,
+                relative = RelativeDirection.AHEAD, source = DirectionSource.KINEMATIC_RF,
                 confidence = 0.88f
             ),
             distanceEstimate = DistanceEstimate(
-                meters = 45.0,
-                minMeters = 30.0,
-                maxMeters = 65.0,
-                isExact = false,
-                source = DirectionSource.KINEMATIC_RF
-            )
-        )
-        val simulatedFlock = DetectedThreat(
-            id = "TEST:FLOCK_ALPR",
-            macOrId = "B4:1E:52:00:00:02",
-            displayName = "Flock Safety ALPR (TEST)",
-            vendor = "Flock Safety",
-            category = ThreatCategory.FIXED_ALPR,
-            confidence = ConfidenceLevel.MEDIUM,
-            source = SignalSource.WIFI,
-            rawRssi = -71,
-            smoothedRssi = -71.0,
-            signalBars = 4,
-            trend = ApproachTrend.STEADY,
-            firstSeenMs = now,
-            lastSeenMs = now,
-            latitude = state.currentLatitude,
-            longitude = state.currentLongitude,
-            matchEvidence = "TEST",
-            spokenLabel = "Flock camera test",
-            direction = DirectionEstimate(
-                relative = RelativeDirection.AHEAD_RIGHT,
-                source = DirectionSource.EXACT_GPS,
-                relativeBearingDeg = 22.0,
-                angularUncertaintyDeg = 8.0,
-                confidence = 0.95f
-            ),
-            distanceEstimate = DistanceEstimate(
-                meters = 122.0,
-                minMeters = 122.0,
-                maxMeters = 122.0,
-                isExact = true,
-                source = DirectionSource.EXACT_GPS
+                meters = 45.7, minMeters = 30.0, maxMeters = 65.0,
+                isExact = false, source = DirectionSource.KINEMATIC_RF
             )
         )
 
-        fusionEngine.injectSimulatedThreats(listOf(simulatedAxon, simulatedFlock), durationMs = 8_000L, nowMs = now)
+        val (routerLat, routerLon) = at(90.0, 20.0)
+        val simulatedRouter = DetectedThreat(
+            id = "TEST:CRADLEPOINT", macOrId = "00:30:44:00:00:03",
+            displayName = "Cradlepoint Mobile Router (TEST)", vendor = "Cradlepoint",
+            category = ThreatCategory.MOBILE_PATROL_ROUTER, confidence = ConfidenceLevel.MEDIUM,
+            source = SignalSource.WIFI, rawRssi = -58, smoothedRssi = -58.0, signalBars = 5,
+            trend = ApproachTrend.STEADY, firstSeenMs = now, lastSeenMs = now,
+            latitude = routerLat, longitude = routerLon, distanceMeters = 20.0,
+            matchEvidence = "TEST", spokenLabel = "Cradlepoint router test",
+            direction = DirectionEstimate(
+                relative = RelativeDirection.BESIDE, source = DirectionSource.KINEMATIC_RF,
+                confidence = 0.7f
+            ),
+            distanceEstimate = DistanceEstimate(
+                meters = 20.0, minMeters = 10.0, maxMeters = 30.0,
+                isExact = false, source = DirectionSource.KINEMATIC_RF, coarse = true
+            )
+        )
+
+        val (flockLat, flockLon) = at(35.0, 128.0)
+        val simulatedFlock = DetectedThreat(
+            id = "TEST:FLOCK_ALPR", macOrId = "B4:1E:52:00:00:02",
+            displayName = "Flock Safety ALPR (TEST)", vendor = "Flock Safety",
+            category = ThreatCategory.FIXED_ALPR, confidence = ConfidenceLevel.HIGH,
+            source = SignalSource.WIFI, rawRssi = -60, smoothedRssi = -60.0, signalBars = 6,
+            trend = ApproachTrend.APPROACHING, firstSeenMs = now, lastSeenMs = now,
+            latitude = flockLat, longitude = flockLon, distanceMeters = 128.0,
+            bearingDegrees = (heading + 35.0 + 360.0) % 360.0,
+            matchEvidence = "TEST", spokenLabel = "Flock camera test",
+            direction = DirectionEstimate(
+                relative = RelativeDirection.AHEAD_RIGHT, source = DirectionSource.EXACT_GPS,
+                relativeBearingDeg = 35.0, angularUncertaintyDeg = 8.0, confidence = 0.95f
+            ),
+            distanceEstimate = exact(128.0)
+        )
+
+        val (crowdOnLat, crowdOnLon) = at(8.0, 2092.0)
+        val crowdOnRoute = DetectedThreat(
+            id = "TEST:CROWD_ON_ROUTE", macOrId = "TEST:CROWD:ON",
+            displayName = "Police Hiding · I-405 N (TEST)", vendor = "SABRE",
+            category = ThreatCategory.CROWD_POLICE, confidence = ConfidenceLevel.HIGH,
+            source = SignalSource.CROWD, rawRssi = -60, smoothedRssi = -60.0, signalBars = 6,
+            trend = ApproachTrend.APPROACHING, firstSeenMs = now, lastSeenMs = now,
+            latitude = crowdOnLat, longitude = crowdOnLon, distanceMeters = 2092.0,
+            bearingDegrees = (heading + 8.0 + 360.0) % 360.0,
+            subtype = "Police Hiding", matchEvidence = "SABRE TEST", spokenLabel = "Police hiding ahead",
+            direction = DirectionEstimate(
+                relative = RelativeDirection.AHEAD, source = DirectionSource.EXACT_GPS,
+                relativeBearingDeg = 8.0, angularUncertaintyDeg = 10.0, confidence = 0.9f
+            ),
+            distanceEstimate = exact(2092.0),
+            routeRelevance = RouteRelevance.ON_ROUTE
+        )
+
+        val (crowdOffLat, crowdOffLon) = at(70.0, 3862.0)
+        val crowdOffRoute = DetectedThreat(
+            id = "TEST:CROWD_OFF_ROUTE", macOrId = "TEST:CROWD:OFF",
+            displayName = "Police Visible · NE 116th St (TEST)", vendor = "SABRE",
+            category = ThreatCategory.CROWD_POLICE, confidence = ConfidenceLevel.MEDIUM,
+            source = SignalSource.CROWD, rawRssi = -80, smoothedRssi = -80.0, signalBars = 3,
+            trend = ApproachTrend.STEADY, firstSeenMs = now, lastSeenMs = now,
+            latitude = crowdOffLat, longitude = crowdOffLon, distanceMeters = 3862.0,
+            bearingDegrees = (heading + 70.0 + 360.0) % 360.0,
+            isMuted = true, subtype = "Police Visible", matchEvidence = "SABRE TEST",
+            spokenLabel = "Police visible",
+            direction = DirectionEstimate(
+                relative = RelativeDirection.AHEAD_RIGHT, source = DirectionSource.EXACT_GPS,
+                relativeBearingDeg = 70.0, angularUncertaintyDeg = 10.0, confidence = 0.8f
+            ),
+            distanceEstimate = exact(3862.0),
+            routeRelevance = RouteRelevance.OFF_ROUTE_MUTED
+        )
+
+        val (airLat, airLon) = at(315.0, 5150.0)
+        val aircraft = DetectedThreat(
+            id = "TEST:AIRCRAFT_N306WS", macOrId = "ADSB:TESTN306WS",
+            displayName = "WSP Cessna 206 (TEST)", vendor = "Washington State Patrol",
+            category = ThreatCategory.POLICE_AIRCRAFT, confidence = ConfidenceLevel.HIGH,
+            source = SignalSource.ADSB, rawRssi = -70, smoothedRssi = -70.0, signalBars = 5,
+            trend = ApproachTrend.STEADY, firstSeenMs = now, lastSeenMs = now,
+            latitude = airLat, longitude = airLon, distanceMeters = 5150.0,
+            bearingDegrees = (heading + 315.0) % 360.0,
+            matchEvidence = "ADS-B TEST", spokenLabel = "Police aircraft test",
+            direction = DirectionEstimate(
+                relative = RelativeDirection.AHEAD_LEFT, source = DirectionSource.EXACT_GPS,
+                relativeBearingDeg = 315.0, angularUncertaintyDeg = 10.0, confidence = 0.9f
+            ),
+            distanceEstimate = exact(5150.0),
+            altitudeFeet = 2400, groundSpeedKnots = 105, registration = "N306WS",
+            aircraftType = "C206", isOrbiting = true, trackDegrees = 140.0
+        )
+
+        val r8 = DetectedThreat(
+            id = "TEST:R8_KA", macOrId = "R8:KA",
+            displayName = "R8 Ka 34.712 GHz (TEST)", vendor = "Uniden R8",
+            category = ThreatCategory.RADAR_BAND, confidence = ConfidenceLevel.HIGH,
+            source = SignalSource.UNIDEN_R8, rawRssi = -55, smoothedRssi = -55.0, signalBars = 6,
+            trend = ApproachTrend.APPROACHING, firstSeenMs = now, lastSeenMs = now,
+            matchEvidence = "R8 TEST", spokenLabel = "R8 Ka band test",
+            direction = DirectionEstimate(
+                relative = RelativeDirection.AHEAD, source = DirectionSource.UNIDEN_R8,
+                angularUncertaintyDeg = 35.0, confidence = 0.95f
+            )
+        )
+
+        testCrowdAlerts = listOf(crowdOnRoute, crowdOffRoute)
+        testAircraftAlerts = listOf(aircraft)
+        testAlertExpiryMs = now + TEST_ALERT_DURATION_MS
+
+        fusionEngine.injectSimulatedThreats(
+            listOf(simulatedAxon, simulatedRouter, simulatedFlock, r8),
+            durationMs = TEST_ALERT_DURATION_MS, nowMs = now
+        )
         refreshHudFromEngine(triggerAudio = true)
 
         testAlertCleanupJob?.cancel()
         testAlertCleanupJob = controllerScope.launch {
-            delay(8_200L)
+            delay(TEST_ALERT_DURATION_MS + 200L)
+            testCrowdAlerts = emptyList()
+            testAircraftAlerts = emptyList()
             refreshHudFromEngine(triggerAudio = true)
         }
     }
+
+    private const val TEST_ALERT_DURATION_MS = 18_000L
+    private const val TEST_FALLBACK_LAT = 47.6101
+    private const val TEST_FALLBACK_LON = -122.2015
 
     internal fun updateHudState(transform: (SentinelHudState) -> SentinelHudState) {
         _hudState.update(transform)
@@ -502,14 +612,14 @@ object SentinelServiceController {
             currentLat = pos?.first,
             currentLng = pos?.second,
             speedMph = current.speedMph,
-            crowdAlerts = latestCrowdAlerts,
+            crowdAlerts = crowdAlertsForDisplay(nowMs),
             nowMs = nowMs,
             gpsFresh = gpsFresh,
             headingDegrees = current.headingDegrees,
             headingValid = current.headingValid,
             knownSites = latestKnownSites,
             r8Alerts = latestR8Alerts,
-            aircraftAlerts = latestAircraftAlerts
+            aircraftAlerts = aircraftAlertsForDisplay(nowMs)
         )
     }
 
@@ -518,7 +628,7 @@ object SentinelServiceController {
         _hudState.update {
             it.copy(
                 activeThreats = snapshot.activeThreats,
-                crowdAlerts = latestCrowdAlerts,
+                crowdAlerts = crowdAlertsForDisplay(),
                 aircraftAlerts = snapshot.aircraftAlerts,
                 topThreat = snapshot.topThreat,
                 quietRideActive = snapshot.quietRideActive
@@ -848,7 +958,7 @@ class SentinelScanService : Service() {
                         locationServicesEnabled = locationTracker.locationEnabled.value,
                         bleScreenOffFilteredMode = bleScanner.filteredMode.value,
                         activeThreats = snapshot.activeThreats,
-                        crowdAlerts = SentinelServiceController.latestCrowdAlerts,
+                        crowdAlerts = SentinelServiceController.crowdAlertsForDisplay(now),
                         aircraftAlerts = snapshot.aircraftAlerts,
                         topThreat = snapshot.topThreat,
                         quietRideActive = snapshot.quietRideActive
