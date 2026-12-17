@@ -24,6 +24,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.sentinelr8.domain.model.RawSignalObservation
+import com.sentinelr8.engine.diagnostics.RawBleRecord
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.SignatureRule
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,6 +62,10 @@ class BleThreatScanner(
     private var scanner: BluetoothLeScanner? = null
     private var activeCallback: ScanCallback? = null
     private var onObservation: ((RawSignalObservation) -> Unit)? = null
+
+    /** Optional raw-packet tap for the "Capture Nearby Raw RF" diagnostic (every packet, unfiltered). */
+    @Volatile
+    var rawSink: ((RawBleRecord) -> Unit)? = null
 
     private var wanted = false
     private var extendedUnsupported = false
@@ -393,6 +398,9 @@ class BleThreatScanner(
         }
 
         packetCount++
+        rawSink?.let { sink ->
+            runCatching { sink(buildRawRecord(result, mac, resolvedName, isRandom, txPowerDbm, phyType, serviceUuids)) }
+        }
         callback(
             RawSignalObservation(
                 macOrId = mac,
@@ -408,6 +416,40 @@ class BleThreatScanner(
                 phyType = phyType,
                 timestampNanos = result.timestampNanos
             )
+        )
+    }
+
+    private fun buildRawRecord(
+        result: ScanResult,
+        mac: String,
+        name: String?,
+        isRandom: Boolean,
+        txPowerDbm: Int?,
+        phyType: Int?,
+        serviceUuids: List<String>
+    ): RawBleRecord {
+        val record = result.scanRecord
+        val mfg = buildList {
+            val data = record?.manufacturerSpecificData
+            if (data != null) for (i in 0 until data.size()) add(data.keyAt(i) to (data.valueAt(i) ?: ByteArray(0)))
+        }
+        val svc = record?.serviceData?.map { (uuid, bytes) ->
+            uuid.uuid.toString().uppercase(Locale.US) to (bytes ?: ByteArray(0))
+        }.orEmpty()
+        val connectable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) result.isConnectable else null
+        return RawBleRecord(
+            tsMs = System.currentTimeMillis(),
+            address = mac,
+            rssi = result.rssi,
+            name = name,
+            isRandomAddress = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) isRandom else null,
+            txPowerDbm = txPowerDbm,
+            primaryPhy = phyType,
+            connectable = connectable,
+            serviceUuids = serviceUuids,
+            manufacturerData = mfg,
+            serviceData = svc,
+            rawAdvertisement = record?.bytes
         )
     }
 

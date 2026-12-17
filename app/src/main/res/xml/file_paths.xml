@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="exports" path="exports/" />
+    <cache-path name="rf_captures" path="rf_captures/" />
+    <files-path name="drive_logs" path="drive_logs/" />
 </paths>

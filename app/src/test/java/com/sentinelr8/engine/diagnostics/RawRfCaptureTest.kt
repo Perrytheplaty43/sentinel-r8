@@ -1,0 +1,117 @@
+package com.sentinelr8.engine.diagnostics
+
+import com.sentinelr8.domain.model.RawSignalObservation
+import com.sentinelr8.domain.model.SignalSource
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RawRfCaptureTest {
+
+    private fun ble(ts: Long, mac: String = "00:25:DF:11:22:33", rssi: Int = -60) = RawBleRecord(
+        tsMs = ts, address = mac, rssi = rssi, name = "Axon Body 4", isRandomAddress = false,
+        txPowerDbm = -8, primaryPhy = 1, connectable = true,
+        serviceUuids = listOf("0000FE6C-0000-1000-8000-00805F9B34FB"),
+        manufacturerData = listOf(0x034D to byteArrayOf(0x01, 0x7F, 0xAB.toByte())),
+        serviceData = emptyList(),
+        rawAdvertisement = byteArrayOf(0x02, 0x01, 0x06, 0x00, 0x00)
+    )
+
+    private fun wifi(ts: Long, ssid: String? = "Shuttle WiFi", rssi: Int = -66) = RawWifiRecord(
+        tsMs = ts, address = "50:13:9D:0D:D9:F4", rssi = rssi, ssid = ssid, frequencyMhz = 5180,
+        channelWidth = 1, capabilities = "[WPA2-PSK-CCMP][ESS]",
+        informationElements = listOf(
+            RawVendorIe(221, 0, byteArrayOf(0x00, 0x50, 0xF2.toByte(), 0x02, 0x01)),
+            RawVendorIe(0, 0, "Shuttle WiFi".toByteArray())
+        )
+    )
+
+    @Test
+    fun recorderKeepsOnlyTheRetentionWindowAndCap() {
+        val rec = RawRfRecorder(retentionMs = 20_000L, maxRecords = 5)
+        rec.add(ble(0))
+        rec.add(ble(10_000))
+        rec.add(ble(25_000))
+        assertEquals("0 ms record is older than 20 s at t=25 s", 2, rec.size())
+        repeat(10) { rec.add(ble(26_000L + it)) }
+        assertEquals(5, rec.size())
+        assertEquals(5, rec.snapshot(nowMs = 26_009L, windowMs = 15_000L).size)
+        assertTrue(rec.snapshot(nowMs = 60_000L, windowMs = 15_000L).isEmpty())
+    }
+
+    @Test
+    fun snapshotIsTheLast15SecondsOldestFirst() {
+        val rec = RawRfRecorder()
+        rec.add(wifi(3_000))
+        rec.add(ble(1_000))
+        rec.add(ble(17_000))
+        val snap = rec.snapshot(nowMs = 17_000L)
+        assertEquals(listOf(3_000L, 17_000L), snap.map { it.tsMs })
+    }
+
+    @Test
+    fun captureFileHasEveryFieldNeededForGroundTruth() {
+        val text = RawRfCaptureFormatter.format(
+            records = listOf(ble(1_000), wifi(2_000)),
+            context = CaptureContext(
+                capturedAtMs = 3_000L, windowMs = 15_000L, latitude = 37.775, longitude = -122.419,
+                speedMph = 43.8f, headingDegrees = 180f, appVersion = "1.0.0"
+            ),
+            ruleMatcher = { r -> if (r is RawBleRecord) "axon_signal_ble (OUI 00:25:DF)" else "filtered-civilian-ssid (sierra_airlink_router)" }
+        )
+        val lines = text.lines()
+        assertTrue(lines[0].startsWith("# Sentinel R8 raw RF capture"))
+        assertTrue(text.contains("position=37.775000,-122.419000"))
+        assertTrue(text.contains("ble_packets=1 ble_devices=1 wifi_results=1 wifi_bssids=1"))
+        assertTrue("Summary sorted by peak RSSI", text.indexOf("# BLE 00:25:DF:11:22:33") < text.indexOf("# WIFI 50:13:9D:0D:D9:F4"))
+
+        val header = lines.indexOf(RawRfCaptureFormatter.CSV_HEADER)
+        assertTrue(header > 0)
+        val bleRow = lines[header + 1]
+        assertTrue(bleRow, bleRow.startsWith("BLE,1970-01-01T00:00:01.000Z,2000,00:25:DF:11:22:33,Axon Body 4,-60,"))
+        assertTrue("Manufacturer id + hex bytes", bleRow.contains("0x034D=017FAB"))
+        assertTrue("Raw advertisement with zero padding trimmed", bleRow.contains(",020106,"))
+        assertTrue(bleRow.contains("0000FE6C-0000-1000-8000-00805F9B34FB"))
+        assertTrue(bleRow.endsWith("axon_signal_ble (OUI 00:25:DF)"))
+
+        val wifiRow = lines[header + 2]
+        assertTrue(wifiRow, wifiRow.startsWith("WIFI,1970-01-01T00:00:02.000Z,1000,50:13:9D:0D:D9:F4,Shuttle WiFi,-66,5180,"))
+        assertTrue("Vendor IE split into OUI + payload", wifiRow.contains("221:00:50:F2=0201"))
+        assertTrue(wifiRow.contains("filtered-civilian-ssid"))
+    }
+
+    @Test
+    fun csvCellsGuardFormulasButNotNumbers() {
+        assertEquals("-66", RawRfCaptureFormatter.csvCell("-66"))
+        assertEquals("'=cmd()", RawRfCaptureFormatter.csvCell("=cmd()"))
+        assertEquals("\"a,b\"", RawRfCaptureFormatter.csvCell("a,b"))
+        assertEquals("'-bad", RawRfCaptureFormatter.csvCell("-bad"))
+    }
+
+    @Test
+    fun ieFormattingAndHex() {
+        assertEquals("0A0BFF", RawRfCaptureFormatter.hex(byteArrayOf(0x0A, 0x0B, 0xFF.toByte())))
+        assertEquals("255.35=01", RawRfCaptureFormatter.formatIe(RawVendorIe(255, 35, byteArrayOf(0x01))))
+        assertEquals(2, RawRfCaptureFormatter.trimTrailingZeros(byteArrayOf(1, 2, 0, 0)).size)
+    }
+
+    @Test
+    fun driveLogLinesAndThrottle() {
+        val obs = RawSignalObservation(
+            macOrId = "00:30:44:B2:23:41", nameOrSsid = "H&R Block IoT", rssi = -64, source = SignalSource.WIFI,
+            frequencyMhz = 2437, timestampMs = 0L
+        )
+        val line = DriveLogFormat.observationLine(obs, 37.77495, -122.41945, 16.2f, null)
+        assertEquals("1970-01-01T00:00:00.000Z,WIFI,00:30:44:B2:23:41,H&R Block IoT,-64,2437,37.774950,-122.419450,16.2,,", line)
+        assertEquals(DriveLogFormat.HEADER.split(",").size, line.split(",").size)
+        assertTrue(DriveLogFormat.wazeLine(0L, "Blocked by Waze (HTTP 403)", 0, null, null).endsWith("status=Blocked by Waze (HTTP 403);alerts=0"))
+        assertTrue(Regex("drive-[0-9]{8}\\.csv").matches(DriveLogFormat.fileNameFor(0L)))
+
+        val throttle = DriveLogThrottle(minIntervalMs = 1_000L)
+        assertTrue(throttle.allow("A", 0))
+        assertFalse(throttle.allow("A", 500))
+        assertTrue(throttle.allow("B", 500))
+        assertTrue(throttle.allow("A", 1_000))
+    }
+}

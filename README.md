@@ -13,18 +13,22 @@ An offline-first Android (Kotlin + Jetpack Compose) BLE & Wi-Fi patrol and ALPR 
   - **Mobile Patrol BLE & Dual-Radio:** Axon Enterprise (`0x034D` BT SIG Company ID, `FE6B`/`FE6C`/`FC81` Service UUIDs, `00:25:DF` BLE+Wi-Fi OUI, `BWCDEVICE` payload tag), WatchGuard Video (`00:1D:96`), Motorola Solutions, Stalker Radar (`1C:82:59:D`), Kustom Signals (`58:E8:76:C`), Federal Signal (`08:3C:03:0`), Utility BodyWorn/RocketIoT (`00:16:ED`), Digital Ally (`00:23:BD`), Safe Fleet / Coban, Pro-Vision, i-PRO / Arbitrator, Whelen/SoundOff.
   - **In-Car Fleet Routers & MDTs:** Ericsson Cradlepoint (`00:30:44`, `00:E0:1C`), Sierra Wireless / Semtech AirLink (7 verified OUIs), Peplink, Digi, Getac, Panasonic Toughbook.
   - **Fixed & Mobile ALPR / Surveillance:** Flock Safety (`B4:1E:52`, Accessory GATT UUID `E8CCBB38-9532-46A8-9FE5-1814DF172E6F`, `FS Ext Battery` / `Penguin` / `0x09C8` battery pack), Genetec AutoVu (`0C:BF:15`, `00:BF:15`), Vigilant / Motorola LPR, Leonardo ELSAG (`00:40:DE`), Verkada (`E0:A7:00`).
+  - **Civilian SSID Denylist:** The generic router vendors (Cradlepoint, Sierra/AirLink, Peplink, Digi) sell far more to buses, retail and kiosks than to police. An OUI-only match whose SSID is clearly civilian (shuttle, transit, guest, store, POS such as `GLPOS`, `IoT`, etc.) is dropped. Hidden SSIDs, police-looking names (`PD`, `WSP`, `Patrol`, `Public Safety`...), name-evidence matches and custom rules are never filtered.
   - **Custom Rules:** Add, toggle, or delete your own MAC OUIs, SSID/BLE regexes, Service UUIDs, or Manufacturer IDs in-app.
 
 ### 2. How Direction & Distance Estimation Works
 Sentinel R8 fuses up to **3 independent directional tiers** into a Uniden R8-style Arrow Cluster (`▲` / `◀ ▶` / `▼` / `↕`) and a **4-mode honest Radar Canvas** (pinpoint blip, 2D uncertainty wedge, 1D directional arc, or 360° range ring — never fake random dots):
 
 1. **Tier 1 — Exact GPS Bearing & Countdown (`EXACT_GPS`):**
-   - **Waze Live Crowd Alerts (Optional):** Toggleable Highway Radar-style poller for live police reports 1–3+ miles ahead with exact relative bearing and distance (`1.2 mi`, `420 ft`). Degrades silently when offline.
+   - **Waze Live Crowd Alerts (Optional):** Toggleable Highway Radar-style poller for live police reports 1–3+ miles ahead with exact relative bearing and distance (`1.2 mi`, `420 ft`). **Waze can refuse the request (HTTP 403)**; the HUD chip then turns red (`WAZE 403`), polling pauses for 30 minutes and no alerts are available (toggle Waze off and on to retry). Other failures, including offline, show an amber `WAZE !`.
    - **Auto-Learned Known Local Sites (`KnownSiteIndex`):** Sentinel R8 saves peak-RSSI GPS coordinates of fixed ALPRs (e.g., Flock poles) locally in Room. On every repeat drive, it projects those exact coordinates **up to 800 m (0.5 mi) ahead completely offline**, displaying an exact countdown (`▲ 420 ft`) before RF is even in range and co-fusing with live RF once detected.
 2. **Tier 2 — Single-Phone Kinematic RF & Hardware Telemetry (`KINEMATIC_RF`):**
    - **Weighted Quadratic Regression:** Combines your car's GPS velocity with timestamped RSSI samples over a speed-adaptive window to compute denoised signal strength, slope (`dRSSI/dt`), and curvature (`d²RSSI/dt²`), classifying **`▲ AHEAD`**, **`▲⚡ ONCOMING`**, **`◀ ▶ BESIDE / PASSING`**, **`▼ BEHIND`**, and **`⇄ PACING`** while moving (≥ 8 mph).
+   - **Wi-Fi Direction:** Wi-Fi scans land only every few seconds, so Wi-Fi uses an 18 s window (30 s fallback). A clear, significant rise or fall across 3+ scans gives a low-confidence `AHEAD` / `BEHIND` arc that is never spoken. Signals near the sensitivity floor get no RSSI-derived direction.
+   - **`PASSED` & `Signal lost`:** While moving (≥ 8 mph), a strong peak followed by an 8 dB (Wi-Fi) / 10 dB (BLE) drop marks a track `PASSED`, stops its beeps and announces the pass once. A track silent for 8 s fades and shows `LAST HEARD Ns`; moving patrol routers expire after 25 s, and an announced patrol track that drops out is called out as *"signal lost"*.
    - **Bayesian Curve Left/Right Solver:** For stationary emitters during significant turns (≥ 15° heading change + lateral trajectory spread), a profile-likelihood grid search resolves `AHEAD_LEFT` vs. `AHEAD_RIGHT` only when side confidence is high.
    - **Calibrated Distance (`~75 ft`, `~150 ft`, `~300 ft`):** Uses advertised BLE `txPower` / `txPowerLevel` and Wi-Fi 802.11h TPC Report (IE 35) when present—falling back to class-calibrated path-loss models—and fuses stationary kinematic scaling when available.
+   - **Uncalibrated Wi-Fi Distance:** With no TX-power report, RTT or kinematic scale, a Wi-Fi RSSI cannot support a number in feet, so it is shown only as a band: `NEAR` (under ~100 ft), `100–300 ft` or `FAR`.
    - **Optional Wi-Fi One-Sided RTT (Active Ranging):** Opt-in toggle (off by default to keep scanning 100% passive). Uses Android's public `WifiRttManager` one-sided RTT API (`addNon80211mcCapableAccessPoint`) against matched patrol routers; `d(RTT)/dt` cancels the unknown AP turnaround offset to yield ~2–4 m closing/receding velocity.
 3. **Tier 3 — Uniden R8 / R8w BLE Bridge (`UNIDEN_R8`, Experimental / Opt-In):**
    - Connects to a bonded Uniden R8/R8w (`R8@XX`) over BLE GATT (`6eb675ab-8bd1-1b9a-7444-621e52ec6823`) to mirror live Ka/K/X/Laser/MRCD arrows into Sentinel R8's HUD while keeping audio strictly on the physical R8 so it never double-beeps.
@@ -33,7 +37,13 @@ Sentinel R8 fuses up to **3 independent directional tiers** into a Uniden R8-sty
 - **1-Tap GPS + MAC Lockouts (Mute Memory):** Silence recurring false positives (commercial vans, stationary store routers) from the HUD, notification, or Android Quick Settings tile, plus automatic `LockoutSuggester` prompts for repeat stationary hits.
 - **Quiet Ride Auto-Mute:** Suppresses low/medium audio below a configurable speed threshold (default 15 MPH).
 - **Audio Engine:** Distinct synthesized non-R8 PCM tones + directional TTS callouts (*"Axon signal ahead, about 150 feet"*, *"Axon signal passing"*, *"Flock camera ahead, 400 feet"*), immediate Geiger cutoff once `BEHIND`, **Alert Volume (0–100%)** slider, and clean Bluetooth music ducking (`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`).
+- **R8 HUD Pill:** `R8 OFF` (bridge disabled, the default), `R8 SEARCHING`, `R8 LINKED` or `R8 NOT PAIRED`, plus permission / Bluetooth-off / error states.
 - **Dark OLED HUD & Zero-Key Map:** Pitch-black OLED portrait/landscape dashboard, zero-API-key dark-filtered OpenStreetMap (`MAPNIK`) map with offline area caching, and formula-safe CSV/JSON sightings export.
+
+### 4. Field Capture & Diagnostics
+- **15-Second Raw RF Capture:** Tap **`RAW RF`** on the HUD (also in **Logs** and **Setup**) right after passing a patrol car. It writes the last 15 seconds of every BLE packet (address, name, UUIDs, manufacturer and service bytes) and Wi-Fi result (BSSID, SSID, frequency, information elements) to a CSV, tags rows that match a signature or were filtered as civilian, and opens the share sheet. Scanning must already be running.
+- **Drive Log CSV (opt-in, off by default):** **Setup → Field Diagnostics** records BLE (at most one line per device per second) and Wi-Fi observations with GPS, speed and Waze status. Drive logs are excluded from Android backup and device transfer.
+- **Treat these files as private:** they contain your location and the identifiers of nearby people's devices. Don't post them publicly.
 
 ---
 
@@ -43,7 +53,7 @@ Sentinel R8 fuses up to **3 independent directional tiers** into a Uniden R8-sty
 - **Short RF Range vs. Radar:** Phone BLE/Wi-Fi range is typically **50–150 meters** (up to ~250 m line-of-sight). Waze live alerts and `KnownSiteIndex` provide longer-range advance warning.
 - **Oncoming vs. Parked & Pacing Ambiguities:** On a straight road with a single omnidirectional phone antenna, scalar signal strength alone cannot distinguish a fast cruiser overtaking from behind from a slower/parked one ahead (both produce rising RSSI), nor pacing ahead from pacing behind (`⇄ PACING`).
 - **Conservative Curve Left/Right:** Curve-resolved Left/Right triggers intentionally rarely—only when turn geometry strongly separates the two sides—because an honest 1D forward arc is far safer than a wrong left/right arrow.
-- **Approximate RSSI Distance:** Wireless path-loss distance varies with traffic, glass, and multipath fading (±35–55%+), which is why RF distances are always displayed as coarse rounded bands (`~150 ft`).
+- **Approximate RSSI Distance:** Wireless path-loss distance varies with traffic, glass, and multipath fading (±35–55%+), which is why RF distances are shown rounded (`~150 ft`), or for uncalibrated Wi-Fi only as `NEAR` / `100–300 ft` / `FAR`.
 - **GPS Dropouts:** When GPS is lost (e.g., tunnels or underground garages), kinematic direction falls back to `UNKNOWN` rather than dead-reckoning.
 - **Uniden R8 BLE Bridge:** The GATT framing is based on community documentation and has not yet been verified against every R8/R8w firmware revision; check the live R8 status badge in **Setup**.
 

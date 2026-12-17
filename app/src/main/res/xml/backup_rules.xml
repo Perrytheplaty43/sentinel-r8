@@ -4,4 +4,5 @@
     <exclude domain="database" path="sentinel_r8.db" />
     <exclude domain="database" path="sentinel_r8.db-wal" />
     <exclude domain="database" path="sentinel_r8.db-shm" />
+    <exclude domain="file" path="drive_logs/" />
 </full-backup-content>

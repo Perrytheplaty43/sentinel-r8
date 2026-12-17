@@ -160,6 +160,34 @@ class SentinelAudioEngine(
         }
     }
 
+    /**
+     * Called on the 1 s tick with every active threat id: plays one "<name> signal lost" cue for an
+     * announced RF patrol track that has just dropped out, so a pass never ends in silence.
+     */
+    @Synchronized
+    fun onActiveThreatIds(
+        activeIds: Set<String>,
+        settings: SentinelSettings,
+        quietRideActive: Boolean,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        if (released) return
+        val lost = policy.takeLost(activeIds, nowMs)
+            .firstOrNull { isAudible(it, settings, quietRideActive) } ?: return
+        if (speaking || nowMs - lastGlobalVoiceMs < GLOBAL_VOICE_SPACING_MS) return
+        if (!ensureSession()) return
+        lastGlobalVoiceMs = nowMs
+        val pulse = pcmFor(lost.category, shortPulse = true)
+        session?.enqueue(pulse)
+        if (settings.audioMode == AudioMode.VOICE_AND_TONES && ttsReady) {
+            speaking = true
+            speakingSinceMs = SystemClock.elapsedRealtime()
+            val phrase = buildLostCallout(lost)
+            val pulseMs = pulse.size * 1000L / SAMPLE_RATE
+            mainHandler.postDelayed({ speak(phrase) }, pulseMs + 60L)
+        }
+    }
+
     @Synchronized
     fun shutdown() {
         released = true
@@ -539,7 +567,10 @@ class SentinelAudioEngine(
                 .trim()
         }
 
-        private fun spokenDistance(estimate: DistanceEstimate): String {
+        fun buildLostCallout(threat: DetectedThreat): String = "${spokenName(threat)} signal lost"
+
+        private fun spokenDistance(estimate: DistanceEstimate): String? {
+            if (estimate.coarse && !estimate.isExact) return estimate.band.spoken
             val feet = estimate.meters * 3.28084
             val miles = estimate.meters / 1609.344
             return if (estimate.isExact) {
@@ -563,6 +594,11 @@ class SentinelAudioEngine(
         }
 
         fun buildSpokenCallout(threat: DetectedThreat): String {
+            if (threat.passed &&
+                (threat.category == ThreatCategory.MOBILE_PATROL_BLE || threat.category == ThreatCategory.MOBILE_PATROL_ROUTER)
+            ) {
+                return "${spokenName(threat)} passed"
+            }
             val dir = threat.direction
             val hasDirectionalCallout = dir.relative != RelativeDirection.UNKNOWN &&
                 (dir.source == DirectionSource.EXACT_GPS || dir.confidence >= 0.65f)

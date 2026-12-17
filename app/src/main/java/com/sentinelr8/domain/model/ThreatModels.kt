@@ -69,11 +69,26 @@ data class DistanceEstimate(
     val minMeters: Double,
     val maxMeters: Double,
     val isExact: Boolean,
-    val source: DirectionSource
+    val source: DirectionSource,
+    /**
+     * True for RSSI-only Wi-Fi estimates with no TX-power or RTT calibration: path loss through
+     * cars and walls makes a single figure (e.g. "~150 ft" from -88 dBm) misleading, so the HUD
+     * shows a band instead.
+     */
+    val coarse: Boolean = false
 ) {
+    /** Coarse band for [coarse] estimates. */
+    val band: RangeBand
+        get() = when {
+            meters < NEAR_BAND_MAX_M -> RangeBand.NEAR
+            meters < MID_BAND_MAX_M -> RangeBand.MID
+            else -> RangeBand.FAR
+        }
+
     fun formatDisplay(): String {
         val feet = meters * 3.28084
         val miles = meters / 1609.34
+        if (coarse && !isExact) return band.label
         return if (isExact) {
             if (miles >= 0.25) "%.1f mi".format(miles)
             else "${((feet / 10.0).toInt().coerceAtLeast(1) * 10)} ft"
@@ -83,6 +98,19 @@ data class DistanceEstimate(
             else "~${((feet / 50.0).toInt().coerceAtLeast(1) * 50)} ft"
         }
     }
+
+    companion object {
+        /** ~100 ft. */
+        const val NEAR_BAND_MAX_M = 30.0
+        /** ~300 ft. */
+        const val MID_BAND_MAX_M = 90.0
+    }
+}
+
+enum class RangeBand(val label: String, val spoken: String?) {
+    NEAR("NEAR", "close"),
+    MID("100–300 ft", "within 300 feet"),
+    FAR("FAR", null)
 }
 
 data class RawSignalObservation(
@@ -165,8 +193,22 @@ data class DetectedThreat(
     /** Short spoken label for TTS callouts (no slashes / punctuation). */
     val spokenLabel: String? = null,
     val direction: DirectionEstimate = DirectionEstimate.NONE,
-    val distanceEstimate: DistanceEstimate? = null
-)
+    val distanceEstimate: DistanceEstimate? = null,
+    /** How long the radio has been silent (now - last sample). 0 for crowd/map/R8 entries. */
+    val silentForMs: Long = 0L,
+    /**
+     * RSSI peaked and has since fallen well below the peak while we kept moving: we have passed the
+     * emitter (or it passed us). Drives the "passing" callout for MEDIUM routers with no direction.
+     */
+    val passed: Boolean = false
+) {
+    /** RF track not heard for a while: the HUD fades it and shows "last heard Ns". */
+    val isStale: Boolean get() = silentForMs >= STALE_DISPLAY_MS
+
+    companion object {
+        const val STALE_DISPLAY_MS = 8_000L
+    }
+}
 
 @Serializable
 data class LockoutEntry(
@@ -215,7 +257,9 @@ data class SentinelSettings(
     /** Relative alert gain (0.0..1.0) applied to both synthesized tones and TTS voice callouts. */
     val alertVolume: Float = 0.85f,
     val wifiRttEnabled: Boolean = false,
-    val unidenR8Enabled: Boolean = false
+    val unidenR8Enabled: Boolean = false,
+    /** Opt-in: append every raw BLE/Wi-Fi observation (+ Waze HTTP status) to a local CSV drive log. */
+    val driveLogEnabled: Boolean = false
 )
 
 data class SentinelHudState(
@@ -245,6 +289,10 @@ data class SentinelHudState(
     val topThreat: DetectedThreat? = null,
     val settings: SentinelSettings = SentinelSettings(),
     val wazeStatus: String = "Idle",
+    /** Last Waze poll failed (offline, HTTP error, rate limit). */
+    val wazeError: Boolean = false,
+    /** Waze refused the request outright (HTTP 403): polling is paused, alerts are unavailable. */
+    val wazeBlocked: Boolean = false,
     val unidenR8Status: String = "Off",
     val wifiRttSupported: Boolean = false
 )

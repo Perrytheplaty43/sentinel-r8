@@ -481,6 +481,14 @@ object SignatureMatcher {
         }
 
         val found = evidence ?: return null
+        // A generic router OUI broadcasting a civilian SSID (bus, store POS, kiosk...) is not a patrol car.
+        if (!rule.isCustom &&
+            CivilianSsidFilter.isGenericRouterRule(rule.id) &&
+            found != MatchEvidence.NAME &&
+            CivilianSsidFilter.isCivilian(trimmedName)
+        ) {
+            return null
+        }
         val effective = if (found == MatchEvidence.NAME && !rule.isCustom) {
             downgrade(rule.baseConfidence)
         } else {

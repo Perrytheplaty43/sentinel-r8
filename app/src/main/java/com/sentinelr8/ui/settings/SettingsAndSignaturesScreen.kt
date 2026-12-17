@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,6 +38,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -47,8 +49,8 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.sentinelr8.SentinelApp
+import com.sentinelr8.data.SentinelRepository
 import com.sentinelr8.domain.model.AudioMode
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.SentinelHudState
@@ -71,18 +74,20 @@ import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.SignatureRule
 import com.sentinelr8.domain.model.ThreatCategory
-import com.sentinelr8.data.SentinelRepository
 import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
 import com.sentinelr8.domain.signatures.SignatureMatcher
+import com.sentinelr8.service.SentinelServiceController
 import com.sentinelr8.ui.hud.StatusBadge
 import com.sentinelr8.ui.hud.openDeveloperOptions
+import com.sentinelr8.ui.logs.captureAndShareRawRf
+import com.sentinelr8.ui.logs.shareExportFile
 import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
 import com.sentinelr8.ui.theme.accentColor
 import com.sentinelr8.ui.theme.shortLabel
-import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsAndSignaturesScreen(
@@ -517,6 +522,39 @@ fun SettingsAndSignaturesScreen(
                         )
                     )
                 }
+            }
+        }
+
+        // 3c. Field diagnostics: ground truth for what patrol cars actually broadcast
+        item {
+            SectionCard(title = "FIELD DIAGNOSTICS") {
+                SettingSwitchRow(
+                    title = "Drive Log (CSV)",
+                    subtitle = "Records every BLE / Wi-Fi observation with GPS, plus Waze HTTP status, to a local file. Off by default; uses storage.",
+                    checked = settings.driveLogEnabled,
+                    onCheckedChange = { enabled -> onUpdateSettings { it.copy(driveLogEnabled = enabled) } }
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val file = SentinelServiceController.latestDriveLog(context)
+                        if (file == null) {
+                            Toast.makeText(context, "No drive log yet: enable it and drive.", Toast.LENGTH_LONG).show()
+                        } else {
+                            runCatching { shareExportFile(context, file, "text/csv", "Sentinel R8 drive log ${file.name}") }
+                                .onFailure { Toast.makeText(context, "Share failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                        }
+                    }) {
+                        Text("SHARE DRIVE LOG", style = SentinelTextStyles.PillLabel)
+                    }
+                    OutlinedButton(onClick = { captureAndShareRawRf(context, scope) }) {
+                        Text("CAPTURE RAW RF", style = SentinelTextStyles.PillLabel)
+                    }
+                }
+                Text(
+                    text = "CAPTURE RAW RF saves the last 15 s of every BLE packet (MAC, name, UUIDs, manufacturer bytes) and Wi-Fi result (BSSID, SSID, frequency, vendor IEs). Tap it right after passing a patrol car.",
+                    style = SentinelTextStyles.TelemetryMonoSmall,
+                    color = SentinelColors.TextMuted
+                )
             }
         }
 

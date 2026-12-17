@@ -35,7 +35,18 @@ import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.SignatureRule
 import com.sentinelr8.domain.model.ThreatCategory
+import com.sentinelr8.domain.signatures.CivilianSsidFilter
 import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
+import com.sentinelr8.domain.signatures.SignatureMatcher
+import com.sentinelr8.engine.diagnostics.CaptureContext
+import com.sentinelr8.engine.diagnostics.DriveLogFormat
+import com.sentinelr8.engine.diagnostics.DriveLogThrottle
+import com.sentinelr8.engine.diagnostics.DriveLogWriter
+import com.sentinelr8.engine.diagnostics.RawBleRecord
+import com.sentinelr8.engine.diagnostics.RawRfCaptureFormatter
+import com.sentinelr8.engine.diagnostics.RawRfRecord
+import com.sentinelr8.engine.diagnostics.RawRfRecorder
+import com.sentinelr8.engine.diagnostics.RawWifiRecord
 import com.sentinelr8.engine.audio.SentinelAudioEngine
 import com.sentinelr8.engine.crowd.WazeCrowdClient
 import com.sentinelr8.engine.intelligence.FusionSnapshot
@@ -65,6 +76,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 enum class LockoutResult { SAVED, PENDING_GPS, REMOVED }
@@ -83,6 +98,9 @@ object SentinelServiceController {
     val rules: StateFlow<List<SignatureRule>> = _rules.asStateFlow()
 
     internal val fusionEngine = ThreatFusionEngine()
+
+    /** Last ~20 s of every raw BLE packet and Wi-Fi result, for "Capture Nearby Raw RF". */
+    internal val rawRecorder = RawRfRecorder()
 
     @Volatile internal var latestLockouts: List<LockoutEntry> = emptyList()
     @Volatile internal var latestWazeAlerts: List<DetectedThreat> = emptyList()
@@ -238,10 +256,87 @@ object SentinelServiceController {
         updateSettings { it.copy(wazeEnabled = enabled) }
         if (!enabled) {
             latestWazeAlerts = emptyList()
-            _hudState.update { it.copy(wazeAlerts = emptyList(), wazeStatus = "Disabled") }
+            _hudState.update {
+                it.copy(wazeAlerts = emptyList(), wazeStatus = "Disabled", wazeError = false, wazeBlocked = false)
+            }
             refreshHudFromEngine()
         }
     }
+
+    /**
+     * Writes the last [windowMs] of raw BLE + Wi-Fi traffic to cache/rf_captures and returns the
+     * file (share it with FileProvider authority "<package>.exports"). Each row is tagged with the
+     * signature rule it matches, or why a router OUI was filtered as civilian.
+     */
+    suspend fun captureRawRf(
+        context: Context,
+        windowMs: Long = RawRfRecorder.DEFAULT_CAPTURE_WINDOW_MS,
+        nowMs: Long = System.currentTimeMillis()
+    ): File = withContext(Dispatchers.IO) {
+        val records = rawRecorder.snapshot(nowMs, windowMs)
+        val state = _hudState.value
+        val rules = latestRules
+        val version = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "?"
+        val text = RawRfCaptureFormatter.format(
+            records = records,
+            context = CaptureContext(
+                capturedAtMs = nowMs,
+                windowMs = windowMs,
+                latitude = state.currentLatitude,
+                longitude = state.currentLongitude,
+                speedMph = state.speedMph,
+                headingDegrees = state.headingDegrees,
+                appVersion = version,
+                note = if (!state.isScanning) "Scanning was OFF: start scanning before capturing." else null
+            ),
+            ruleMatcher = { r -> describeMatch(r, rules) }
+        )
+        val dir = File(context.cacheDir, RF_CAPTURE_DIR).apply { mkdirs() }
+        // Keep the 20 newest captures.
+        dir.listFiles()?.sortedByDescending { it.name }?.drop(19)?.forEach { it.delete() }
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(nowMs))
+        File(dir, "rf-capture-$stamp.csv").apply { writeText(text) }
+    }
+
+    private fun describeMatch(record: RawRfRecord, rules: List<SignatureRule>): String? {
+        val obs = when (record) {
+            is RawBleRecord -> RawSignalObservation(
+                macOrId = record.address,
+                nameOrSsid = record.name,
+                rssi = record.rssi,
+                source = SignalSource.BLE,
+                serviceUuids = record.serviceUuids,
+                manufacturerIds = record.manufacturerData.map { it.first },
+                timestampMs = record.tsMs,
+                isRandomAddress = record.isRandomAddress == true
+            )
+            is RawWifiRecord -> RawSignalObservation(
+                macOrId = record.address,
+                nameOrSsid = record.ssid,
+                rssi = record.rssi,
+                source = SignalSource.WIFI,
+                frequencyMhz = record.frequencyMhz,
+                timestampMs = record.tsMs
+            )
+        }
+        SignatureMatcher.matchDetailed(obs, rules)?.let { return "${it.rule.id} (${it.evidenceLabel})" }
+        // Explain silent drops of generic router OUIs so the capture is unambiguous.
+        if (record is RawWifiRecord && CivilianSsidFilter.isCivilian(record.ssid)) {
+            val wouldMatch = SignatureMatcher.matchDetailed(obs.copy(nameOrSsid = null), rules)
+            if (wouldMatch != null && CivilianSsidFilter.isGenericRouterRule(wouldMatch.rule.id)) {
+                return "filtered-civilian-ssid (${wouldMatch.rule.id})"
+            }
+        }
+        return null
+    }
+
+    /** Newest drive log, or null when none has been written. */
+    fun latestDriveLog(context: Context): File? =
+        File(context.filesDir, DriveLogWriter.DIR_NAME)
+            .listFiles { f -> f.isFile && f.name.endsWith(".csv") }
+            ?.maxByOrNull { it.name }
 
     fun updateSettings(transform: (SentinelSettings) -> SentinelSettings) {
         val repo = repository
@@ -403,6 +498,7 @@ object SentinelServiceController {
     }
 
     private const val TAG = "SentinelServiceCtrl"
+    const val RF_CAPTURE_DIR = "rf_captures"
     const val GPS_FRESH_MS = 10_000L
     const val LOCKOUT_GPS_GRACE_MS = 120_000L
 }
@@ -418,6 +514,9 @@ class SentinelScanService : Service() {
     private lateinit var locationTracker: LocationTracker
     private lateinit var audioEngine: SentinelAudioEngine
     private val wazeClient = WazeCrowdClient()
+    private var wazeWasEnabled = true
+    private val driveLogThrottle = DriveLogThrottle()
+    private val driveLog: DriveLogWriter by lazy { DriveLogWriter(File(filesDir, DriveLogWriter.DIR_NAME)) }
     private val sightingAccumulator = SightingAccumulator()
 
     /** Packets are matched off the main thread; under a flood the oldest are dropped, never the UI. */
@@ -545,6 +644,8 @@ class SentinelScanService : Service() {
                 SentinelServiceController.updateHudState { it.copy(unidenR8Status = "Off") }
             }
         }
+
+        if (scanningStarted && settings.driveLogEnabled) driveLog.start(serviceScope) else driveLog.stop()
     }
 
     private fun hasFineLocation(): Boolean =
@@ -565,6 +666,10 @@ class SentinelScanService : Service() {
         acquireWakeLock()
         registerScreenReceiver()
 
+        val recorder = SentinelServiceController.rawRecorder
+        recorder.clear()
+        bleScanner.rawSink = { recorder.add(it) }
+        wifiScanner.rawSink = { recorder.add(it) }
         val bleStarted = bleScanner.start { obs -> observationChannel.trySend(obs) }
         val wifiStarted = wifiScanner.start(serviceScope) { obs -> observationChannel.trySend(obs) }
         locationTracker.start { loc -> SentinelServiceController.onLocationUpdate(loc) }
@@ -609,8 +714,10 @@ class SentinelScanService : Service() {
                     speedMph = state.speedMph,
                     headingDegrees = state.headingDegrees,
                     headingValid = state.headingValid,
-                    rfPositionFresh = rfPositionFresh
+                    rfPositionFresh = rfPositionFresh,
+                    nowMs = System.currentTimeMillis()
                 )
+                if (state.settings.driveLogEnabled) logDriveObservation(obs, state)
                 if (outcome == ObservationOutcome.NEW_THREAT) refreshRequests.trySend(Unit)
             }
         }
@@ -654,6 +761,9 @@ class SentinelScanService : Service() {
                 }
 
                 audioEngine.onTopThreatUpdate(snapshot.topThreat, current.settings, snapshot.quietRideActive, now)
+                audioEngine.onActiveThreatIds(
+                    snapshot.activeThreats.mapTo(HashSet()) { it.id }, current.settings, snapshot.quietRideActive, now
+                )
                 logSightings(sightingAccumulator.onTick(
                     snapshot.activeThreats, now, current.currentLatitude, current.currentLongitude, current.speedMph
                 ))
@@ -683,12 +793,20 @@ class SentinelScanService : Service() {
         while (serviceScope.isActive && scanningStarted) {
             val state = SentinelServiceController.hudState.value
             if (!state.settings.wazeEnabled) {
+                wazeWasEnabled = false
                 if (SentinelServiceController.latestWazeAlerts.isNotEmpty() || state.wazeStatus != "Disabled") {
                     SentinelServiceController.latestWazeAlerts = emptyList()
-                    SentinelServiceController.updateHudState { it.copy(wazeAlerts = emptyList(), wazeStatus = "Disabled") }
+                    SentinelServiceController.updateHudState {
+                        it.copy(wazeAlerts = emptyList(), wazeStatus = "Disabled", wazeError = false, wazeBlocked = false)
+                    }
                 }
                 delay(5_000L)
                 continue
+            }
+            // Turning Waze off and on is the user's explicit "try again", including after a 403 pause.
+            if (!wazeWasEnabled) {
+                wazeClient.resetBackoff()
+                wazeWasEnabled = true
             }
 
             val lat = state.currentLatitude
@@ -707,7 +825,17 @@ class SentinelScanService : Service() {
                 headingValid = state.headingValid
             )
             SentinelServiceController.latestWazeAlerts = result.alerts
-            SentinelServiceController.updateHudState { it.copy(wazeAlerts = result.alerts, wazeStatus = result.status) }
+            SentinelServiceController.updateHudState {
+                it.copy(
+                    wazeAlerts = result.alerts,
+                    wazeStatus = result.status,
+                    wazeError = result.isError,
+                    wazeBlocked = result.isBlocked
+                )
+            }
+            if (state.settings.driveLogEnabled) {
+                driveLog.enqueue(DriveLogFormat.wazeLine(System.currentTimeMillis(), result.status, result.alerts.size, lat, lng))
+            }
             SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
             delay(WAZE_POLL_INTERVAL_MS)
         }
@@ -720,8 +848,15 @@ class SentinelScanService : Service() {
         jobs.clear()
 
         while (observationChannel.tryReceive().isSuccess) Unit
-        if (::bleScanner.isInitialized) bleScanner.stop()
-        if (::wifiScanner.isInitialized) wifiScanner.stop()
+        if (::bleScanner.isInitialized) {
+            bleScanner.rawSink = null
+            bleScanner.stop()
+        }
+        if (::wifiScanner.isInitialized) {
+            wifiScanner.rawSink = null
+            wifiScanner.stop()
+        }
+        driveLog.stop()
         if (::rttEngine.isInitialized) rttEngine.stop()
         if (::r8Client.isInitialized) r8Client.stop()
         if (::locationTracker.isInitialized) locationTracker.stop()
@@ -750,6 +885,15 @@ class SentinelScanService : Service() {
                 bleScreenOffFilteredMode = false
             )
         }
+    }
+
+    /** Opt-in drive log: every Wi-Fi result, BLE throttled to one line per device per second. */
+    private fun logDriveObservation(obs: RawSignalObservation, state: SentinelHudState) {
+        if (obs.source == SignalSource.BLE && !driveLogThrottle.allow(obs.macOrId, obs.timestampMs)) return
+        val matched = SignatureMatcher.matchDetailed(obs, SentinelServiceController.latestRules)?.rule?.id
+        driveLog.enqueue(
+            DriveLogFormat.observationLine(obs, state.currentLatitude, state.currentLongitude, state.speedMph, matched)
+        )
     }
 
     private fun logSightings(records: List<com.sentinelr8.domain.model.SightingRecord>) {

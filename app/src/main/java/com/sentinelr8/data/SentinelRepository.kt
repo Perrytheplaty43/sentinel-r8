@@ -44,7 +44,10 @@ class SentinelRepository(context: Context) {
         ignoreUnknownKeys = true
     }
 
-    private val settingsFlow = MutableStateFlow(loadSettings())
+    private val settingsFlow = MutableStateFlow(run {
+        migrateLegacyPrefs()
+        loadSettings()
+    })
 
     fun observeLockouts(): Flow<List<LockoutEntry>> =
         database.lockoutDao().observeAll().map { entities -> entities.map { it.toDomain() } }
@@ -156,6 +159,21 @@ class SentinelRepository(context: Context) {
         file
     }
 
+    /**
+     * One-time prefs upgrades, keyed by [KEY_SETTINGS_VERSION]:
+     *  v2: builds before Dec 15 2026 persisted the then-default -92 dBm sensitivity. The default is
+     *      now -98 dBm (OUI-only router hits are filtered by SSID instead of by a strict floor), so an
+     *      untouched -92 is moved to -98. A value the user picked deliberately (anything else) stays.
+     */
+    private fun migrateLegacyPrefs() {
+        val version = prefs.getInt(KEY_SETTINGS_VERSION, 1)
+        if (version >= CURRENT_SETTINGS_VERSION) return
+        val stored = if (prefs.contains(KEY_MIN_RSSI_THRESHOLD)) prefs.getInt(KEY_MIN_RSSI_THRESHOLD, -98) else null
+        val editor = prefs.edit()
+        migratedMinRssi(version, stored)?.let { editor.putInt(KEY_MIN_RSSI_THRESHOLD, it) }
+        editor.putInt(KEY_SETTINGS_VERSION, CURRENT_SETTINGS_VERSION).apply()
+    }
+
     private fun loadSettings(): SentinelSettings {
         val audioModeName = prefs.getString(KEY_AUDIO_MODE, AudioMode.VOICE_AND_TONES.name)
         val audioMode = runCatching { AudioMode.valueOf(audioModeName.orEmpty()) }
@@ -174,7 +192,8 @@ class SentinelRepository(context: Context) {
             reducedMotionHud = prefs.getBoolean(KEY_REDUCED_MOTION_HUD, false),
             alertVolume = prefs.getFloat(KEY_ALERT_VOLUME, 0.85f).coerceIn(0f, 1f),
             wifiRttEnabled = prefs.getBoolean(KEY_WIFI_RTT_ENABLED, false),
-            unidenR8Enabled = prefs.getBoolean(KEY_UNIDEN_R8_ENABLED, false)
+            unidenR8Enabled = prefs.getBoolean(KEY_UNIDEN_R8_ENABLED, false),
+            driveLogEnabled = prefs.getBoolean(KEY_DRIVE_LOG_ENABLED, false)
         )
     }
 
@@ -193,6 +212,7 @@ class SentinelRepository(context: Context) {
             .putFloat(KEY_ALERT_VOLUME, settings.alertVolume.coerceIn(0f, 1f))
             .putBoolean(KEY_WIFI_RTT_ENABLED, settings.wifiRttEnabled)
             .putBoolean(KEY_UNIDEN_R8_ENABLED, settings.unidenR8Enabled)
+            .putBoolean(KEY_DRIVE_LOG_ENABLED, settings.driveLogEnabled)
             .apply()
     }
 
@@ -302,6 +322,15 @@ class SentinelRepository(context: Context) {
         private const val KEY_ALERT_VOLUME = "alert_volume"
         private const val KEY_WIFI_RTT_ENABLED = "wifi_rtt_enabled"
         private const val KEY_UNIDEN_R8_ENABLED = "uniden_r8_enabled"
+        private const val KEY_DRIVE_LOG_ENABLED = "drive_log_enabled"
+        private const val KEY_SETTINGS_VERSION = "settings_version"
+        const val CURRENT_SETTINGS_VERSION = 2
+        const val LEGACY_DEFAULT_MIN_RSSI = -92
+        const val DEFAULT_MIN_RSSI = -98
+
+        /** Returns the min-RSSI value to write during migration from [fromVersion], or null to keep it. */
+        fun migratedMinRssi(fromVersion: Int, storedMinRssi: Int?): Int? =
+            if (fromVersion < 2 && storedMinRssi == LEGACY_DEFAULT_MIN_RSSI) DEFAULT_MIN_RSSI else null
         const val EXPORT_DIR = "exports"
 
         fun mergeRules(

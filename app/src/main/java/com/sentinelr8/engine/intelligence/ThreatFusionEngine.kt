@@ -103,7 +103,13 @@ class ThreatFusionEngine(
          * for 2D geometry (a few seconds). A stale fix would make the car look parked to the curve
          * solver, so stale positions/headings are recorded as unknown on the RF sample only.
          */
-        rfPositionFresh: Boolean = true
+        rfPositionFresh: Boolean = true,
+        /**
+         * Wall-clock "now" for the age guard: a NEW track is not created from an observation that
+         * would already be past its expiry (e.g. a 40 s old cached Wi-Fi result for a moving router,
+         * which would otherwise flash onto the HUD and vanish on the next tick). Null disables it.
+         */
+        nowMs: Long? = null
     ): ObservationOutcome {
         val normalizedMac = observation.macOrId.uppercase(Locale.US)
         val key = "${observation.source.name}:$normalizedMac"
@@ -119,6 +125,11 @@ class ThreatFusionEngine(
         if (observation.rssi < threshold) return ObservationOutcome.IGNORED
 
         val match = SignatureMatcher.matchDetailed(observation, rules) ?: return ObservationOutcome.IGNORED
+        if (existing == null && nowMs != null &&
+            nowMs - ts > staleTimeoutMs(observation.source, speedMph, match.rule.category)
+        ) {
+            return ObservationOutcome.IGNORED
+        }
         val name = observation.nameOrSsid?.trim()?.takeIf { it.isNotEmpty() }
         val rfSample = RfSample(
             tsMs = ts,
@@ -282,7 +293,7 @@ class ThreatFusionEngine(
         val iterator = tracked.entries.iterator()
         while (iterator.hasNext()) {
             val entry = iterator.next().value
-            if (nowMs - entry.lastSeenMs > staleTimeoutMs(entry.source, speedMph)) {
+            if (nowMs - entry.lastSeenMs > staleTimeoutMs(entry.source, speedMph, entry.rule.category)) {
                 iterator.remove()
             }
         }
@@ -398,7 +409,7 @@ class ThreatFusionEngine(
                 directionEst = entry.directionStabilizer.update(rawDirection, nowMs, speedMph * MPH_TO_MPS)
                 val fit = RfDirectionEstimator.fitWeightedQuadratic(
                     rfList,
-                    RfDirectionEstimator.adaptiveWindowSec(speedMph * MPH_TO_MPS)
+                    RfDirectionEstimator.directionWindowSec(entry.source, speedMph * MPH_TO_MPS)
                 )
                 distanceEst = RfDirectionEstimator.estimateDistance(
                     smoothedRssi = entry.smoothedRssi,
@@ -447,7 +458,9 @@ class ThreatFusionEngine(
                 matchEvidence = entry.evidenceLabel,
                 spokenLabel = entry.rule.spokenLabel,
                 direction = directionEst,
-                distanceEstimate = distanceEst
+                distanceEstimate = distanceEst,
+                silentForMs = (nowMs - entry.lastSeenMs).coerceAtLeast(0L),
+                passed = isPassed(entry.rfSamples, entry.source, speedMph, gpsFresh)
             )
         }
 
@@ -572,7 +585,9 @@ class ThreatFusionEngine(
         val from = entry.lastSeenMs - window
         val pts = entry.samples.filter { it.first >= from }
         val minSamples = if (entry.source == SignalSource.BLE) 4 else 3
-        val minSpanMs = if (entry.source == SignalSource.BLE) 1_000L else 20_000L
+        // Wi-Fi arrives every ~3.5 s (p90 6.5 s on a Pixel 10a). A 20 s minimum span meant a passing
+        // router was always STEADY at highway speed; 8 s still needs ~3 scans of evidence.
+        val minSpanMs = if (entry.source == SignalSource.BLE) 1_000L else WIFI_TREND_MIN_SPAN_MS
         if (pts.size < minSamples) return entry.trend.decayToSteadyIfStale(pts.size)
         val span = pts.last().first - pts.first().first
         if (span < minSpanMs) return entry.trend
@@ -608,6 +623,17 @@ class ThreatFusionEngine(
         const val DEFAULT_EDGE_HYSTERESIS_DB = 5
         const val DEFAULT_TEMP_MUTE_MS = 300_000L
         const val WIFI_STALE_TIMEOUT_MS = 60_000L
+        /**
+         * Moving patrol routers expire faster: field data showed a router held frozen on the HUD for
+         * 60 s after its last scan, long after it was gone. Fixed Wi-Fi (ALPR) keeps 60 s.
+         */
+        const val WIFI_MOBILE_ROUTER_STALE_TIMEOUT_MS = 25_000L
+        const val WIFI_TREND_MIN_SPAN_MS = 8_000L
+        private const val PASS_MIN_SPEED_MPH = 8f
+        private const val PASS_MIN_PEAK_DBM = -85
+        private const val PASS_MIN_AFTER_PEAK_MS = 2_000L
+        private const val PASS_DROP_DB_WIFI = 8
+        private const val PASS_DROP_DB_BLE = 10
         const val KNOWN_SITE_COFUSION_RADIUS_M = 250.0
         private const val RTT_RETENTION_MS = 10_000L
         private const val MPH_TO_MPS = 0.44704f
@@ -617,9 +643,17 @@ class ThreatFusionEngine(
         private const val MIN_RSSI_BAR_DBM = -98.0
         private const val MAX_RSSI_BAR_DBM = -40.0
 
-        /** BLE expiry shrinks at highway speed (you pass things fast) and grows when crawling. */
-        fun staleTimeoutMs(source: SignalSource, speedMph: Float): Long = when (source) {
-            SignalSource.WIFI -> WIFI_STALE_TIMEOUT_MS
+        /**
+         * BLE expiry shrinks at highway speed (you pass things fast) and grows when crawling.
+         * Wi-Fi patrol routers use [WIFI_MOBILE_ROUTER_STALE_TIMEOUT_MS] while we are moving.
+         */
+        fun staleTimeoutMs(source: SignalSource, speedMph: Float, category: ThreatCategory? = null): Long = when (source) {
+            SignalSource.WIFI ->
+                if (category == ThreatCategory.MOBILE_PATROL_ROUTER && speedMph >= PASS_MIN_SPEED_MPH) {
+                    WIFI_MOBILE_ROUTER_STALE_TIMEOUT_MS
+                } else {
+                    WIFI_STALE_TIMEOUT_MS
+                }
             else -> when {
                 speedMph >= 50f -> 8_000L
                 speedMph < 15f -> 20_000L
@@ -628,7 +662,8 @@ class ThreatFusionEngine(
         }
 
         fun trendWindowMs(source: SignalSource, speedMph: Float): Long = when (source) {
-            SignalSource.WIFI -> 120_000L
+            // At speed a 2-minute regression mixes the approach and the departure into "steady".
+            SignalSource.WIFI -> if (speedMph >= 15f) 30_000L else 120_000L
             else -> when {
                 speedMph >= 45f -> 3_000L
                 speedMph >= 15f -> 4_000L
@@ -641,6 +676,33 @@ class ThreatFusionEngine(
 
         private fun maxRfSampleWindowMs(source: SignalSource): Long =
             if (source == SignalSource.WIFI) 120_000L else 20_000L
+
+        /**
+         * Peak-then-drop pass detector (pure). True when, while we are moving, the strongest sample in
+         * the track's window is a meaningful peak, at least 2 s and 2 (Wi-Fi) / 3 (BLE) samples old,
+         * and every recent sample is 8 dB (Wi-Fi) / 10 dB (BLE) or more below it. Needs no
+         * direction estimate, so it works for sparse Wi-Fi where the kinematic classes abstain.
+         */
+        fun isPassed(
+            samples: Collection<RfSample>,
+            source: SignalSource,
+            speedMph: Float,
+            gpsFresh: Boolean
+        ): Boolean {
+            if (!gpsFresh || speedMph < PASS_MIN_SPEED_MPH || samples.size < 3) return false
+            val sorted = samples.sortedBy { it.tsMs }
+            var peakIdx = 0
+            for (i in sorted.indices) if (sorted[i].rssi >= sorted[peakIdx].rssi) peakIdx = i
+            val peak = sorted[peakIdx]
+            if (peak.rssi < PASS_MIN_PEAK_DBM) return false
+            val after = sorted.subList(peakIdx + 1, sorted.size)
+            val minAfter = if (source == SignalSource.WIFI) 2 else 3
+            if (after.size < minAfter) return false
+            if (sorted.last().tsMs - peak.tsMs < PASS_MIN_AFTER_PEAK_MS) return false
+            val drop = if (source == SignalSource.WIFI) PASS_DROP_DB_WIFI else PASS_DROP_DB_BLE
+            val recent = after.takeLast(minAfter)
+            return recent.all { it.rssi <= peak.rssi - drop }
+        }
 
         /** Least-squares slope of RSSI vs time, in dB per millisecond. */
         fun regressionSlopePerMs(points: List<Pair<Long, Int>>): Double {

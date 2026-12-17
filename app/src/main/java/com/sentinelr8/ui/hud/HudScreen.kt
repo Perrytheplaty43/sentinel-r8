@@ -64,9 +64,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -96,6 +98,7 @@ import com.sentinelr8.domain.model.RelativeDirection
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.engine.intelligence.ThreatFusionEngine
+import com.sentinelr8.ui.logs.captureAndShareRawRf
 import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
 import com.sentinelr8.ui.theme.accentColor
@@ -303,11 +306,14 @@ private fun TopThreatBanner(
     val threatBg = topThreat?.category?.dimBackgroundColor()
     val borderWidth = if (topThreat != null) 2.dp else 1.dp
 
+    // A silent RF track fades: it is still listed (it may come back) but is no longer live.
+    val staleTop = topThreat?.isStale == true
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (staleTop) STALE_ALPHA else 1f)
             .drawBehind {
-                val p = if (topThreat != null) pulse.value else 0f
+                val p = if (topThreat != null && !staleTop) pulse.value else 0f
                 val bg = when {
                     threatBg != null -> threatBg.copy(alpha = 0.55f + 0.35f * p)
                     isScanning -> SentinelColors.ArmedGreenDim.copy(alpha = 0.45f)
@@ -404,13 +410,35 @@ private fun TopThreatBanner(
                                     color = SentinelColors.PitchBlack,
                                     bg = accent
                                 )
-                                StatusBadge(
-                                    text = topThreat.confidence.name,
-                                    color = topThreat.confidence.accentColor(),
-                                    bg = SentinelColors.PitchBlack.copy(alpha = 0.65f)
-                                )
+                                if (!topThreat.isStale) {
+                                    StatusBadge(
+                                        text = topThreat.confidence.name,
+                                        color = topThreat.confidence.accentColor(),
+                                        bg = SentinelColors.PitchBlack.copy(alpha = 0.65f)
+                                    )
+                                }
                             }
-                            TrendBadge(trend = topThreat.trend)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (topThreat.isStale) {
+                                    StatusBadge(
+                                        text = HudStatusText.lastHeard(topThreat.silentForMs),
+                                        color = SentinelColors.TextMuted,
+                                        bg = SentinelColors.PitchBlack.copy(alpha = 0.65f)
+                                    )
+                                }
+                                if (topThreat.passed) {
+                                    StatusBadge(
+                                        text = "PASSED",
+                                        color = SentinelColors.PitchBlack,
+                                        bg = SentinelColors.TextSecondary
+                                    )
+                                } else if (!topThreat.isStale) {
+                                    TrendBadge(trend = topThreat.trend)
+                                }
+                            }
                         }
 
                         Row(
@@ -731,7 +759,9 @@ private fun TrendBadge(trend: ApproachTrend) {
     Text(
         text = label,
         style = SentinelTextStyles.PillLabel,
-        color = color
+        color = color,
+        maxLines = 1,
+        softWrap = false
     )
 }
 
@@ -844,7 +874,11 @@ private fun TacticalRadarCanvas(
                 val color = threat.category.accentColor()
                 val isTop = threat.id == topThreatId
                 val dir = threat.direction
-                val muteScale = if (threat.isMuted) 0.35f else 1f
+                val muteScale = when {
+                    threat.isMuted -> 0.35f
+                    threat.isStale -> STALE_ALPHA
+                    else -> 1f
+                }
                 val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
                 val arcSize = Size(ringRadius * 2f, ringRadius * 2f)
 
@@ -1127,6 +1161,10 @@ private fun SpeedAndHeartbeatColumn(
                     modifier = Modifier.weight(1f)
                 )
             }
+            R8StatusPill(
+                state = HudStatusText.r8Pill(hudState.settings.unidenR8Enabled, hudState.unidenR8Status),
+                modifier = Modifier.fillMaxWidth()
+            )
             if (hudState.wifiThrottledDetected) {
                 Surface(
                     modifier = Modifier
@@ -1215,6 +1253,10 @@ private fun TelemetryAndControlsStrip(
                 active = hudState.wifiActive,
                 modifier = Modifier.weight(1f)
             )
+            R8StatusPill(
+                state = HudStatusText.r8Pill(hudState.settings.unidenR8Enabled, hudState.unidenR8Status),
+                modifier = Modifier.weight(1.4f)
+            )
         }
         if (hudState.quietRideActive || hudState.wifiThrottledDetected) {
             Row(
@@ -1266,9 +1308,11 @@ private fun QuickControlsRow(
     onToggleWaze: (Boolean) -> Unit,
     onTriggerTestAlert: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Button(
@@ -1324,16 +1368,18 @@ private fun QuickControlsRow(
             }
         }
 
-        // Waze Live Toggle
+        // Waze Live Toggle: blue when live, amber on a failed poll, red when Waze refuses (403).
         val wazeOn = hudState.settings.wazeEnabled
+        val wazeChip = HudStatusText.wazeChip(wazeOn, hudState.wazeBlocked, hudState.wazeError)
+        val wazeColor = pillColor(wazeChip.level, okColor = SentinelColors.WazeBlue)
         Surface(
             modifier = Modifier
                 .weight(0.85f)
                 .height(48.dp)
                 .clickable { onToggleWaze(!wazeOn) },
             shape = RoundedCornerShape(10.dp),
-            color = if (wazeOn) SentinelColors.WazeBlueDim else SentinelColors.ElevatedCard,
-            border = BorderStroke(1.dp, if (wazeOn) SentinelColors.WazeBlue else SentinelColors.BorderSubtle)
+            color = if (wazeOn) pillDimColor(wazeChip.level, okDim = SentinelColors.WazeBlueDim) else SentinelColors.ElevatedCard,
+            border = BorderStroke(1.dp, if (wazeOn) wazeColor else SentinelColors.BorderSubtle)
         ) {
             Row(
                 modifier = Modifier.fillMaxSize(),
@@ -1342,15 +1388,49 @@ private fun QuickControlsRow(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.LocalPolice,
-                    contentDescription = "Waze Live",
-                    tint = if (wazeOn) SentinelColors.WazeBlue else SentinelColors.TextMuted,
+                    contentDescription = "Waze Live: ${hudState.wazeStatus}",
+                    tint = if (wazeOn) wazeColor else SentinelColors.TextMuted,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    text = "WAZE",
+                    text = wazeChip.label,
                     style = SentinelTextStyles.PillLabel,
-                    color = if (wazeOn) SentinelColors.WazeBlue else SentinelColors.TextMuted
+                    color = if (wazeOn) wazeColor else SentinelColors.TextMuted,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+
+        // 1-tap ground truth after passing a patrol car: last 15 s of raw RF, then the share sheet.
+        Surface(
+            modifier = Modifier
+                .size(width = 56.dp, height = 48.dp)
+                .clickable(onClickLabel = "Capture last 15 seconds of raw RF") {
+                    captureAndShareRawRf(context, scope)
+                },
+            shape = RoundedCornerShape(10.dp),
+            color = SentinelColors.ElevatedCard,
+            border = BorderStroke(1.dp, SentinelColors.RouterAmber.copy(alpha = 0.6f))
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Sensors,
+                    contentDescription = null,
+                    tint = SentinelColors.RouterAmber,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "RAW RF",
+                    style = SentinelTextStyles.PillLabel.copy(fontSize = 8.sp, letterSpacing = 0.4.sp),
+                    color = SentinelColors.RouterAmber,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -1358,7 +1438,7 @@ private fun QuickControlsRow(
         // Subtle Test Alert trigger
         Surface(
             modifier = Modifier
-                .size(48.dp)
+                .size(width = 44.dp, height = 48.dp)
                 .clickable(onClick = onTriggerTestAlert),
             shape = RoundedCornerShape(10.dp),
             color = SentinelColors.ElevatedCard,
@@ -1375,6 +1455,55 @@ private fun QuickControlsRow(
         }
     }
 }
+
+/** Uniden R8 bridge state: dim "R8 OFF" (the default), amber while searching, green when linked. */
+@Composable
+private fun R8StatusPill(state: PillState, modifier: Modifier = Modifier) {
+    val color = pillColor(state.level, okColor = SentinelColors.ArmedGreen)
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        color = SentinelColors.SurfaceDark,
+        border = BorderStroke(1.dp, if (state.level == PillLevel.OFF) SentinelColors.BorderSubtle else color.copy(alpha = 0.6f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+            Text(
+                text = state.label,
+                style = SentinelTextStyles.PillLabel.copy(fontSize = 9.sp, letterSpacing = 0.4.sp),
+                color = if (state.level == PillLevel.OFF) SentinelColors.TextMuted else color,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private fun pillColor(level: PillLevel, okColor: Color): Color = when (level) {
+    PillLevel.OFF -> SentinelColors.TextDim
+    PillLevel.OK -> okColor
+    PillLevel.PENDING -> SentinelColors.RouterAmber
+    PillLevel.ERROR -> SentinelColors.PatrolCrimson
+}
+
+private fun pillDimColor(level: PillLevel, okDim: Color): Color = when (level) {
+    PillLevel.OFF -> SentinelColors.ElevatedCard
+    PillLevel.OK -> okDim
+    PillLevel.PENDING -> SentinelColors.RouterAmberDim
+    PillLevel.ERROR -> SentinelColors.PatrolCrimsonDim
+}
+
+private const val STALE_ALPHA = 0.55f
 
 @Composable
 private fun HeartbeatPill(
@@ -1508,14 +1637,17 @@ private fun ThreatFeedCard(
 ) {
     val accent = threat.category.accentColor()
     val dimmed = threat.isLockedOut || threat.isMuted
+    val quiet = dimmed || threat.isStale
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (threat.isStale) STALE_ALPHA else 1f),
         shape = RoundedCornerShape(12.dp),
-        color = if (dimmed) SentinelColors.SurfaceDark else SentinelColors.ElevatedCard,
+        color = if (quiet) SentinelColors.SurfaceDark else SentinelColors.ElevatedCard,
         border = BorderStroke(
             1.dp,
-            if (dimmed) SentinelColors.BorderSubtle else accent.copy(alpha = 0.5f)
+            if (quiet) SentinelColors.BorderSubtle else accent.copy(alpha = 0.5f)
         )
     ) {
         Row(
@@ -1566,6 +1698,17 @@ private fun ThreatFeedCard(
                         StatusBadge("LOCKED", SentinelColors.TextMuted, SentinelColors.BorderSubtle)
                     } else if (threat.isMuted) {
                         StatusBadge("MUTED", SentinelColors.RouterAmber, SentinelColors.RouterAmberDim)
+                    }
+                }
+
+                if (threat.passed || threat.isStale) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (threat.passed) {
+                            StatusBadge("PASSED", SentinelColors.PitchBlack, SentinelColors.TextSecondary)
+                        }
+                        if (threat.isStale) {
+                            StatusBadge(HudStatusText.lastHeard(threat.silentForMs), SentinelColors.TextSecondary, SentinelColors.BorderSubtle)
+                        }
                     }
                 }
 
@@ -1747,7 +1890,9 @@ fun StatusBadge(text: String, color: Color, bg: Color) {
         Text(
             text = text,
             style = SentinelTextStyles.PillLabel,
-            color = color
+            color = color,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

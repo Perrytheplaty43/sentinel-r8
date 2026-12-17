@@ -30,7 +30,12 @@ import kotlin.math.roundToInt
 data class WazePollResult(
     val alerts: List<DetectedThreat>,
     val status: String,
-    val isError: Boolean = false
+    val isError: Boolean = false,
+    /**
+     * Waze answered HTTP 403: the live-map endpoint refuses this client. Polling pauses for
+     * [WazeCrowdClient.BLOCKED_PAUSE_MS]; no attempt is made to get around the block.
+     */
+    val isBlocked: Boolean = false
 )
 
 /**
@@ -61,6 +66,7 @@ class WazeCrowdClient(
     private var nextAllowedPollMs = 0L
     private var cachedRaw: List<RawWazeAlert> = emptyList()
     private var cachedAtMs = 0L
+    private var blocked = false
 
     fun buildGeoRssUrl(latitude: Double, longitude: Double, radiusMiles: Double): String {
         val safeRadius = radiusMiles.coerceIn(MIN_RADIUS_MILES, MAX_RADIUS_MILES)
@@ -105,6 +111,15 @@ class WazeCrowdClient(
             )
         }
 
+        if (blocked && nowMs < nextAllowedPollMs) {
+            val remainingMin = ((nextAllowedPollMs - nowMs) / 60_000L).coerceAtLeast(1L)
+            return WazePollResult(
+                alerts = emptyList(),
+                status = "$BLOCKED_STATUS · retry in ${remainingMin} min",
+                isError = true,
+                isBlocked = true
+            )
+        }
         if (nowMs < nextAllowedPollMs) {
             val remainingSec = ((nextAllowedPollMs - nowMs) / 1000L).coerceAtLeast(1L)
             return cached("Backoff (${remainingSec}s)", isError = false)
@@ -113,13 +128,24 @@ class WazeCrowdClient(
         val url = buildGeoRssUrl(latitude, longitude, radiusMiles)
         return try {
             val response = fetcher(url)
-            if (response.code == 429 || response.code == 403) {
+            if (response.code == 403) {
+                // Field probe Dec 16 2026: every request from the app's exact URL + headers got 403
+                // from Waze's front end. That is a refusal, not a rate limit: stop polling for a long
+                // pause instead of hammering it every 1-5 minutes, and say so on the HUD.
+                blocked = true
+                consecutiveFailures = 0
+                nextAllowedPollMs = nowMs + BLOCKED_PAUSE_MS
+                cachedRaw = emptyList()
+                WazePollResult(alerts = emptyList(), status = "$BLOCKED_STATUS (HTTP 403)", isError = true, isBlocked = true)
+            } else if (response.code == 429) {
+                blocked = false
                 registerFailure(nowMs, baseBackoffMs = 60_000L)
                 cached("Rate-limited (${response.code})", isError = true)
             } else if (response.code !in 200..299 || response.body.isNullOrBlank()) {
                 registerFailure(nowMs, baseBackoffMs = 30_000L)
                 cached("HTTP ${response.code}", isError = true)
             } else {
+                blocked = false
                 consecutiveFailures = 0
                 nextAllowedPollMs = 0L
                 cachedRaw = parseRawAlerts(response.body)
@@ -278,7 +304,9 @@ class WazeCrowdClient(
         return results.sortedBy { it.distanceMeters ?: Double.MAX_VALUE }
     }
 
+    /** Clears backoff and a 403 pause (e.g. when the user turns Waze off and on again). */
     fun resetBackoff() {
+        blocked = false
         consecutiveFailures = 0
         nextAllowedPollMs = 0L
     }
@@ -319,6 +347,8 @@ class WazeCrowdClient(
         private const val MILES_PER_DEG_LON_AT_EQUATOR = 69.172
         const val METERS_PER_MILE = 1609.344
         private const val MAX_BACKOFF_MS = 300_000L
+        const val BLOCKED_PAUSE_MS = 30L * 60_000L
+        const val BLOCKED_STATUS = "Blocked by Waze"
         /** Cached alerts older than this are dropped rather than shown with stale positions. */
         const val MAX_CACHE_AGE_MS = 300_000L
         private const val MIN_RADIUS_MILES = 0.5

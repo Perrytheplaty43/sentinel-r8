@@ -3,7 +3,6 @@ package com.sentinelr8.ui.logs
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.core.content.FileProvider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +26,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -51,22 +51,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.sentinelr8.SentinelApp
 import com.sentinelr8.data.LockoutSuggestion
-import com.sentinelr8.service.SentinelServiceController
 import com.sentinelr8.domain.model.LockoutEntry
 import com.sentinelr8.domain.model.SightingRecord
+import com.sentinelr8.service.SentinelServiceController
 import com.sentinelr8.ui.hud.StatusBadge
 import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
 import com.sentinelr8.ui.theme.accentColor
 import com.sentinelr8.ui.theme.shortLabel
-import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 @Composable
 fun SightingsLogScreen(modifier: Modifier = Modifier) {
@@ -116,6 +118,32 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // 1-tap ground truth: dump the last 15 s of raw BLE + Wi-Fi after passing a patrol car.
+                Surface(
+                    modifier = Modifier.clickable { captureAndShareRawRf(context, scope) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = SentinelColors.ElevatedCard,
+                    border = BorderStroke(1.dp, SentinelColors.RouterAmber.copy(alpha = 0.6f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Sensors,
+                            contentDescription = "Capture nearby raw RF (last 15 seconds)",
+                            tint = SentinelColors.RouterAmber,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "CAPTURE RF",
+                            style = SentinelTextStyles.PillLabel,
+                            color = SentinelColors.RouterAmber
+                        )
+                    }
+                }
+
                 Box {
                     Surface(
                         modifier = Modifier.clickable { showExportMenu = true },
@@ -603,10 +631,30 @@ private fun LockoutSuggestionsPanel() {
 }
 
 /**
+ * Writes the last 15 s of raw BLE + Wi-Fi (see [SentinelServiceController.captureRawRf]) and opens
+ * the share sheet. The capture is taken the moment this is called; sharing can happen later.
+ */
+internal fun captureAndShareRawRf(context: Context, scope: CoroutineScope) {
+    val scanning = SentinelServiceController.hudState.value.isScanning
+    if (!scanning) {
+        Toast.makeText(context, "Start scanning first: the capture holds only the last 15 s of live RF.", Toast.LENGTH_LONG).show()
+    }
+    val nowMs = System.currentTimeMillis()
+    scope.launch {
+        runCatching { SentinelServiceController.captureRawRf(context, nowMs = nowMs) }
+            .onSuccess { file ->
+                Toast.makeText(context, "Captured ${file.length() / 1024} KB of raw RF", Toast.LENGTH_SHORT).show()
+                shareExportFile(context, file, "text/csv", "Sentinel R8 raw RF capture ${file.name}")
+            }
+            .onFailure { Toast.makeText(context, "Capture failed: ${it.message}", Toast.LENGTH_LONG).show() }
+    }
+}
+
+/**
  * Shares an export via FileProvider. Large logs used to go in EXTRA_TEXT, which overflows the
  * ~1 MB Binder buffer and crashes with TransactionTooLargeException.
  */
-private fun shareExportFile(context: Context, file: File, mimeType: String, subject: String) {
+internal fun shareExportFile(context: Context, file: File, mimeType: String, subject: String) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.exports", file)
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         type = mimeType

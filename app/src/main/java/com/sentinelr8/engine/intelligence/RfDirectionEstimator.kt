@@ -94,6 +94,15 @@ object RfDirectionEstimator {
     const val MOBILE_SLOPE_ONLY_MAX_CONFIDENCE = 0.60f
 
     // 2D curve solver.
+    /** Wi-Fi direction window: ~5 scans at the measured 3.5 s median cadence. */
+    const val WIFI_WINDOW_SEC = 18.0
+    private const val WIFI_FALLBACK_WINDOW_SEC = 30.0
+    private const val WIFI_MIN_LINEAR_SAMPLES = 3
+    private const val WIFI_MIN_LINEAR_SPAN_SEC = 4.0
+    private const val WIFI_MIN_CHANGE_DB = 6.0
+    private const val WIFI_LINEAR_T = 2.5
+    private const val WIFI_MIN_MEAN_RSSI_DBM = -90.0
+    const val WIFI_SPARSE_CONFIDENCE = 0.55f
     private const val CURVE_WINDOW_MS = 25_000L
     private const val CURVE_BIN_MS = 500L
     private const val CURVE_MIN_RAW_SAMPLES = 8
@@ -125,6 +134,15 @@ object RfDirectionEstimator {
         val v = speedMps.toDouble().coerceAtLeast(1.0)
         return (80.0 / v).coerceIn(2.0, 6.0)
     }
+
+    /**
+     * Direction-fit window per source. BLE uses [adaptiveWindowSec]. Wi-Fi scans land every ~3.5 s
+     * (p90 6.5 s measured on a Pixel 10a with throttling off), so a 2-6 s window held 1-2 samples
+     * and every Wi-Fi track abstained (zero direction indicators on a whole drive): Wi-Fi uses
+     * [WIFI_WINDOW_SEC] instead.
+     */
+    fun directionWindowSec(source: SignalSource, speedMps: Float): Double =
+        if (source == SignalSource.WIFI) WIFI_WINDOW_SEC else adaptiveWindowSec(speedMps)
 
     /**
      * Weighted 3x3 quadratic regression of RSSI vs centered time `u = (t - tMean) / 1000.0`:
@@ -287,6 +305,14 @@ object RfDirectionEstimator {
         return inWindow >= 0.5 * expected
     }
 
+    /** Mean RSSI of the samples in the last [windowSec] (or of all samples if the window is empty). */
+    fun windowMeanRssi(samples: List<RfSample>, windowSec: Double): Double {
+        if (samples.isEmpty()) return Double.NEGATIVE_INFINITY
+        val from = samples.last().tsMs - (windowSec * 1000.0).toLong()
+        val inWindow = samples.filter { it.tsMs >= from }
+        return (inWindow.ifEmpty { samples }).map { it.rssi }.average()
+    }
+
     data class LinearSlope(val slope: Double, val seSlope: Double, val sampleCount: Int, val spanSec: Double)
 
     /** Unweighted OLS slope (dB/s) of RSSI vs time over the last [windowSec], with its standard error. */
@@ -341,7 +367,7 @@ object RfDirectionEstimator {
         }
 
         val speedMps = speedMph * MPH_TO_MPS
-        val windowSec = adaptiveWindowSec(speedMps)
+        val windowSec = directionWindowSec(source, speedMps)
         val isStationary = category == ThreatCategory.FIXED_ALPR || category == ThreatCategory.CUSTOM
 
         // 1. Try 2D curve-resolved Left/Right for stationary emitters first.
@@ -352,8 +378,10 @@ object RfDirectionEstimator {
 
         // 2. Fit weighted quadratic over the speed-adaptive window (with wider fallback for slow Wi-Fi).
         var fit = fitWeightedQuadratic(samples, windowSec)
-        if (fit == null && source == SignalSource.WIFI) {
-            fit = fitWeightedQuadratic(samples, 20.0)
+        // Fall back to a wider window when the first one is too thin, not only when it is empty:
+        // a 2-sample fit is non-null and used to hit the NONE gate below.
+        if ((fit == null || fit.sampleCount < 3) && source == SignalSource.WIFI) {
+            fit = fitWeightedQuadratic(samples, WIFI_FALLBACK_WINDOW_SEC) ?: fit
         }
 
         val freshRtt = rttSample?.takeIf { nowMs - it.timestampMs in 0..RTT_FRESH_MS }
@@ -374,8 +402,12 @@ object RfDirectionEstimator {
         // simulation). Abstain unless the window is about as dense as this track normally is.
         val minFitSamples = if (source == SignalSource.WIFI) 4 else MIN_BLE_WINDOW_SAMPLES
         val densityOk = windowDensityOk(samples, windowSec)
+        // Wi-Fi near the sensitivity floor: only upward fades get reported (truncation bias), so
+        // no slope class is trustworthy there. RTT below may still classify.
+        val wifiNearFloor = source == SignalSource.WIFI &&
+            windowMeanRssi(samples, max(windowSec, fit?.spanSec ?: 0.0)) < WIFI_MIN_MEAN_RSSI_DBM
 
-        if (densityOk && fit != null && fit.sampleCount >= minFitSamples && fit.spanSec >= 1.0) {
+        if (!wifiNearFloor && densityOk && fit != null && fit.sampleCount >= minFitSamples && fit.spanSec >= 1.0) {
             val c1 = fit.c1
             val c2 = fit.c2
             val t1 = fit.t1
@@ -417,6 +449,27 @@ object RfDirectionEstimator {
             }
         }
 
+        // Wi-Fi sparse-sample detector: 3+ scans over 4+ s with a clear, significant change give a
+        // LOW-confidence AHEAD/BEHIND sector arc for the HUD. Confidence stays under the TTS
+        // directional threshold (0.65), so it is never spoken as a direction.
+        if (relative == RelativeDirection.UNKNOWN && source == SignalSource.WIFI && !wifiNearFloor) {
+            val lin = fitLinearSlope(samples, windowSec)?.takeIf { it.sampleCount >= WIFI_MIN_LINEAR_SAMPLES }
+                ?: fitLinearSlope(samples, WIFI_FALLBACK_WINDOW_SEC)
+            if (lin != null && lin.sampleCount >= WIFI_MIN_LINEAR_SAMPLES && lin.spanSec >= WIFI_MIN_LINEAR_SPAN_SEC) {
+                val changeDb = lin.slope * lin.spanSec
+                val tLin = lin.slope / lin.seSlope
+                if (changeDb >= WIFI_MIN_CHANGE_DB && tLin >= WIFI_LINEAR_T) {
+                    relative = RelativeDirection.AHEAD
+                    uncertainty = 60.0
+                    confidence = WIFI_SPARSE_CONFIDENCE
+                } else if (changeDb <= -WIFI_MIN_CHANGE_DB && tLin <= -WIFI_LINEAR_T) {
+                    relative = RelativeDirection.BEHIND
+                    uncertainty = 60.0
+                    confidence = WIFI_SPARSE_CONFIDENCE
+                }
+            }
+        }
+
         // Secondary AHEAD/BEHIND detector: the SIGN of the trend is all these classes need, and an
         // unweighted linear fit over the same window estimates it with far lower variance than the
         // quadratic's extrapolated end-slope (which under 5 dB fading is often +/-4 dB/s of noise).
@@ -442,7 +495,7 @@ object RfDirectionEstimator {
         // would just mean "too noisy to tell"), so pacing uses its own long linear fit.
         // A fixed site can never pace us: a small slope from one only means it is far away (and
         // floor truncation flattens far-field RSSI further).
-        if (relative == RelativeDirection.UNKNOWN && !isStationary &&
+        if (relative == RelativeDirection.UNKNOWN && !isStationary && !wifiNearFloor &&
             windowDensityOk(samples, PACING_WINDOW_SEC)
         ) {
             val lin = fitLinearSlope(samples, PACING_WINDOW_SEC)
@@ -826,7 +879,9 @@ object RfDirectionEstimator {
             minMeters = minM,
             maxMeters = maxM,
             isExact = false,
-            source = DirectionSource.KINEMATIC_RF
+            source = DirectionSource.KINEMATIC_RF,
+            // Uncalibrated Wi-Fi RSSI (no TX power, no kinematic scale) is only good for a band.
+            coarse = source == SignalSource.WIFI && txPowerDbm == null && !hasKinematicScale
         )
     }
 

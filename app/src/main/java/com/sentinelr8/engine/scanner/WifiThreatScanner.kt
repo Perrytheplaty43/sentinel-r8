@@ -15,6 +15,8 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.sentinelr8.domain.model.RawSignalObservation
 import com.sentinelr8.domain.model.SignalSource
+import com.sentinelr8.engine.diagnostics.RawVendorIe
+import com.sentinelr8.engine.diagnostics.RawWifiRecord
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -104,6 +106,10 @@ class WifiThreatScanner(
     private var receiver: BroadcastReceiver? = null
     private var scanLoopJob: Job? = null
     private var onObservationCallback: ((RawSignalObservation) -> Unit)? = null
+
+    /** Optional raw tap for the "Capture Nearby Raw RF" diagnostic: every fresh scan result, verbatim. */
+    @Volatile
+    var rawSink: ((RawWifiRecord) -> Unit)? = null
 
     /** BSSID -> last processed ScanResult.timestamp (µs since boot); de-duplicates re-deliveries. */
     private val lastProcessedTimestampUs = HashMap<String, Long>()
@@ -235,10 +241,12 @@ class WifiThreatScanner(
             if (ageMs > MAX_SCAN_RESULT_AGE_MS) continue
             if (sr.timestamp > 0L && lastProcessedTimestampUs[bssid] == sr.timestamp) continue
             lastProcessedTimestampUs[bssid] = sr.timestamp
+            val ssid = extractSsid(sr)
+            rawSink?.let { sink -> runCatching { sink(buildRawRecord(sr, bssid, ssid, (now - ageMs).coerceAtMost(now))) } }
 
             val obs = RawSignalObservation(
                 macOrId = bssid,
-                nameOrSsid = extractSsid(sr),
+                nameOrSsid = ssid,
                 rssi = sr.level,
                 source = SignalSource.WIFI,
                 frequencyMhz = sr.frequency,
@@ -253,6 +261,31 @@ class WifiThreatScanner(
             val cutoffUs = nowElapsedUs - DEDUPE_RETENTION_US
             lastProcessedTimestampUs.entries.removeAll { it.value in 1 until cutoffUs }
         }
+    }
+
+    private fun buildRawRecord(sr: ScanResult, bssid: String, ssid: String?, tsMs: Long): RawWifiRecord {
+        val ies = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                sr.informationElements.orEmpty().map { ie ->
+                    val buf = ie.bytes.duplicate()
+                    val bytes = ByteArray(buf.remaining())
+                    buf.get(bytes)
+                    RawVendorIe(id = ie.id, idExt = ie.idExt, bytes = bytes)
+                }
+            }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        return RawWifiRecord(
+            tsMs = tsMs,
+            address = bssid,
+            rssi = sr.level,
+            ssid = ssid,
+            frequencyMhz = sr.frequency,
+            channelWidth = sr.channelWidth,
+            capabilities = sr.capabilities,
+            informationElements = ies
+        )
     }
 
     @Suppress("DEPRECATION")
