@@ -105,7 +105,7 @@ class RawRfCaptureTest {
         val line = DriveLogFormat.observationLine(obs, 37.77495, -122.41945, 16.2f, null)
         assertEquals("1970-01-01T00:00:00.000Z,WIFI,00:30:44:B2:23:41,H&R Block IoT,-64,2437,37.774950,-122.419450,16.2,,", line)
         assertEquals(DriveLogFormat.HEADER.split(",").size, line.split(",").size)
-        assertTrue(DriveLogFormat.wazeLine(0L, "Blocked by Waze (HTTP 403)", 0, null, null).endsWith("status=Blocked by Waze (HTTP 403);alerts=0"))
+        assertTrue(DriveLogFormat.crowdLine(0L, "No SABRE plugin installed", 0, null, null).endsWith("status=No SABRE plugin installed;alerts=0"))
         assertTrue(Regex("drive-[0-9]{8}\\.csv").matches(DriveLogFormat.fileNameFor(0L)))
 
         val throttle = DriveLogThrottle(minIntervalMs = 1_000L)

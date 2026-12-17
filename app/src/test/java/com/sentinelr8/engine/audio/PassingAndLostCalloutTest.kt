@@ -98,7 +98,7 @@ class PassingAndLostCalloutTest {
     @Test
     fun crowdAndUnannouncedTracksAreNeverLost() {
         val p = AlertPolicy()
-        val waze = router(id = "WAZE:1", source = SignalSource.WAZE, category = ThreatCategory.CROWD_POLICE)
+        val waze = router(id = "WAZE:1", source = SignalSource.CROWD, category = ThreatCategory.CROWD_POLICE)
         p.markAnnounced(waze, 0)
         assertTrue(p.takeLost(emptySet(), 10_000).isEmpty())
 

@@ -331,7 +331,7 @@ object SignatureMatcher {
     private val NO_MATCH = Any()
 
     fun isSourceCompatible(source: SignalSource, category: ThreatCategory): Boolean {
-        if (source == SignalSource.WAZE || source == SignalSource.LOCAL_MAP || source == SignalSource.UNIDEN_R8) {
+        if (source == SignalSource.CROWD || source == SignalSource.LOCAL_MAP || source == SignalSource.UNIDEN_R8) {
             return false
         }
         if (category == ThreatCategory.CROWD_POLICE || category == ThreatCategory.RADAR_BAND) {
@@ -346,7 +346,7 @@ object SignatureMatcher {
 
     fun matchDetailed(observation: RawSignalObservation, rules: List<SignatureRule>): MatchResult? {
         if (rules.isEmpty() ||
-            observation.source == SignalSource.WAZE ||
+            observation.source == SignalSource.CROWD ||
             observation.source == SignalSource.LOCAL_MAP ||
             observation.source == SignalSource.UNIDEN_R8
         ) return null

@@ -1,6 +1,7 @@
 package com.sentinelr8.ui.hud
 
 import com.sentinelr8.data.SentinelRepository
+import com.sentinelr8.domain.model.CrowdLinkState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -20,11 +21,14 @@ class HudStatusTextTest {
     }
 
     @Test
-    fun wazeChipNeverLooksHealthyWhileFailing() {
-        assertEquals(PillState("WAZE", PillLevel.OFF), HudStatusText.wazeChip(enabled = false, blocked = true, error = true))
-        assertEquals(PillState("WAZE 403", PillLevel.ERROR), HudStatusText.wazeChip(true, blocked = true, error = true))
-        assertEquals(PillState("WAZE !", PillLevel.PENDING), HudStatusText.wazeChip(true, blocked = false, error = true))
-        assertEquals(PillState("WAZE", PillLevel.OK), HudStatusText.wazeChip(true, blocked = false, error = false))
+    fun crowdChipNeverLooksHealthyUnlessThePluginAnswers() {
+        assertEquals(PillState("SABRE OFF", PillLevel.OFF), HudStatusText.crowdChip(enabled = false, state = CrowdLinkState.OK))
+        assertEquals(PillState("SABRE", PillLevel.OFF), HudStatusText.crowdChip(true, CrowdLinkState.OFF))
+        assertEquals(PillState("SABRE OK", PillLevel.OK), HudStatusText.crowdChip(true, CrowdLinkState.OK))
+        assertEquals(PillState("NO SABRE", PillLevel.ERROR), HudStatusText.crowdChip(true, CrowdLinkState.NO_PLUGIN))
+        assertEquals(PillState("SABRE ?", PillLevel.PENDING), HudStatusText.crowdChip(true, CrowdLinkState.AWAITING_APPROVAL))
+        assertEquals(PillState("SABRE !", PillLevel.PENDING), HudStatusText.crowdChip(true, CrowdLinkState.ERROR))
+        assertEquals(PillLevel.PENDING, HudStatusText.crowdChip(true, CrowdLinkState.CONNECTING).level)
     }
 
     @Test

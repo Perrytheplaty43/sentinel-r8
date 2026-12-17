@@ -229,7 +229,7 @@ private fun SentinelRootApp(
                         }
                     },
                     onToggleMasterMute = { SentinelServiceController.toggleMasterMute() },
-                    onToggleWaze = { enabled -> SentinelServiceController.toggleWaze(enabled) },
+                    onToggleCrowd = { enabled -> SentinelServiceController.toggleCrowd(enabled) },
                     onMuteThreat = { mac -> SentinelServiceController.toggleThreatMute(mac) },
                     onLockoutThreat = { threat ->
                         when (SentinelServiceController.lockoutThreat(threat)) {
@@ -252,7 +252,7 @@ private fun SentinelRootApp(
                 SentinelTab.SETUP -> SettingsAndSignaturesScreen(
                     hudState = hudState,
                     onUpdateSettings = { transform -> SentinelServiceController.updateSettings(transform) },
-                    onToggleWaze = { enabled -> SentinelServiceController.toggleWaze(enabled) },
+                    onToggleCrowd = { enabled -> SentinelServiceController.toggleCrowd(enabled) },
                     onRequestPermissions = {
                         permissionLauncher.launch(requiredPermissions)
                     }

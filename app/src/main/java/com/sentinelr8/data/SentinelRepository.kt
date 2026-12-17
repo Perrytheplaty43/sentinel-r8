@@ -183,8 +183,12 @@ class SentinelRepository(context: Context) {
             audioMode = audioMode,
             quietRideEnabled = prefs.getBoolean(KEY_QUIET_RIDE_ENABLED, true),
             quietRideMph = prefs.getInt(KEY_QUIET_RIDE_MPH, 15),
-            wazeEnabled = prefs.getBoolean(KEY_WAZE_ENABLED, true),
-            wazeRadiusMiles = prefs.getFloat(KEY_WAZE_RADIUS_MILES, 3.0f).toDouble(),
+            // A new key: the old Waze toggle meant a different (now removed) source, so SABRE starts on.
+            crowdEnabled = prefs.getBoolean(KEY_CROWD_ENABLED, true),
+            crowdRadiusMiles = prefs.getFloat(
+                KEY_CROWD_RADIUS_MILES,
+                prefs.getFloat(LEGACY_KEY_WAZE_RADIUS_MILES, 3.0f)
+            ).toDouble(),
             minRssiThreshold = prefs.getInt(KEY_MIN_RSSI_THRESHOLD, -98),
             lockoutRadiusMeters = prefs.getFloat(KEY_LOCKOUT_RADIUS_METERS, 150.0f).toDouble(),
             masterMuted = prefs.getBoolean(KEY_MASTER_MUTED, false),
@@ -202,8 +206,8 @@ class SentinelRepository(context: Context) {
             .putString(KEY_AUDIO_MODE, settings.audioMode.name)
             .putBoolean(KEY_QUIET_RIDE_ENABLED, settings.quietRideEnabled)
             .putInt(KEY_QUIET_RIDE_MPH, settings.quietRideMph)
-            .putBoolean(KEY_WAZE_ENABLED, settings.wazeEnabled)
-            .putFloat(KEY_WAZE_RADIUS_MILES, settings.wazeRadiusMiles.toFloat())
+            .putBoolean(KEY_CROWD_ENABLED, settings.crowdEnabled)
+            .putFloat(KEY_CROWD_RADIUS_MILES, settings.crowdRadiusMiles.toFloat())
             .putInt(KEY_MIN_RSSI_THRESHOLD, settings.minRssiThreshold)
             .putFloat(KEY_LOCKOUT_RADIUS_METERS, settings.lockoutRadiusMeters.toFloat())
             .putBoolean(KEY_MASTER_MUTED, settings.masterMuted)
@@ -243,7 +247,8 @@ class SentinelRepository(context: Context) {
         vendor = vendor,
         category = runCatching { ThreatCategory.valueOf(category) }.getOrDefault(ThreatCategory.CUSTOM),
         confidence = runCatching { ConfidenceLevel.valueOf(confidence) }.getOrDefault(ConfidenceLevel.LOW),
-        source = runCatching { SignalSource.valueOf(source) }.getOrDefault(SignalSource.BLE),
+        source = if (source == LEGACY_SOURCE_WAZE) SignalSource.CROWD
+            else runCatching { SignalSource.valueOf(source) }.getOrDefault(SignalSource.BLE),
         peakRssi = peakRssi,
         latitude = latitude,
         longitude = longitude,
@@ -312,8 +317,11 @@ class SentinelRepository(context: Context) {
         private const val KEY_AUDIO_MODE = "audio_mode"
         private const val KEY_QUIET_RIDE_ENABLED = "quiet_ride_enabled"
         private const val KEY_QUIET_RIDE_MPH = "quiet_ride_mph"
-        private const val KEY_WAZE_ENABLED = "waze_enabled"
-        private const val KEY_WAZE_RADIUS_MILES = "waze_radius_miles"
+        private const val KEY_CROWD_ENABLED = "crowd_sabre_enabled"
+        private const val KEY_CROWD_RADIUS_MILES = "crowd_radius_miles"
+        private const val LEGACY_KEY_WAZE_RADIUS_MILES = "waze_radius_miles"
+        /** Sightings stored before crowd alerts moved to SABRE carry this source name. */
+        private const val LEGACY_SOURCE_WAZE = "WAZE"
         private const val KEY_MIN_RSSI_THRESHOLD = "min_rssi_threshold"
         private const val KEY_LOCKOUT_RADIUS_METERS = "lockout_radius_meters"
         private const val KEY_MASTER_MUTED = "master_muted"

@@ -37,9 +37,25 @@ enum class AudioMode {
 enum class SignalSource {
     BLE,
     WIFI,
-    WAZE,
+    CROWD,
     LOCAL_MAP,
     UNIDEN_R8
+}
+
+/** State of the link to an installed SABRE crowd-alert plugin. */
+enum class CrowdLinkState {
+    /** Crowd alerts turned off in Sentinel R8. */
+    OFF,
+    /** On, but no GPS fix or no answer yet. */
+    CONNECTING,
+    /** No `app.sabre.*` plugin is installed. */
+    NO_PLUGIN,
+    /** The plugin did not answer the handshake: it has not allowed Sentinel R8 as a host (yet). */
+    AWAITING_APPROVAL,
+    /** Last fetch answered. */
+    OK,
+    /** Plugin answered with an error, or stopped answering. */
+    ERROR
 }
 
 @Serializable
@@ -245,8 +261,8 @@ data class SentinelSettings(
     val audioMode: AudioMode = AudioMode.VOICE_AND_TONES,
     val quietRideEnabled: Boolean = true,
     val quietRideMph: Int = 15,
-    val wazeEnabled: Boolean = true,
-    val wazeRadiusMiles: Double = 3.0,
+    val crowdEnabled: Boolean = true,
+    val crowdRadiusMiles: Double = 3.0,
     val minRssiThreshold: Int = -98,
     val lockoutRadiusMeters: Double = 150.0,
     val masterMuted: Boolean = false,
@@ -258,7 +274,7 @@ data class SentinelSettings(
     val alertVolume: Float = 0.85f,
     val wifiRttEnabled: Boolean = false,
     val unidenR8Enabled: Boolean = false,
-    /** Opt-in: append every raw BLE/Wi-Fi observation (+ Waze HTTP status) to a local CSV drive log. */
+    /** Opt-in: append every raw BLE/Wi-Fi observation (+ crowd/SABRE status) to a local CSV drive log. */
     val driveLogEnabled: Boolean = false
 )
 
@@ -285,14 +301,12 @@ data class SentinelHudState(
     val pendingLockoutCount: Int = 0,
     val quietRideActive: Boolean = false,
     val activeThreats: List<DetectedThreat> = emptyList(),
-    val wazeAlerts: List<DetectedThreat> = emptyList(),
+    val crowdAlerts: List<DetectedThreat> = emptyList(),
     val topThreat: DetectedThreat? = null,
     val settings: SentinelSettings = SentinelSettings(),
-    val wazeStatus: String = "Idle",
-    /** Last Waze poll failed (offline, HTTP error, rate limit). */
-    val wazeError: Boolean = false,
-    /** Waze refused the request outright (HTTP 403): polling is paused, alerts are unavailable. */
-    val wazeBlocked: Boolean = false,
+    val crowdStatus: String = "Idle",
+    /** Link to the user's SABRE crowd-alert plugin. */
+    val crowdState: CrowdLinkState = CrowdLinkState.OFF,
     val unidenR8Status: String = "Off",
     val wifiRttSupported: Boolean = false
 )

@@ -114,7 +114,7 @@ fun HudScreen(
     hudState: SentinelHudState,
     onToggleScan: () -> Unit,
     onToggleMasterMute: () -> Unit,
-    onToggleWaze: (Boolean) -> Unit,
+    onToggleCrowd: (Boolean) -> Unit,
     onMuteThreat: (String) -> Unit,
     onLockoutThreat: (DetectedThreat) -> Unit,
     onTriggerTestAlert: () -> Unit,
@@ -124,8 +124,8 @@ fun HudScreen(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val context = LocalContext.current
 
-    val combinedThreats = remember(hudState.activeThreats, hudState.wazeAlerts) {
-        (hudState.activeThreats + hudState.wazeAlerts).sortedWith(ThreatFusionEngine.HUD_DISPLAY_COMPARATOR)
+    val combinedThreats = remember(hudState.activeThreats, hudState.crowdAlerts) {
+        (hudState.activeThreats + hudState.crowdAlerts).sortedWith(ThreatFusionEngine.HUD_DISPLAY_COMPARATOR)
     }
     val reducedMotion = hudState.settings.reducedMotionHud
     var showThrottleGuide by remember { mutableStateOf(false) }
@@ -191,7 +191,7 @@ fun HudScreen(
                     hudState = hudState,
                     onToggleScan = onToggleScan,
                     onToggleMasterMute = onToggleMasterMute,
-                    onToggleWaze = onToggleWaze,
+                    onToggleCrowd = onToggleCrowd,
                     onTriggerTestAlert = onTriggerTestAlert,
                     onOpenDevOptions = openThrottleGuide
                 )
@@ -251,7 +251,7 @@ fun HudScreen(
                 hudState = hudState,
                 onToggleScan = onToggleScan,
                 onToggleMasterMute = onToggleMasterMute,
-                onToggleWaze = onToggleWaze,
+                onToggleCrowd = onToggleCrowd,
                 onTriggerTestAlert = onTriggerTestAlert
             )
 
@@ -459,7 +459,7 @@ private fun TopThreatBanner(
                                 Text(
                                     text = buildString {
                                         append(topThreat.vendor)
-                                        if (topThreat.source != SignalSource.WAZE && topThreat.source != SignalSource.LOCAL_MAP) {
+                                        if (topThreat.source != SignalSource.CROWD && topThreat.source != SignalSource.LOCAL_MAP) {
                                             append("  •  ${topThreat.smoothedRssi.roundToInt()} dBm")
                                         } else if (!topThreat.subtype.isNullOrBlank()) {
                                             append("  •  ${topThreat.subtype}")
@@ -1204,7 +1204,7 @@ private fun TelemetryAndControlsStrip(
     hudState: SentinelHudState,
     onToggleScan: () -> Unit,
     onToggleMasterMute: () -> Unit,
-    onToggleWaze: (Boolean) -> Unit,
+    onToggleCrowd: (Boolean) -> Unit,
     onTriggerTestAlert: () -> Unit,
     onOpenDevOptions: () -> Unit
 ) {
@@ -1294,7 +1294,7 @@ private fun TelemetryAndControlsStrip(
             hudState = hudState,
             onToggleScan = onToggleScan,
             onToggleMasterMute = onToggleMasterMute,
-            onToggleWaze = onToggleWaze,
+            onToggleCrowd = onToggleCrowd,
             onTriggerTestAlert = onTriggerTestAlert
         )
     }
@@ -1305,7 +1305,7 @@ private fun QuickControlsRow(
     hudState: SentinelHudState,
     onToggleScan: () -> Unit,
     onToggleMasterMute: () -> Unit,
-    onToggleWaze: (Boolean) -> Unit,
+    onToggleCrowd: (Boolean) -> Unit,
     onTriggerTestAlert: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1368,35 +1368,35 @@ private fun QuickControlsRow(
             }
         }
 
-        // Waze Live Toggle: blue when live, amber on a failed poll, red when Waze refuses (403).
-        val wazeOn = hudState.settings.wazeEnabled
-        val wazeChip = HudStatusText.wazeChip(wazeOn, hudState.wazeBlocked, hudState.wazeError)
-        val wazeColor = pillColor(wazeChip.level, okColor = SentinelColors.WazeBlue)
+        // Crowd / SABRE toggle: blue when the plugin answers, amber while waiting or failing, red with no plugin.
+        val crowdOn = hudState.settings.crowdEnabled
+        val crowdChip = HudStatusText.crowdChip(crowdOn, hudState.crowdState)
+        val crowdColor = pillColor(crowdChip.level, okColor = SentinelColors.CrowdBlue)
         Surface(
             modifier = Modifier
                 .weight(0.85f)
                 .height(48.dp)
-                .clickable { onToggleWaze(!wazeOn) },
+                .clickable { onToggleCrowd(!crowdOn) },
             shape = RoundedCornerShape(10.dp),
-            color = if (wazeOn) pillDimColor(wazeChip.level, okDim = SentinelColors.WazeBlueDim) else SentinelColors.ElevatedCard,
-            border = BorderStroke(1.dp, if (wazeOn) wazeColor else SentinelColors.BorderSubtle)
+            color = if (crowdOn) pillDimColor(crowdChip.level, okDim = SentinelColors.CrowdBlueDim) else SentinelColors.ElevatedCard,
+            border = BorderStroke(1.dp, if (crowdOn) crowdColor else SentinelColors.BorderSubtle)
         ) {
-            Row(
+            // Stacked like RAW RF so the longest label ("SABRE OFF") fits on narrow phones.
+            Column(
                 modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.LocalPolice,
-                    contentDescription = "Waze Live: ${hudState.wazeStatus}",
-                    tint = if (wazeOn) wazeColor else SentinelColors.TextMuted,
+                    contentDescription = "Crowd / SABRE: ${hudState.crowdStatus}",
+                    tint = if (crowdOn) crowdColor else SentinelColors.TextMuted,
                     modifier = Modifier.size(16.dp)
                 )
-                Spacer(Modifier.width(4.dp))
                 Text(
-                    text = wazeChip.label,
-                    style = SentinelTextStyles.PillLabel,
-                    color = if (wazeOn) wazeColor else SentinelColors.TextMuted,
+                    text = crowdChip.label,
+                    style = SentinelTextStyles.PillLabel.copy(fontSize = 9.sp, letterSpacing = 0.4.sp),
+                    color = if (crowdOn) crowdColor else SentinelColors.TextMuted,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -1678,7 +1678,7 @@ private fun ThreatFeedCard(
                         imageVector = when (threat.source) {
                             SignalSource.BLE -> Icons.AutoMirrored.Rounded.BluetoothSearching
                             SignalSource.WIFI -> Icons.Rounded.Wifi
-                            SignalSource.WAZE -> Icons.Rounded.LocalPolice
+                            SignalSource.CROWD -> Icons.Rounded.LocalPolice
                             SignalSource.LOCAL_MAP -> Icons.Rounded.MyLocation
                             SignalSource.UNIDEN_R8 -> Icons.Rounded.Sensors
                         },
@@ -1727,7 +1727,7 @@ private fun ThreatFeedCard(
                     )
                     val dirGlyph = threat.direction.relative.compactGlyph()
                     val distLabel = threat.distanceEstimate?.formatDisplay()
-                        ?: if ((threat.source == SignalSource.WAZE || threat.source == SignalSource.LOCAL_MAP) && threat.distanceMeters != null) {
+                        ?: if ((threat.source == SignalSource.CROWD || threat.source == SignalSource.LOCAL_MAP) && threat.distanceMeters != null) {
                             "${"%.1f".format(threat.distanceMeters / 1609.34)} mi"
                         } else {
                             null
@@ -1737,7 +1737,7 @@ private fun ThreatFeedCard(
                         if (distLabel != null) {
                             append(" ").append(distLabel)
                         }
-                        if (threat.source != SignalSource.WAZE && threat.source != SignalSource.LOCAL_MAP) {
+                        if (threat.source != SignalSource.CROWD && threat.source != SignalSource.LOCAL_MAP) {
                             append(" • ${threat.smoothedRssi.roundToInt()} dBm")
                         }
                     }
@@ -1756,7 +1756,7 @@ private fun ThreatFeedCard(
                         if (isNotEmpty()) append(" · ")
                         append("matched ").append(it)
                     }
-                    if (threat.source != SignalSource.WAZE && threat.peakRssi > threat.rawRssi) {
+                    if (threat.source != SignalSource.CROWD && threat.peakRssi > threat.rawRssi) {
                         if (isNotEmpty()) append(" · ")
                         append("peak ").append(threat.peakRssi).append(" dBm")
                     }
@@ -1787,7 +1787,7 @@ private fun ThreatFeedCard(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                if (threat.source != SignalSource.WAZE) {
+                if (threat.source != SignalSource.CROWD) {
                     IconButton(
                         onClick = onLockout,
                         modifier = Modifier.size(48.dp)

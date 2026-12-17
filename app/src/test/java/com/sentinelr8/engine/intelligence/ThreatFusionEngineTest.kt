@@ -361,7 +361,7 @@ class ThreatFusionEngineTest {
     }
 
     @Test
-    fun wazeAlertsRankBelowEqualRfThreats() {
+    fun crowdAlertsRankBelowEqualRfThreats() {
         val now = 1_000L
         val rf = com.sentinelr8.domain.model.DetectedThreat(
             id = "rf", macOrId = "rf", displayName = "rf", vendor = "v",
@@ -370,7 +370,7 @@ class ThreatFusionEngineTest {
             trend = ApproachTrend.STEADY, firstSeenMs = now, lastSeenMs = now
         )
         val waze = rf.copy(id = "waze", macOrId = "waze", category = ThreatCategory.CROWD_POLICE,
-            source = SignalSource.WAZE, signalBars = 6, trend = ApproachTrend.RECEDING)
+            source = SignalSource.CROWD, signalBars = 6, trend = ApproachTrend.RECEDING)
         val sorted = listOf(waze, rf).sortedWith(ThreatFusionEngine.THREAT_PRIORITY_COMPARATOR)
         assertEquals("rf", sorted.first().id)
         val withMuted = listOf(rf.copy(isMuted = true), waze).sortedWith(ThreatFusionEngine.HUD_DISPLAY_COMPARATOR)

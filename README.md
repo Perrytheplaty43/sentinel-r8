@@ -20,7 +20,7 @@ An offline-first Android (Kotlin + Jetpack Compose) BLE & Wi-Fi patrol and ALPR 
 Sentinel R8 fuses up to **3 independent directional tiers** into a Uniden R8-style Arrow Cluster (`▲` / `◀ ▶` / `▼` / `↕`) and a **4-mode honest Radar Canvas** (pinpoint blip, 2D uncertainty wedge, 1D directional arc, or 360° range ring — never fake random dots):
 
 1. **Tier 1 — Exact GPS Bearing & Countdown (`EXACT_GPS`):**
-   - **Waze Live Crowd Alerts (Optional):** Toggleable Highway Radar-style poller for live police reports 1–3+ miles ahead with exact relative bearing and distance (`1.2 mi`, `420 ft`). **Waze can refuse the request (HTTP 403)**; the HUD chip then turns red (`WAZE 403`), polling pauses for 30 minutes and no alerts are available (toggle Waze off and on to retry). Other failures, including offline, show an amber `WAZE !`.
+   - **Crowd / SABRE Police Reports (Optional, bring your own plugin):** Sentinel R8 is a **SABRE host**, like Highway Radar and JBV1. It asks your installed SABRE plugin for crowd police reports 1–3+ miles around you and shows them with exact relative bearing and distance (`1.2 mi`, `420 ft`) on the Arrow Cluster, Radar Canvas and Map, with voice callouts. See [Crowd Alerts via SABRE](#crowd-alerts-via-sabre).
    - **Auto-Learned Known Local Sites (`KnownSiteIndex`):** Sentinel R8 saves peak-RSSI GPS coordinates of fixed ALPRs (e.g., Flock poles) locally in Room. On every repeat drive, it projects those exact coordinates **up to 800 m (0.5 mi) ahead completely offline**, displaying an exact countdown (`▲ 420 ft`) before RF is even in range and co-fusing with live RF once detected.
 2. **Tier 2 — Single-Phone Kinematic RF & Hardware Telemetry (`KINEMATIC_RF`):**
    - **Weighted Quadratic Regression:** Combines your car's GPS velocity with timestamped RSSI samples over a speed-adaptive window to compute denoised signal strength, slope (`dRSSI/dt`), and curvature (`d²RSSI/dt²`), classifying **`▲ AHEAD`**, **`▲⚡ ONCOMING`**, **`◀ ▶ BESIDE / PASSING`**, **`▼ BEHIND`**, and **`⇄ PACING`** while moving (≥ 8 mph).
@@ -42,15 +42,33 @@ Sentinel R8 fuses up to **3 independent directional tiers** into a Uniden R8-sty
 
 ### 4. Field Capture & Diagnostics
 - **15-Second Raw RF Capture:** Tap **`RAW RF`** on the HUD (also in **Logs** and **Setup**) right after passing a patrol car. It writes the last 15 seconds of every BLE packet (address, name, UUIDs, manufacturer and service bytes) and Wi-Fi result (BSSID, SSID, frequency, information elements) to a CSV, tags rows that match a signature or were filtered as civilian, and opens the share sheet. Scanning must already be running.
-- **Drive Log CSV (opt-in, off by default):** **Setup → Field Diagnostics** records BLE (at most one line per device per second) and Wi-Fi observations with GPS, speed and Waze status. Drive logs are excluded from Android backup and device transfer.
+- **Drive Log CSV (opt-in, off by default):** **Setup → Field Diagnostics** records BLE (at most one line per device per second) and Wi-Fi observations with GPS, speed and crowd/SABRE status. Drive logs are excluded from Android backup and device transfer.
 - **Treat these files as private:** they contain your location and the identifiers of nearby people's devices. Don't post them publicly.
+
+---
+
+## Crowd Alerts via SABRE
+
+Sentinel R8 does not fetch crowd reports itself. It speaks only the open **SABRE v1.2** broadcast protocol ([spec](https://sabre-landing.pages.dev/tech)) to a SABRE plugin that **you install**, such as [SABRE Plus](https://github.com/nicglazkov/highway-radar-sabre-plus) or `wzsabre`. Sentinel R8 contains no crowd-service URLs, tokens or scraping. Which sources the plugin uses, and on what terms, is between you and the plugin.
+
+**How it works:** Sentinel R8 finds an installed `app.sabre.*` plugin, sends it an `app.sabre.HANDSHAKE`, and then every 30 s sends a fetch for your position and the **Lookahead Radius** (Setup → Crowd / SABRE Alerts). Police reports (`POLICE*` types) become crowd threats. Everything else the plugin sends (hazards, accidents, closures) is ignored. Sentinel R8 names itself in requests with `host_package` / `host_name`, and sends the plugin's `shutdown_action` when scanning stops.
+
+**Plugin must answer other hosts:** SABRE Plus 1.11.1 and earlier answer **only Highway Radar**, so Sentinel R8 shows `SABRE ?`. A SABRE Plus build with the host allowlist ([upstream PR #57](https://github.com/nicglazkov/highway-radar-sabre-plus/pull/57)) answers other hosts once you allow them:
+
+1. Install that SABRE Plus build. It replaces `wzsabre`, because only one `app.sabre.wzsabre` can be installed at a time. Open it once and allow notifications.
+2. Start scanning in Sentinel R8. SABRE Plus shows a notification asking whether **Sentinel R8** may receive alerts. Tap **Allow**. You can also allow it in SABRE Plus → *Other apps*.
+3. Within about 15 s the HUD chip turns `SABRE OK`.
+
+**HUD chip:** `SABRE OK` (plugin answering), `SABRE ?` (plugin installed but not answering Sentinel R8: allow it in the plugin), `SABRE !` (plugin error or stopped answering; the last reports are kept, re-projected, for up to 5 minutes), `NO SABRE` (no plugin installed), `SABRE OFF` (crowd alerts turned off; tap the chip to toggle), plain grey `SABRE` (on, scanner idle).
+
+Debug with `adb logcat -s SentinelSabre`.
 
 ---
 
 ## Honest Limitations (What Physics & Stock Android Can't Do)
 
 - **RF-Silent Vehicles:** Passive phone scanning can only detect wireless broadcasts. Cruisers running wired Ethernet-only modems with Wi-Fi APs disabled and no active BLE bodycam/trigger will not emit detectable BLE/Wi-Fi signals. Use Sentinel R8 as one layer alongside a dedicated radar detector and crowd alerts.
-- **Short RF Range vs. Radar:** Phone BLE/Wi-Fi range is typically **50–150 meters** (up to ~250 m line-of-sight). Waze live alerts and `KnownSiteIndex` provide longer-range advance warning.
+- **Short RF Range vs. Radar:** Phone BLE/Wi-Fi range is typically **50–150 meters** (up to ~250 m line-of-sight). Crowd reports from your SABRE plugin and `KnownSiteIndex` provide longer-range advance warning.
 - **Oncoming vs. Parked & Pacing Ambiguities:** On a straight road with a single omnidirectional phone antenna, scalar signal strength alone cannot distinguish a fast cruiser overtaking from behind from a slower/parked one ahead (both produce rising RSSI), nor pacing ahead from pacing behind (`⇄ PACING`).
 - **Conservative Curve Left/Right:** Curve-resolved Left/Right triggers intentionally rarely—only when turn geometry strongly separates the two sides—because an honest 1D forward arc is far safer than a wrong left/right arrow.
 - **Approximate RSSI Distance:** Wireless path-loss distance varies with traffic, glass, and multipath fading (±35–55%+), which is why RF distances are shown rounded (`~150 ft`), or for uncalibrated Wi-Fi only as `NEAR` / `100–300 ft` / `FAR`.

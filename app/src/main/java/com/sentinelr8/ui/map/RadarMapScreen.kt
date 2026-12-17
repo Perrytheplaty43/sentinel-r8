@@ -216,9 +216,9 @@ fun RadarMapScreen(
                 onClick = { showRf = !showRf }
             )
             MapFilterChip(
-                label = "WAZE (${hudState.wazeAlerts.size})",
+                label = "CROWD (${hudState.crowdAlerts.size})",
                 selected = showWaze,
-                color = SentinelColors.WazeBlue,
+                color = SentinelColors.CrowdBlue,
                 onClick = { showWaze = !showWaze }
             )
             MapFilterChip(
@@ -246,7 +246,7 @@ fun RadarMapScreen(
             )
         }
 
-        // Bottom-left GPS/Waze telemetry badge
+        // Bottom-left GPS / crowd telemetry badge
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -269,7 +269,7 @@ fun RadarMapScreen(
                     color = SentinelColors.TextPrimary
                 )
                 Text(
-                    text = "${hudState.speedMph.roundToInt()} MPH • WAZE: ${hudState.wazeStatus}",
+                    text = "${hudState.speedMph.roundToInt()} MPH • SABRE: ${hudState.crowdStatus}",
                     style = SentinelTextStyles.PillLabel,
                     color = SentinelColors.TextMuted
                 )
@@ -412,7 +412,7 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
         // Live layer: a handful of markers, rebuilt each update with cached icons.
         liveLayer.items.clear()
         if (showWaze) {
-            hudState.wazeAlerts.forEach { addThreatMarker(it, null, null, 9f) }
+            hudState.crowdAlerts.forEach { addThreatMarker(it, null, null, 9f) }
         }
         if (showRf) {
             hudState.activeThreats.forEach {

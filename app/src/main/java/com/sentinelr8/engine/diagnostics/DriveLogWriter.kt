@@ -51,9 +51,9 @@ object DriveLogFormat {
         ).joinToString(",") { RawRfCaptureFormatter.csvCell(it) }
     }
 
-    fun wazeLine(nowMs: Long, status: String, alertCount: Int, lat: Double?, lon: Double?): String =
+    fun crowdLine(nowMs: Long, status: String, alertCount: Int, lat: Double?, lon: Double?): String =
         listOf(
-            iso(nowMs), "WAZE", "", "", "", "",
+            iso(nowMs), "CROWD", "", "", "", "",
             lat?.let { String.format(Locale.US, "%.6f", it) }.orEmpty(),
             lon?.let { String.format(Locale.US, "%.6f", it) }.orEmpty(),
             "", "", "status=$status;alerts=$alertCount"

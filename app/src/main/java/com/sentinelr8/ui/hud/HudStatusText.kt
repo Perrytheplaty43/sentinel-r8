@@ -1,5 +1,6 @@
 package com.sentinelr8.ui.hud
 
+import com.sentinelr8.domain.model.CrowdLinkState
 import java.util.Locale
 
 /** Health level for HUD status pills. */
@@ -31,12 +32,16 @@ object HudStatusText {
         }
     }
 
-    /** Waze quick toggle: the chip must not look healthy while every poll fails. */
-    fun wazeChip(enabled: Boolean, blocked: Boolean, error: Boolean): PillState = when {
-        !enabled -> PillState("WAZE", PillLevel.OFF)
-        blocked -> PillState("WAZE 403", PillLevel.ERROR)
-        error -> PillState("WAZE !", PillLevel.PENDING)
-        else -> PillState("WAZE", PillLevel.OK)
+    /** Crowd / SABRE quick toggle: the chip must not look healthy unless the plugin is answering. */
+    fun crowdChip(enabled: Boolean, state: CrowdLinkState): PillState = when {
+        !enabled -> PillState("SABRE OFF", PillLevel.OFF)
+        // Enabled but the scanner is idle: grey, without claiming crowd alerts are off.
+        state == CrowdLinkState.OFF -> PillState("SABRE", PillLevel.OFF)
+        state == CrowdLinkState.OK -> PillState("SABRE OK", PillLevel.OK)
+        state == CrowdLinkState.NO_PLUGIN -> PillState("NO SABRE", PillLevel.ERROR)
+        state == CrowdLinkState.AWAITING_APPROVAL -> PillState("SABRE ?", PillLevel.PENDING)
+        state == CrowdLinkState.ERROR -> PillState("SABRE !", PillLevel.PENDING)
+        else -> PillState("SABRE …", PillLevel.PENDING)
     }
 
     /** "LAST HEARD 12s" for a stale RF track. */

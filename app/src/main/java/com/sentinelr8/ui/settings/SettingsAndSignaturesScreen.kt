@@ -93,7 +93,7 @@ import kotlinx.coroutines.launch
 fun SettingsAndSignaturesScreen(
     hudState: SentinelHudState,
     onUpdateSettings: ((SentinelSettings) -> SentinelSettings) -> Unit,
-    onToggleWaze: (Boolean) -> Unit,
+    onToggleCrowd: (Boolean) -> Unit,
     onRequestPermissions: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -371,9 +371,9 @@ fun SettingsAndSignaturesScreen(
             }
         }
 
-        // 3. Waze Live Crowd Alerts
+        // 3. Crowd / SABRE police reports
         item {
-            SectionCard(title = "WAZE LIVE CROWD ALERTS") {
+            SectionCard(title = "CROWD / SABRE ALERTS") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -386,31 +386,36 @@ fun SettingsAndSignaturesScreen(
                             color = SentinelColors.TextPrimary
                         )
                         Text(
-                            text = "Status: ${hudState.wazeStatus}",
+                            text = "Status: ${hudState.crowdStatus}",
                             style = SentinelTextStyles.TelemetryMonoSmall,
-                            color = SentinelColors.WazeBlue
+                            color = SentinelColors.CrowdBlue
+                        )
+                        Text(
+                            text = "Uses your installed SABRE plugin (e.g. SABRE Plus). Sentinel R8 only speaks the open SABRE protocol; the plugin chooses the crowd source.",
+                            style = SentinelTextStyles.TelemetryMonoSmall,
+                            color = SentinelColors.TextMuted
                         )
                     }
                     Switch(
-                        checked = settings.wazeEnabled,
-                        onCheckedChange = onToggleWaze,
+                        checked = settings.crowdEnabled,
+                        onCheckedChange = onToggleCrowd,
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = SentinelColors.PitchBlack,
-                            checkedTrackColor = SentinelColors.WazeBlue
+                            checkedTrackColor = SentinelColors.CrowdBlue
                         )
                     )
                 }
 
                 LabeledSlider(
                     label = "Lookahead Radius",
-                    valueText = "${"%.1f".format(settings.wazeRadiusMiles)} mi",
-                    value = settings.wazeRadiusMiles.toFloat(),
+                    valueText = "${"%.1f".format(settings.crowdRadiusMiles)} mi",
+                    value = settings.crowdRadiusMiles.toFloat(),
                     valueRange = 1f..5f,
-                    enabled = settings.wazeEnabled,
+                    enabled = settings.crowdEnabled,
                     format = { "${"%.1f".format((it * 2f).roundToInt() / 2.0)} mi" },
                     onValueChange = { v ->
                         val stepped = (v * 2f).roundToInt() / 2.0
-                        onUpdateSettings { it.copy(wazeRadiusMiles = stepped) }
+                        onUpdateSettings { it.copy(crowdRadiusMiles = stepped) }
                     }
                 )
             }
@@ -530,7 +535,7 @@ fun SettingsAndSignaturesScreen(
             SectionCard(title = "FIELD DIAGNOSTICS") {
                 SettingSwitchRow(
                     title = "Drive Log (CSV)",
-                    subtitle = "Records every BLE / Wi-Fi observation with GPS, plus Waze HTTP status, to a local file. Off by default; uses storage.",
+                    subtitle = "Records every BLE / Wi-Fi observation with GPS, plus crowd/SABRE status, to a local file. Off by default; uses storage.",
                     checked = settings.driveLogEnabled,
                     onCheckedChange = { enabled -> onUpdateSettings { it.copy(driveLogEnabled = enabled) } }
                 )

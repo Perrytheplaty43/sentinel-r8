@@ -25,8 +25,8 @@ object SentinelColors {
     val RouterAmberDim = Color(0xFF452E06)
     val FixedAlprCyan = Color(0xFF00E5FF)
     val FixedAlprCyanDim = Color(0xFF053840)
-    val WazeBlue = Color(0xFF3B82F6)
-    val WazeBlueDim = Color(0xFF0F264A)
+    val CrowdBlue = Color(0xFF3B82F6)
+    val CrowdBlueDim = Color(0xFF0F264A)
     val CustomPurple = Color(0xFFA855F7)
     val CustomPurpleDim = Color(0xFF2E1447)
     val RadarBandMagenta = Color(0xFFFF3DF0)
@@ -45,7 +45,7 @@ fun ThreatCategory.accentColor(): Color = when (this) {
     ThreatCategory.MOBILE_PATROL_BLE -> SentinelColors.PatrolCrimson
     ThreatCategory.MOBILE_PATROL_ROUTER -> SentinelColors.RouterAmber
     ThreatCategory.FIXED_ALPR -> SentinelColors.FixedAlprCyan
-    ThreatCategory.CROWD_POLICE -> SentinelColors.WazeBlue
+    ThreatCategory.CROWD_POLICE -> SentinelColors.CrowdBlue
     ThreatCategory.RADAR_BAND -> SentinelColors.RadarBandMagenta
     ThreatCategory.CUSTOM -> SentinelColors.CustomPurple
 }
@@ -54,7 +54,7 @@ fun ThreatCategory.dimBackgroundColor(): Color = when (this) {
     ThreatCategory.MOBILE_PATROL_BLE -> SentinelColors.PatrolCrimsonDim
     ThreatCategory.MOBILE_PATROL_ROUTER -> SentinelColors.RouterAmberDim
     ThreatCategory.FIXED_ALPR -> SentinelColors.FixedAlprCyanDim
-    ThreatCategory.CROWD_POLICE -> SentinelColors.WazeBlueDim
+    ThreatCategory.CROWD_POLICE -> SentinelColors.CrowdBlueDim
     ThreatCategory.RADAR_BAND -> SentinelColors.RadarBandMagentaDim
     ThreatCategory.CUSTOM -> SentinelColors.CustomPurpleDim
 }
@@ -63,7 +63,7 @@ fun ThreatCategory.shortLabel(): String = when (this) {
     ThreatCategory.MOBILE_PATROL_BLE -> "PATROL BLE"
     ThreatCategory.MOBILE_PATROL_ROUTER -> "PATROL ROUTER"
     ThreatCategory.FIXED_ALPR -> "FIXED ALPR"
-    ThreatCategory.CROWD_POLICE -> "WAZE POLICE"
+    ThreatCategory.CROWD_POLICE -> "CROWD POLICE"
     ThreatCategory.RADAR_BAND -> "R8 RADAR"
     ThreatCategory.CUSTOM -> "CUSTOM RF"
 }

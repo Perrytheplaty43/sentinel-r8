@@ -23,6 +23,7 @@ import com.sentinelr8.data.LockoutSuggestion
 import com.sentinelr8.data.SentinelRepository
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
+import com.sentinelr8.domain.model.CrowdLinkState
 import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.DirectionEstimate
 import com.sentinelr8.domain.model.DirectionSource
@@ -48,7 +49,8 @@ import com.sentinelr8.engine.diagnostics.RawRfRecord
 import com.sentinelr8.engine.diagnostics.RawRfRecorder
 import com.sentinelr8.engine.diagnostics.RawWifiRecord
 import com.sentinelr8.engine.audio.SentinelAudioEngine
-import com.sentinelr8.engine.crowd.WazeCrowdClient
+import com.sentinelr8.engine.crowd.AndroidSabreTransport
+import com.sentinelr8.engine.crowd.SabreCrowdClient
 import com.sentinelr8.engine.intelligence.FusionSnapshot
 import com.sentinelr8.engine.intelligence.KnownSite
 import com.sentinelr8.engine.intelligence.KnownSiteIndex
@@ -103,7 +105,7 @@ object SentinelServiceController {
     internal val rawRecorder = RawRfRecorder()
 
     @Volatile internal var latestLockouts: List<LockoutEntry> = emptyList()
-    @Volatile internal var latestWazeAlerts: List<DetectedThreat> = emptyList()
+    @Volatile internal var latestCrowdAlerts: List<DetectedThreat> = emptyList()
     @Volatile internal var latestR8Alerts: List<DetectedThreat> = emptyList()
     @Volatile internal var latestKnownSites: List<KnownSite> = emptyList()
     @Volatile internal var activeService: SentinelScanService? = null
@@ -228,7 +230,7 @@ object SentinelServiceController {
 
     fun lockoutTopThreat(): LockoutResult? {
         val top = _hudState.value.topThreat ?: return null
-        if (top.source == SignalSource.WAZE ||
+        if (top.source == SignalSource.CROWD ||
             top.source == SignalSource.LOCAL_MAP ||
             top.source == SignalSource.UNIDEN_R8
         ) return null
@@ -252,12 +254,12 @@ object SentinelServiceController {
         }
     }
 
-    fun toggleWaze(enabled: Boolean) {
-        updateSettings { it.copy(wazeEnabled = enabled) }
+    fun toggleCrowd(enabled: Boolean) {
+        updateSettings { it.copy(crowdEnabled = enabled) }
         if (!enabled) {
-            latestWazeAlerts = emptyList()
+            latestCrowdAlerts = emptyList()
             _hudState.update {
-                it.copy(wazeAlerts = emptyList(), wazeStatus = "Disabled", wazeError = false, wazeBlocked = false)
+                it.copy(crowdAlerts = emptyList(), crowdStatus = "Disabled", crowdState = CrowdLinkState.OFF)
             }
             refreshHudFromEngine()
         }
@@ -471,7 +473,7 @@ object SentinelServiceController {
             currentLat = pos?.first,
             currentLng = pos?.second,
             speedMph = current.speedMph,
-            wazeAlerts = latestWazeAlerts,
+            crowdAlerts = latestCrowdAlerts,
             nowMs = nowMs,
             gpsFresh = gpsFresh,
             headingDegrees = current.headingDegrees,
@@ -486,7 +488,7 @@ object SentinelServiceController {
         _hudState.update {
             it.copy(
                 activeThreats = snapshot.activeThreats,
-                wazeAlerts = latestWazeAlerts,
+                crowdAlerts = latestCrowdAlerts,
                 topThreat = snapshot.topThreat,
                 quietRideActive = snapshot.quietRideActive
             )
@@ -513,8 +515,8 @@ class SentinelScanService : Service() {
     private lateinit var r8Client: UnidenR8BleClient
     private lateinit var locationTracker: LocationTracker
     private lateinit var audioEngine: SentinelAudioEngine
-    private val wazeClient = WazeCrowdClient()
-    private var wazeWasEnabled = true
+    private var sabreTransport: AndroidSabreTransport? = null
+    private var sabreClient: SabreCrowdClient? = null
     private val driveLogThrottle = DriveLogThrottle()
     private val driveLog: DriveLogWriter by lazy { DriveLogWriter(File(filesDir, DriveLogWriter.DIR_NAME)) }
     private val sightingAccumulator = SightingAccumulator()
@@ -754,7 +756,7 @@ class SentinelScanService : Service() {
                         locationServicesEnabled = locationTracker.locationEnabled.value,
                         bleScreenOffFilteredMode = bleScanner.filteredMode.value,
                         activeThreats = snapshot.activeThreats,
-                        wazeAlerts = SentinelServiceController.latestWazeAlerts,
+                        crowdAlerts = SentinelServiceController.latestCrowdAlerts,
                         topThreat = snapshot.topThreat,
                         quietRideActive = snapshot.quietRideActive
                     )
@@ -786,58 +788,84 @@ class SentinelScanService : Service() {
             }
         }
 
-        jobs += serviceScope.launch(Dispatchers.IO) { wazeLoop() }
+        startSabre()
+        jobs += serviceScope.launch(Dispatchers.IO) { crowdLoop() }
     }
 
-    private suspend fun wazeLoop() {
+    /** Crowd police reports come only from the user's SABRE plugin, over the open SABRE broadcasts. */
+    private fun startSabre() {
+        stopSabre()
+        val transport = AndroidSabreTransport(this, callbackActivityClass = MainActivity::class.java.name)
+        val client = SabreCrowdClient(
+            transport = transport,
+            hostPackage = packageName,
+            log = { Log.i(SABRE_TAG, it) }
+        )
+        runCatching { transport.register(client.responseActions, client::onBroadcast) }
+            .onFailure { Log.w(SABRE_TAG, "Could not register SABRE reply receiver", it) }
+        sabreTransport = transport
+        sabreClient = client
+    }
+
+    private fun stopSabre() {
+        sabreClient?.let { client -> runCatching { client.shutdown() } }
+        sabreTransport?.unregister()
+        sabreClient = null
+        sabreTransport = null
+    }
+
+    private suspend fun crowdLoop() {
+        var wasEnabled = true
         while (serviceScope.isActive && scanningStarted) {
+            val client = sabreClient ?: break
             val state = SentinelServiceController.hudState.value
-            if (!state.settings.wazeEnabled) {
-                wazeWasEnabled = false
-                if (SentinelServiceController.latestWazeAlerts.isNotEmpty() || state.wazeStatus != "Disabled") {
-                    SentinelServiceController.latestWazeAlerts = emptyList()
+            if (!state.settings.crowdEnabled) {
+                if (wasEnabled) {
+                    wasEnabled = false
+                    client.shutdown()
+                }
+                if (SentinelServiceController.latestCrowdAlerts.isNotEmpty() || state.crowdState != CrowdLinkState.OFF) {
+                    SentinelServiceController.latestCrowdAlerts = emptyList()
                     SentinelServiceController.updateHudState {
-                        it.copy(wazeAlerts = emptyList(), wazeStatus = "Disabled", wazeError = false, wazeBlocked = false)
+                        it.copy(crowdAlerts = emptyList(), crowdStatus = "Disabled", crowdState = CrowdLinkState.OFF)
                     }
                 }
                 delay(5_000L)
                 continue
             }
-            // Turning Waze off and on is the user's explicit "try again", including after a 403 pause.
-            if (!wazeWasEnabled) {
-                wazeClient.resetBackoff()
-                wazeWasEnabled = true
-            }
+            wasEnabled = true
 
             val lat = state.currentLatitude
             val lng = state.currentLongitude
             if (lat == null || lng == null) {
-                SentinelServiceController.updateHudState { it.copy(wazeStatus = "Waiting for GPS") }
+                SentinelServiceController.updateHudState {
+                    it.copy(crowdStatus = "Waiting for GPS", crowdState = CrowdLinkState.CONNECTING)
+                }
                 delay(4_000L)
                 continue
             }
 
-            val result = wazeClient.pollPoliceAlerts(
+            val result = client.poll(
                 latitude = lat,
                 longitude = lng,
                 vehicleHeadingDegrees = state.headingDegrees,
-                radiusMiles = state.settings.wazeRadiusMiles,
+                radiusMiles = state.settings.crowdRadiusMiles,
                 headingValid = state.headingValid
             )
-            SentinelServiceController.latestWazeAlerts = result.alerts
+            if (!scanningStarted || sabreClient !== client) break
+            SentinelServiceController.latestCrowdAlerts = result.alerts
             SentinelServiceController.updateHudState {
-                it.copy(
-                    wazeAlerts = result.alerts,
-                    wazeStatus = result.status,
-                    wazeError = result.isError,
-                    wazeBlocked = result.isBlocked
-                )
+                it.copy(crowdAlerts = result.alerts, crowdStatus = result.status, crowdState = result.state)
             }
+            Log.i(SABRE_TAG, "poll: ${result.state} \"${result.status}\" police_in_radius=${result.alerts.size}" +
+                result.alerts.joinToString(prefix = if (result.alerts.isEmpty()) "" else " [", postfix = if (result.alerts.isEmpty()) "" else "]") {
+                    "${it.displayName} ${it.distanceMeters?.toInt()}m ${it.trend}"
+                })
             if (state.settings.driveLogEnabled) {
-                driveLog.enqueue(DriveLogFormat.wazeLine(System.currentTimeMillis(), result.status, result.alerts.size, lat, lng))
+                driveLog.enqueue(DriveLogFormat.crowdLine(System.currentTimeMillis(), result.status, result.alerts.size, lat, lng))
             }
             SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
-            delay(WAZE_POLL_INTERVAL_MS)
+            delay(if (result.state == CrowdLinkState.OK) CROWD_POLL_INTERVAL_MS else CROWD_RETRY_INTERVAL_MS)
         }
     }
 
@@ -857,6 +885,7 @@ class SentinelScanService : Service() {
             wifiScanner.stop()
         }
         driveLog.stop()
+        stopSabre()
         if (::rttEngine.isInitialized) rttEngine.stop()
         if (::r8Client.isInitialized) r8Client.stop()
         if (::locationTracker.isInitialized) locationTracker.stop()
@@ -869,7 +898,7 @@ class SentinelScanService : Service() {
         }
         if (::audioEngine.isInitialized) audioEngine.onTopThreatUpdate(null, SentinelServiceController.hudState.value.settings, false)
         SentinelServiceController.fusionEngine.clear()
-        SentinelServiceController.latestWazeAlerts = emptyList()
+        SentinelServiceController.latestCrowdAlerts = emptyList()
         SentinelServiceController.latestR8Alerts = emptyList()
 
         SentinelServiceController.updateHudState {
@@ -878,9 +907,10 @@ class SentinelScanService : Service() {
                 bleActive = false,
                 wifiActive = false,
                 activeThreats = emptyList(),
-                wazeAlerts = emptyList(),
+                crowdAlerts = emptyList(),
                 topThreat = null,
-                wazeStatus = "Idle",
+                crowdStatus = "Idle",
+                crowdState = CrowdLinkState.OFF,
                 unidenR8Status = "Off",
                 bleScreenOffFilteredMode = false
             )
@@ -1050,7 +1080,7 @@ class SentinelScanService : Service() {
             "$radios active · ${(state.speedMph / 5).toInt() * 5} MPH$mutedTag"
         }
         val canLockout = top != null &&
-            top.source != SignalSource.WAZE &&
+            top.source != SignalSource.CROWD &&
             top.source != SignalSource.LOCAL_MAP &&
             top.source != SignalSource.UNIDEN_R8
         return NotificationContent(title, subtitle, state.settings.masterMuted, canLockout)
@@ -1091,7 +1121,11 @@ class SentinelScanService : Service() {
         private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private const val CHANNEL_ID = "sentinel_r8_scan"
         private const val NOTIFICATION_ID = 8088
-        private const val WAZE_POLL_INTERVAL_MS = 20_000L
+        private const val SABRE_TAG = "SentinelSabre"
+        /** Each fetch makes the plugin query its sources, so poll gently. */
+        private const val CROWD_POLL_INTERVAL_MS = 30_000L
+        /** Retry sooner while waiting for the plugin (e.g. for the user to tap Allow). */
+        private const val CROWD_RETRY_INTERVAL_MS = 15_000L
         private const val BLE_REFRESH_INTERVAL_MS = 25 * 60 * 1_000L
         /** Max |observation time - GPS fix time| for stamping the fix onto an RF sample used for 2D geometry. */
         private const val RF_SAMPLE_POSITION_MAX_SKEW_MS = 3_000L

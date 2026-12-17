@@ -237,7 +237,7 @@ class ThreatFusionEngine(
         currentLat: Double?,
         currentLng: Double?,
         speedMph: Float,
-        wazeAlerts: List<DetectedThreat> = emptyList(),
+        crowdAlerts: List<DetectedThreat> = emptyList(),
         nowMs: Long = observation.timestampMs,
         gpsFresh: Boolean = true,
         headingDegrees: Float = 0f,
@@ -261,7 +261,7 @@ class ThreatFusionEngine(
             currentLat = currentLat,
             currentLng = currentLng,
             speedMph = speedMph,
-            wazeAlerts = wazeAlerts,
+            crowdAlerts = crowdAlerts,
             nowMs = nowMs,
             gpsFresh = gpsFresh,
             headingDegrees = headingDegrees,
@@ -282,7 +282,7 @@ class ThreatFusionEngine(
         currentLat: Double?,
         currentLng: Double?,
         speedMph: Float,
-        wazeAlerts: List<DetectedThreat> = emptyList(),
+        crowdAlerts: List<DetectedThreat> = emptyList(),
         nowMs: Long = System.currentTimeMillis(),
         gpsFresh: Boolean = true,
         headingDegrees: Float = 0f,
@@ -500,14 +500,14 @@ class ThreatFusionEngine(
 
         val combinedActive = (rfThreats + localMapThreats + normalizedR8 + simThreats)
             .sortedWith(THREAT_PRIORITY_COMPARATOR)
-        val normalizedWaze = wazeAlerts.map { alert ->
+        val normalizedCrowd = crowdAlerts.map { alert ->
             alert.copy(
                 isLockedOut = isThreatLockedOut(alert.macOrId, lockouts, currentLat, currentLng),
                 isMuted = isTemporarilyMuted(alert.macOrId, nowMs)
             )
         }
 
-        val allCandidates = (combinedActive + normalizedWaze)
+        val allCandidates = (combinedActive + normalizedCrowd)
             .filter { !it.isLockedOut && !it.isMuted }
             .sortedWith(THREAT_PRIORITY_COMPARATOR)
 
@@ -739,7 +739,7 @@ class ThreatFusionEngine(
         }
 
         /**
-         * Priority score: confidence tier dominates among RF threats; Waze crowd reports are
+         * Priority score: confidence tier dominates among RF threats; crowd (SABRE) reports are
          * penalised so a strong nearby RF hit outranks a distant crowd report, and reports
          * behind the car are penalised further.
          */
@@ -753,7 +753,7 @@ class ThreatFusionEngine(
                     score -= 5.0
                     if (t.trend == ApproachTrend.RECEDING) score -= 10.0
                 }
-                SignalSource.WAZE -> {
+                SignalSource.CROWD -> {
                     score -= 15.0
                     if (t.trend == ApproachTrend.RECEDING) score -= 10.0
                 }

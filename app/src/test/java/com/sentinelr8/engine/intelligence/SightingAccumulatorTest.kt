@@ -50,7 +50,7 @@ class SightingAccumulatorTest {
     @Test
     fun testAlertsAndCrowdReportsAreNotLogged() {
         val acc = SightingAccumulator()
-        acc.onTick(listOf(threat(-50, 37.0, id = "TEST:AXON"), threat(-50, 37.0, id = "WAZE:1", source = SignalSource.WAZE)), 0, null, null, 0f)
+        acc.onTick(listOf(threat(-50, 37.0, id = "TEST:AXON"), threat(-50, 37.0, id = "WAZE:1", source = SignalSource.CROWD)), 0, null, null, 0f)
         assertTrue(acc.onTick(emptyList(), 1_000, null, null, 0f).isEmpty())
     }
 }
