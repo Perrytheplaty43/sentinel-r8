@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.LocalPolice
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -69,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -95,6 +97,8 @@ import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.DirectionEstimate
 import com.sentinelr8.domain.model.DirectionSource
 import com.sentinelr8.domain.model.RelativeDirection
+import com.sentinelr8.domain.model.RouteRelevance
+import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.engine.intelligence.ThreatFusionEngine
@@ -124,10 +128,13 @@ fun HudScreen(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val context = LocalContext.current
 
-    val combinedThreats = remember(hudState.activeThreats, hudState.crowdAlerts) {
-        (hudState.activeThreats + hudState.crowdAlerts).sortedWith(ThreatFusionEngine.HUD_DISPLAY_COMPARATOR)
+    val combinedThreats = remember(hudState.activeThreats, hudState.crowdAlerts, hudState.aircraftAlerts) {
+        (hudState.activeThreats + hudState.crowdAlerts + hudState.aircraftAlerts)
+            .sortedWith(ThreatFusionEngine.HUD_DISPLAY_COMPARATOR)
     }
     val reducedMotion = hudState.settings.reducedMotionHud
+    // Off-route crowd reports stay in the list (dimmed) but never take over the banner.
+    val bannerThreat = hudState.topThreat?.takeIf { it.routeRelevance != RouteRelevance.OFF_ROUTE_MUTED }
     var showThrottleGuide by remember { mutableStateOf(false) }
     val openThrottleGuide = { showThrottleGuide = true }
     if (showThrottleGuide) {
@@ -155,7 +162,7 @@ fun HudScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TopThreatBanner(
-                    topThreat = hudState.topThreat,
+                    topThreat = bannerThreat,
                     isScanning = hudState.isScanning,
                     masterMuted = hudState.settings.masterMuted,
                     compact = true,
@@ -171,7 +178,7 @@ fun HudScreen(
                     TacticalRadarCanvas(
                         isScanning = hudState.isScanning,
                         threats = combinedThreats,
-                        topThreatId = hudState.topThreat?.id,
+                        topThreatId = bannerThreat?.id,
                         headingDegrees = hudState.headingDegrees,
                         reducedMotion = reducedMotion,
                         modifier = Modifier
@@ -200,6 +207,7 @@ fun HudScreen(
                     isScanning = hudState.isScanning,
                     onMuteThreat = onMuteThreat,
                     onLockoutThreat = onLockoutThreat,
+                    reducedMotion = reducedMotion,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -213,7 +221,7 @@ fun HudScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             TopThreatBanner(
-                topThreat = hudState.topThreat,
+                topThreat = bannerThreat,
                 isScanning = hudState.isScanning,
                 masterMuted = hudState.settings.masterMuted,
                 compact = false,
@@ -231,7 +239,7 @@ fun HudScreen(
                 TacticalRadarCanvas(
                     isScanning = hudState.isScanning,
                     threats = combinedThreats,
-                    topThreatId = hudState.topThreat?.id,
+                    topThreatId = bannerThreat?.id,
                     headingDegrees = hudState.headingDegrees,
                     reducedMotion = reducedMotion,
                     modifier = Modifier
@@ -260,6 +268,7 @@ fun HudScreen(
                 isScanning = hudState.isScanning,
                 onMuteThreat = onMuteThreat,
                 onLockoutThreat = onLockoutThreat,
+                reducedMotion = reducedMotion,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -429,6 +438,9 @@ private fun TopThreatBanner(
                                         bg = SentinelColors.PitchBlack.copy(alpha = 0.65f)
                                     )
                                 }
+                                if (topThreat.isOrbiting) {
+                                    OrbitingBadge(reducedMotion = reducedMotion)
+                                }
                                 if (topThreat.passed) {
                                     StatusBadge(
                                         text = "PASSED",
@@ -459,7 +471,10 @@ private fun TopThreatBanner(
                                 Text(
                                     text = buildString {
                                         append(topThreat.vendor)
-                                        if (topThreat.source != SignalSource.CROWD && topThreat.source != SignalSource.LOCAL_MAP) {
+                                        if (topThreat.source == SignalSource.ADSB) {
+                                            // Aircraft: altitude, never a made-up dBm figure.
+                                            HudStatusText.altitudeLabel(topThreat.altitudeFeet)?.let { append("  •  ").append(it) }
+                                        } else if (topThreat.source != SignalSource.CROWD && topThreat.source != SignalSource.LOCAL_MAP) {
                                             append("  •  ${topThreat.smoothedRssi.roundToInt()} dBm")
                                         } else if (!topThreat.subtype.isNullOrBlank()) {
                                             append("  •  ${topThreat.subtype}")
@@ -470,6 +485,17 @@ private fun TopThreatBanner(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                if (topThreat.source == SignalSource.ADSB) {
+                                    HudStatusText.aircraftIdLabel(topThreat.registration, topThreat.aircraftType)?.let { id ->
+                                        Text(
+                                            text = id,
+                                            style = SentinelTextStyles.TelemetryMonoSmall,
+                                            color = accent,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                             val distanceLabel = topThreat.distanceEstimate?.formatDisplay()
                             Column(horizontalAlignment = Alignment.End) {
@@ -886,6 +912,34 @@ private fun TacticalRadarCanvas(
                     ?: if (dir.hasExactBearing) threat.bearingDegrees?.let { it - headingDegrees } else null
 
                 when {
+                    // Aircraft: true relative bearing, violet plane glyph (ring when orbiting)
+                    threat.category == ThreatCategory.POLICE_AIRCRAFT && dir.relativeBearingDeg != null -> {
+                        val rad = (dir.relativeBearingDeg - 90.0) * (PI / 180.0)
+                        val blipPos = Offset(
+                            center.x + ringRadius * cos(rad).toFloat(),
+                            center.y + ringRadius * sin(rad).toFloat()
+                        )
+                        val glyph = if (isTop) 11f else 8.5f
+                        if (threat.isOrbiting) {
+                            drawCircle(
+                                color = color.copy(alpha = (0.35f + 0.5f * pulseNow) * muteScale),
+                                radius = glyph + 7f,
+                                center = blipPos,
+                                style = Stroke(width = 1.8f, pathEffect = unknownDash)
+                            )
+                        }
+                        drawCircle(
+                            color = color.copy(alpha = (if (isTop) 0.35f * pulseNow else 0.18f) * muteScale),
+                            radius = glyph + 4f,
+                            center = blipPos
+                        )
+                        // Nose points along the aircraft's track relative to the car's heading.
+                        val noseDeg = threat.trackDegrees?.let { (it - headingDegrees).toFloat() } ?: 0f
+                        rotate(degrees = noseDeg, pivot = blipPos) {
+                            drawPath(aircraftGlyphPath(blipPos, glyph), color = color.copy(alpha = muteScale))
+                        }
+                    }
+
                     // Mode 1: Exact GPS / Dual-Node bearing — pinpoint glowing blip + radial tick
                     dir.hasExactBearing && exactRelDeg != null -> {
                         val angleDeg = (exactRelDeg - 90.0).toFloat()
@@ -1132,6 +1186,15 @@ private fun SpeedAndHeartbeatColumn(
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
+                HudStatusText.roadLabel(hudState.currentRoadName)?.let { road ->
+                    Text(
+                        text = road,
+                        style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = 10.sp),
+                        color = SentinelColors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (hudState.quietRideActive) {
                     StatusBadge(
                         text = "QUIET RIDE <${hudState.settings.quietRideMph}",
@@ -1161,10 +1224,20 @@ private fun SpeedAndHeartbeatColumn(
                     modifier = Modifier.weight(1f)
                 )
             }
-            R8StatusPill(
-                state = HudStatusText.r8Pill(hudState.settings.unidenR8Enabled, hudState.unidenR8Status),
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                R8StatusPill(
+                    state = HudStatusText.r8Pill(hudState.settings.unidenR8Enabled, hudState.unidenR8Status),
+                    modifier = Modifier.weight(1.3f)
+                )
+                R8StatusPill(
+                    state = HudStatusText.airPill(hudState.settings.adsbEnabled, hudState.adsbStatus),
+                    modifier = Modifier.weight(1f),
+                    okColor = SentinelColors.AviationViolet
+                )
+            }
             if (hudState.wifiThrottledDetected) {
                 Surface(
                     modifier = Modifier
@@ -1255,15 +1328,31 @@ private fun TelemetryAndControlsStrip(
             )
             R8StatusPill(
                 state = HudStatusText.r8Pill(hudState.settings.unidenR8Enabled, hudState.unidenR8Status),
-                modifier = Modifier.weight(1.4f)
+                modifier = Modifier.weight(1.3f)
+            )
+            R8StatusPill(
+                state = HudStatusText.airPill(hudState.settings.adsbEnabled, hudState.adsbStatus),
+                modifier = Modifier.weight(1.1f),
+                okColor = SentinelColors.AviationViolet
             )
         }
-        if (hudState.quietRideActive || hudState.wifiThrottledDetected) {
+        val roadLabel = HudStatusText.roadLabel(hudState.currentRoadName)
+        if (hudState.quietRideActive || hudState.wifiThrottledDetected || roadLabel != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (roadLabel != null) {
+                    Text(
+                        text = roadLabel,
+                        style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = 10.sp),
+                        color = SentinelColors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
                 if (hudState.quietRideActive) {
                     StatusBadge(
                         text = "QUIET RIDE",
@@ -1458,8 +1547,12 @@ private fun QuickControlsRow(
 
 /** Uniden R8 bridge state: dim "R8 OFF" (the default), amber while searching, green when linked. */
 @Composable
-private fun R8StatusPill(state: PillState, modifier: Modifier = Modifier) {
-    val color = pillColor(state.level, okColor = SentinelColors.ArmedGreen)
+private fun R8StatusPill(
+    state: PillState,
+    modifier: Modifier = Modifier,
+    okColor: Color = SentinelColors.ArmedGreen
+) {
+    val color = pillColor(state.level, okColor = okColor)
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(8.dp),
@@ -1504,6 +1597,40 @@ private fun pillDimColor(level: PillLevel, okDim: Color): Color = when (level) {
 }
 
 private const val STALE_ALPHA = 0.55f
+private const val OFF_ROUTE_ALPHA = 0.72f
+
+/** Top-down plane silhouette (nose up) centred on [c], [r] px from nose to tail. */
+private fun aircraftGlyphPath(c: Offset, r: Float): Path = Path().apply {
+    fun pt(x: Float, y: Float) = Offset(c.x + x * r, c.y + y * r)
+    val right = listOf(
+        0.00f to -1.00f, 0.14f to -0.55f, 0.16f to -0.15f, 1.00f to 0.35f,
+        1.00f to 0.55f, 0.16f to 0.25f, 0.12f to 0.70f, 0.48f to 0.92f,
+        0.48f to 1.00f, 0.00f to 0.88f
+    )
+    val first = pt(right.first().first, right.first().second)
+    moveTo(first.x, first.y)
+    right.drop(1).forEach { (x, y) -> pt(x, y).let { lineTo(it.x, it.y) } }
+    right.drop(1).dropLast(1).asReversed().forEach { (x, y) -> pt(-x, y).let { lineTo(it.x, it.y) } }
+    close()
+}
+
+/** Pulsing "ORBITING" badge for circling aircraft. */
+@Composable
+private fun OrbitingBadge(reducedMotion: Boolean) {
+    val alpha: State<Float> = if (reducedMotion) {
+        remember { mutableFloatStateOf(1f) }
+    } else {
+        rememberInfiniteTransition(label = "orbitPulse").animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(650, easing = LinearEasing), RepeatMode.Reverse),
+            label = "orbitAlpha"
+        )
+    }
+    Box(modifier = Modifier.graphicsLayer { this.alpha = alpha.value }) {
+        StatusBadge("ORBITING", SentinelColors.PitchBlack, SentinelColors.AviationViolet)
+    }
+}
 
 @Composable
 private fun HeartbeatPill(
@@ -1563,6 +1690,7 @@ private fun ActiveThreatsFeed(
     isScanning: Boolean,
     onMuteThreat: (String) -> Unit,
     onLockoutThreat: (DetectedThreat) -> Unit,
+    reducedMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -1621,7 +1749,8 @@ private fun ActiveThreatsFeed(
                     ThreatFeedCard(
                         threat = threat,
                         onMute = { onMuteThreat(threat.macOrId) },
-                        onLockout = { onLockoutThreat(threat) }
+                        onLockout = { onLockoutThreat(threat) },
+                        reducedMotion = reducedMotion
                     )
                 }
             }
@@ -1633,16 +1762,27 @@ private fun ActiveThreatsFeed(
 private fun ThreatFeedCard(
     threat: DetectedThreat,
     onMute: () -> Unit,
-    onLockout: () -> Unit
+    onLockout: () -> Unit,
+    reducedMotion: Boolean = false
 ) {
     val accent = threat.category.accentColor()
     val dimmed = threat.isLockedOut || threat.isMuted
     val quiet = dimmed || threat.isStale
+    // Off-route crowd reports are muted by the Same-Road filter, not by the driver, so a mute
+    // toggle here would be one that can never unmute them: it is hidden instead.
+    val offRoute = threat.routeRelevance == RouteRelevance.OFF_ROUTE_MUTED
+    val isAircraft = threat.source == SignalSource.ADSB
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (threat.isStale) STALE_ALPHA else 1f),
+            .alpha(
+                when {
+                    threat.isStale -> STALE_ALPHA
+                    offRoute -> OFF_ROUTE_ALPHA
+                    else -> 1f
+                }
+            ),
         shape = RoundedCornerShape(12.dp),
         color = if (quiet) SentinelColors.SurfaceDark else SentinelColors.ElevatedCard,
         border = BorderStroke(
@@ -1681,6 +1821,7 @@ private fun ThreatFeedCard(
                             SignalSource.CROWD -> Icons.Rounded.LocalPolice
                             SignalSource.LOCAL_MAP -> Icons.Rounded.MyLocation
                             SignalSource.UNIDEN_R8 -> Icons.Rounded.Sensors
+                            SignalSource.ADSB -> Icons.Rounded.Flight
                         },
                         contentDescription = null,
                         tint = if (dimmed) SentinelColors.TextDim else accent,
@@ -1696,8 +1837,13 @@ private fun ThreatFeedCard(
                     )
                     if (threat.isLockedOut) {
                         StatusBadge("LOCKED", SentinelColors.TextMuted, SentinelColors.BorderSubtle)
+                    } else if (offRoute) {
+                        StatusBadge("OFF-ROUTE (MUTED)", SentinelColors.TextMuted, SentinelColors.BorderSubtle)
                     } else if (threat.isMuted) {
                         StatusBadge("MUTED", SentinelColors.RouterAmber, SentinelColors.RouterAmberDim)
+                    }
+                    if (threat.isOrbiting) {
+                        OrbitingBadge(reducedMotion = reducedMotion)
                     }
                 }
 
@@ -1718,7 +1864,14 @@ private fun ThreatFeedCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${threat.vendor} • ${threat.macOrId.take(17)}",
+                        text = if (isAircraft) {
+                            listOfNotNull(
+                                threat.vendor,
+                                HudStatusText.aircraftIdLabel(threat.registration, threat.aircraftType)
+                            ).joinToString(" • ")
+                        } else {
+                            "${threat.vendor} • ${threat.macOrId.take(17)}"
+                        },
                         style = SentinelTextStyles.TelemetryMonoSmall,
                         color = SentinelColors.TextMuted,
                         maxLines = 1,
@@ -1737,7 +1890,10 @@ private fun ThreatFeedCard(
                         if (distLabel != null) {
                             append(" ").append(distLabel)
                         }
-                        if (threat.source != SignalSource.CROWD && threat.source != SignalSource.LOCAL_MAP) {
+                        if (isAircraft) {
+                            HudStatusText.altitudeLabel(threat.altitudeFeet)?.let { append(" • ").append(it) }
+                        }
+                        if (threat.source != SignalSource.CROWD && threat.source != SignalSource.LOCAL_MAP && threat.source != SignalSource.ADSB) {
                             append(" • ${threat.smoothedRssi.roundToInt()} dBm")
                         }
                     }
@@ -1776,7 +1932,7 @@ private fun ThreatFeedCard(
 
             // 1-tap Mute & Lockout buttons
             Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                IconButton(
+                if (!offRoute) IconButton(
                     onClick = onMute,
                     modifier = Modifier.size(48.dp)
                 ) {
@@ -1787,7 +1943,7 @@ private fun ThreatFeedCard(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                if (threat.source != SignalSource.CROWD) {
+                if (threat.source != SignalSource.CROWD && !isAircraft) {
                     IconButton(
                         onClick = onLockout,
                         modifier = Modifier.size(48.dp)

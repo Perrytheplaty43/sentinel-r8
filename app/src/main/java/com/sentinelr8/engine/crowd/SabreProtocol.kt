@@ -156,8 +156,21 @@ object SabreProtocol {
             subtype = type?.uppercase(Locale.US),
             street = obj.string("street_name")?.takeIf { it.isNotBlank() },
             pubMillis = if (reportTs > 0L) reportTs * 1000L else 0L,
-            confirmed = obj.long("confirm_ts") != null || confirmations > 0
+            confirmed = obj.long("confirm_ts") != null || confirmations > 0,
+            headingDegrees = parseHeading(obj.double("heading_deg"))
         )
+    }
+
+    /**
+     * SABRE `heading_deg`: the reported direction of travel, compass degrees. [HEADING_UNKNOWN]
+     * (-720), NaN and anything outside -360..360 mean "no direction"; valid values are normalized
+     * to [0, 360).
+     */
+    fun parseHeading(raw: Double?): Double? {
+        if (raw == null || raw.isNaN() || raw.isInfinite()) return null
+        if (raw == HEADING_UNKNOWN || raw < -360.0 || raw > 360.0) return null
+        val normalized = ((raw % 360.0) + 360.0) % 360.0
+        return if (normalized >= 360.0) 0.0 else normalized
     }
 
     private fun parseObject(data: String?): JsonObject? {

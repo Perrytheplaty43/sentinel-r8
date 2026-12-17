@@ -3,6 +3,7 @@ package com.sentinelr8.engine.intelligence
 import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.SightingRecord
 import com.sentinelr8.domain.model.SignalSource
+import com.sentinelr8.domain.model.ThreatCategory
 
 /**
  * Turns the live threat list into sighting log records (pure Kotlin, unit tested).
@@ -78,7 +79,10 @@ class SightingAccumulator(
             !t.id.startsWith("TEST:") &&
             t.source != SignalSource.CROWD &&
             t.source != SignalSource.LOCAL_MAP &&
-            t.source != SignalSource.UNIDEN_R8
+            t.source != SignalSource.UNIDEN_R8 &&
+            // Aircraft are not fixed RF sites: logging them would feed KnownSiteIndex nonsense positions.
+            t.source != SignalSource.ADSB &&
+            t.category != ThreatCategory.POLICE_AIRCRAFT
 
     private fun toRecord(p: Pending, nowMs: Long, currentLat: Double?, currentLng: Double?): SightingRecord {
         val t = p.threat

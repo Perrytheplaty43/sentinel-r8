@@ -45,6 +45,33 @@ Sentinel R8 fuses up to **3 independent directional tiers** into a Uniden R8-sty
 - **Drive Log CSV (opt-in, off by default):** **Setup → Field Diagnostics** records BLE (at most one line per device per second) and Wi-Fi observations with GPS, speed and crowd/SABRE status. Drive logs are excluded from Android backup and device transfer.
 - **Treat these files as private:** they contain your location and the identifiers of nearby people's devices. Don't post them publicly.
 
+### 5. Smart Same-Road & Same-Direction SABRE Filtering
+Crowd reports on a parallel street or the opposite carriageway are noise. Sentinel R8 keeps only the ones that can affect your drive, using three layers:
+- **Layer A, heading:** the report's SABRE heading is compared with yours. Opposite-direction reports are muted. Crossing ones are muted beyond a short distance, so an intersection report right next to you stays live.
+- **Layer B, normalized road name:** your current road is resolved with Android's `Geocoder` (`CurrentRoadResolver`) and compared with the report's street after `RoadNameNormalizer` canonicalizes both (`Interstate 405` = `I-405 N`, `Northeast 116th Street` = `NE 116th St`). The opposite carriageway is muted, and a different road is muted beyond a short distance.
+- **Layer C, forward corridor:** when no usable road names exist, reports behind you, outside the forward cone, or too far to the side of a corridor that widens with distance are muted.
+- **When unsure, it stays live:** a missed mute costs one callout, but a wrong mute could cost a real police report. While stopped or crawling, with no valid heading, it makes no opposite-direction guesses.
+- **Pre-muted off-route cards:** off-route reports are not discarded. They show on the HUD as muted cards and make no sound.
+- **Geocoder note:** road names need a device `Geocoder` backend (Google Play services) and a network connection. If no road can be resolved, filtering falls back to the heading and corridor layers. Debug with `adb logcat -s CurrentRoadResolver SentinelSabre` and look for `road=`.
+
+### 6. Police Aircraft ADS-B Detection
+- **Live ADS-B feeds:** polls `api.adsb.lol` and falls back to `airplanes.live` if it fails. Both are free, public and need no key.
+- **Curated catalog:** 983 US law-enforcement airframes, bundled in `app/src/main/assets/police_aircraft.csv`. It is built by `tools/build_police_aircraft_catalog.py` from [`sdr-enthusiasts/plane-alert-db`](https://github.com/sdr-enthusiasts/plane-alert-db) and the public FAA aircraft registry. Aircraft are matched by ICAO hex code.
+- **Orbit detection:** an aircraft circling over one spot, the pattern of surveillance or speed-enforcement flights, is flagged separately from one just passing through.
+- **Settings:** **Search Radius**, **Max Altitude Ceiling** and an optional **API key** (sent as `x-api-key`) for a feed that needs one. The key is kept in a separate preferences file that is excluded from Android backup and device transfer.
+- **Attribution:** the catalog is derived from ODbL-licensed data (plane-alert-db). Its attribution and share-alike terms apply to `police_aircraft.csv`.
+- A plane in the air only means the airframe is registered to law enforcement. It doesn't mean enforcement is under way. Debug with `adb logcat -s SentinelAdsb`.
+
+### 7. Floating Mini-HUD Overlay
+A compact, pitch-black HUD that floats over Maps and other apps while Sentinel R8 scans in the background.
+- **Permission:** needs the *Display over other apps* permission (`SYSTEM_ALERT_WINDOW`). Setup asks for it, or run `adb shell appops set com.sentinelr8 SYSTEM_ALERT_WINDOW allow`.
+- **Modes (Setup → Floating Mini-HUD Overlay):** `OFF`, `ALERTS ONLY` (appears only while a threat is active) or `ALWAYS` (stays up while scanning).
+- **Shows:** the R8-style direction arrow, the distance, signal-strength bars and the threat name.
+- **Controls:** drag to reposition. **MUTE** silences the alert shown (one tap). Tapping anywhere else opens Sentinel R8.
+- The overlay is removed when scanning stops.
+
+---
+
 ---
 
 ## Crowd Alerts via SABRE
@@ -61,7 +88,7 @@ Sentinel R8 does not fetch crowd reports itself. It speaks only the open **SABRE
 
 **HUD chip:** `SABRE OK` (plugin answering), `SABRE ?` (plugin installed but not answering Sentinel R8: allow it in the plugin), `SABRE !` (plugin error or stopped answering; the last reports are kept, re-projected, for up to 5 minutes), `NO SABRE` (no plugin installed), `SABRE OFF` (crowd alerts turned off; tap the chip to toggle), plain grey `SABRE` (on, scanner idle).
 
-Debug with `adb logcat -s SentinelSabre`.
+Debug with `adb logcat -s SentinelSabre`. Reports are also filtered to your road and direction of travel (see feature 5).
 
 ---
 

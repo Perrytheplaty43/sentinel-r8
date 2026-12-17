@@ -4,6 +4,7 @@ import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.RelativeDirection
+import com.sentinelr8.domain.model.RouteRelevance
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
 
@@ -21,13 +22,17 @@ import com.sentinelr8.domain.model.ThreatCategory
  *    which works for sparse Wi-Fi routers that never get a direction.
  *  - "Signal lost": [takeLost] reports an announced RF patrol track once when it leaves the active
  *    list; a later re-acquisition starts a new encounter and is announced again.
+ *  - Police aircraft (ADS-B, keyed by ICAO hex): at most one callout per [aircraftCooldownMs],
+ *    then only on escalation; early only when it starts circling or first comes inside 3 miles.
+ *    No Geiger beeps beyond [AIRCRAFT_BEEP_MAX_M].
  */
 class AlertPolicy(
     private val encounterGapMs: Long = 60_000L,
     private val minRepeatMs: Long = 10_000L,
     private val steadyBeepCutoffMs: Long = 30_000L,
     private val passingTransitionMinMs: Long = 4_000L,
-    private val maxTracked: Int = 256
+    private val maxTracked: Int = 256,
+    private val aircraftCooldownMs: Long = 60_000L
 ) {
     private class Encounter(
         var lastSeenMs: Long,
@@ -41,7 +46,9 @@ class AlertPolicy(
         var maxBars: Int = 0,
         var lastEscalationMs: Long,
         var lastThreat: DetectedThreat? = null,
-        var lostAnnounced: Boolean = false
+        var lostAnnounced: Boolean = false,
+        var announcedOrbiting: Boolean = false,
+        var announcedDistanceM: Double? = null
     )
 
     private val encounters = LinkedHashMap<String, Encounter>()
@@ -49,8 +56,10 @@ class AlertPolicy(
     /** Updates encounter state; returns true if the threat should be (re-)announced now. */
     @Synchronized
     fun shouldAnnounce(threat: DetectedThreat, nowMs: Long): Boolean {
+        if (isRouteSuppressed(threat)) return false
         val e = touch(threat, nowMs)
         if (!e.announced) return true
+        if (threat.category == ThreatCategory.POLICE_AIRCRAFT) return shouldReannounceAircraft(threat, e, nowMs)
 
         if (isPatrolCategory(threat.category) &&
             rank(threat.confidence) >= rank(ConfidenceLevel.MEDIUM) &&
@@ -102,12 +111,33 @@ class AlertPolicy(
         e.announcedTrend = threat.trend
         e.announcedConfidence = threat.confidence
         e.announcedDirection = threat.direction.relative
+        e.announcedOrbiting = threat.isOrbiting
+        e.announcedDistanceM = threat.distanceMeters
         e.lastEscalationMs = nowMs
+    }
+
+    private fun shouldReannounceAircraft(threat: DetectedThreat, e: Encounter, nowMs: Long): Boolean {
+        val sinceLast = nowMs - e.announcedAtMs
+        val dist = threat.distanceMeters
+        val becameOrbiting = threat.isOrbiting && !e.announcedOrbiting
+        val cameInside3Mi = dist != null && dist <= AIRCRAFT_CLOSE_M &&
+            (e.announcedDistanceM ?: Double.MAX_VALUE) > AIRCRAFT_CLOSE_M
+        if (becameOrbiting || cameInside3Mi) return sinceLast >= minRepeatMs
+        if (sinceLast < aircraftCooldownMs) return false
+        val confidenceUp = rank(threat.confidence) > rank(e.announcedConfidence)
+        val muchCloser = dist != null && e.announcedDistanceM != null &&
+            e.announcedDistanceM!! - dist >= AIRCRAFT_REANNOUNCE_CLOSER_M
+        return confidenceUp || muchCloser
     }
 
     @Synchronized
     fun beepsAllowed(threat: DetectedThreat, nowMs: Long): Boolean {
+        if (isRouteSuppressed(threat)) return false
         if (threat.direction.relative == RelativeDirection.BEHIND || threat.passed) return false
+        // A distant aircraft gets one chime and a callout, never a Geiger train.
+        if (threat.category == ThreatCategory.POLICE_AIRCRAFT &&
+            (threat.distanceMeters ?: Double.MAX_VALUE) > AIRCRAFT_BEEP_MAX_M
+        ) return false
         val e = touch(threat, nowMs)
         if (threat.trend == ApproachTrend.APPROACHING) return true
         return nowMs - e.lastEscalationMs <= steadyBeepCutoffMs
@@ -133,6 +163,18 @@ class AlertPolicy(
 
     @Synchronized
     fun clear() = encounters.clear()
+
+    companion object {
+        /** 3 miles: inside this a police aircraft may re-announce early and Geiger beeps are allowed. */
+        const val AIRCRAFT_CLOSE_M = 4_828.0
+        const val AIRCRAFT_BEEP_MAX_M = 4_800.0
+        /** After the cooldown, an aircraft is re-announced if it came a mile closer (or confidence rose). */
+        const val AIRCRAFT_REANNOUNCE_CLOSER_M = 1_609.0
+
+        /** Crowd reports off the car's road / direction never speak or beep (shown dimmed only). */
+        fun isRouteSuppressed(threat: DetectedThreat): Boolean =
+            threat.routeRelevance == RouteRelevance.OFF_ROUTE_MUTED
+    }
 
     private fun isPatrolCategory(category: ThreatCategory): Boolean =
         category == ThreatCategory.MOBILE_PATROL_BLE || category == ThreatCategory.MOBILE_PATROL_ROUTER

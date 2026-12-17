@@ -1,0 +1,990 @@
+# Sentinel R8 bundled US law-enforcement aircraft catalog (built 2026-12-16).
+# Sources: sdr-enthusiasts/plane-alert-db (https://github.com/sdr-enthusiasts/plane-alert-db),
+#   (C) SDR-Enthusiasts, Ramon F. Kolb (kx1t) and contributors, Open Database License (ODbL) 1.0;
+#   rows tagged 'FAA registry' come from the FAA Releasable Aircraft Registry (US public domain).
+# This extract is itself made available under the ODbL 1.0: http://opendatacommons.org/licenses/odbl/1.0/
+# 291 plane-alert-db rows + 692 FAA registry rows.
+hex,registration,type,operator,tag
+A00137,N1NJ,A139,New Jersey State Police,plane-alert-db
+A00196,N1SD,AS50,Pinellas County Sheriff,plane-alert-db
+A001A0,N1SP,B429,Delaware State Police,FAA registry
+A002A3,N10CX,C206,Alameda County Sheriff,FAA registry
+A00399,N10NT,AS50,Ontario Police Dept,plane-alert-db
+A003F9,N10SP,B06,Kentucky Dept of Kentucky State Police,FAA registry
+A00504,N100DE,B06,Marshall County Sheriff,FAA registry
+A00A21,N101TN,C208,Hillsborough County Sheriff,FAA registry
+A00A25,N101TS,PC12,Hillsborough County Sheriff,FAA registry
+A00D2A,N102LP,C182,Washington State Patrol,FAA registry
+A00FA3,N1028S,B407,St Johns County Sheriff,FAA registry
+A010AF,N103JP,B407,Jacksonville Sheriff,FAA registry
+A0127D,N1032F,B06,Washoe County Sheriff,FAA registry
+A018E5,N105SP,C182,Ct State Police,FAA registry
+A02053,N107SP,C182,Connecticut State Police,FAA registry
+A02566,N1084X,B06,Jefferson County Sheriff,FAA registry
+A02598,N1086B,R44,Alaska Dept of Public Safety,FAA registry
+A0263F,N109BC,EC35,Broward County Sheriff,FAA registry
+A026A2,N109FB,A109,Phoenix Police Dept,plane-alert-db
+A026E0,N109HP,C208,Florida Highway Patrol,plane-alert-db
+A028C4,N1092C,R44,Alaska Dept of Public Safety,FAA registry
+A02B6E,N11SD,SR22,Harris County Sheriff's Office,plane-alert-db
+A02B78,N11SP,B407,New York State Police,FAA registry
+A02CB3,N110FC,B06,Brevard County Sheriff,FAA registry
+A02DC7,N110SD,UH1,Pinal County Sheriff's Office,plane-alert-db
+A030C3,N111JS,B06,Livingston Parish Sheriff,FAA registry
+A03188,N111SP,B06,Michigan State Police,FAA registry
+A0340C,N112EG,B06,Alachua County Sheriff,FAA registry
+A0353F,N112SP,C182,Minnesota Dept of Public Safety,FAA registry
+A03726,N1128W,C206,Florida Dept of Law Enforcement,FAA registry
+A03815,N113HP,C182,Ohio State Highway Patrol,FAA registry
+A038A1,N113PD,B06,Brevard County Sheriff,FAA registry
+A03B59,N114CZ,C182,Minnesota State Patrol Division,FAA registry
+A03E97,N1148Z,B06,Osceola County Sheriff,FAA registry
+A04064,N115SP,SR22,Minnesota State Patrol,FAA registry
+A046C3,N117FT,B06,LA Paz County Sheriff,FAA registry
+A04B7F,N118SD,B06,Pinal County Sheriff's Office,plane-alert-db
+A04B89,N118SP,B407,Minnesota State Patrol,FAA registry
+A04EE5,N119NY,A119,New York Dept of Environmental Protection Police,FAA registry
+A05216,N12HP,C182,Ohio State Highway Patrol,FAA registry
+A05293,N12NP,B06,N J Police,FAA registry
+A052F7,N12SP,B430,New York State Police,plane-alert-db
+A053E1,N120BX,B06,Baxter County Sheriff,FAA registry
+A054F5,N120NY,A119,New York Dept of Environmental Protection Police,FAA registry
+A05916,N121TD,BE20,Alabama Law Enforcement Agency,FAA registry
+A06006,N123NC,B06,North Carolina Highway Patrol,plane-alert-db
+A0642C,N124SP,SR22,Minnesota State Patrol,FAA registry
+A0644D,N124TX,AS50,Texas Department of Public Safety,plane-alert-db
+A064FB,N1240W,EC20,Austin Police Dept,plane-alert-db
+A06653,N125AP,AS50,Austin Police,FAA registry
+A06CCE,N1263S,C182,Alabama Law Enforcement Agency,FAA registry
+A076B5,N129SD,H500,Desoto County Sheriff,FAA registry
+A076BF,N129SP,UH1,New York State Police,FAA registry
+A07A6C,N13SD,H500,Snohomish County Sheriff,FAA registry
+A07C86,N130PR,BE58,Puerto Rico Police Dept,plane-alert-db
+A0807C,N131SD,B06,Benton County Sheriff,FAA registry
+A08577,N1323Y,C208,Alaska Dept of Public Safety,FAA registry
+A08BA1,N134SD,B06,Benton County Sheriff,FAA registry
+A0944D,N1363S,C182,Alabama Law Enforcement Agency,FAA registry
+A095EF,N137HP,GA8,California Highway Patrol,FAA registry
+A0967B,N137PD,B407,Puerto Rico Police Dept,plane-alert-db
+A09A32,N138PD,B407,Puerto Rico Police Dept,plane-alert-db
+A09C14,N1386A,PA18,Alaska Dept of Public Safety Alaska Wildlife Troopers,FAA registry
+A09D5D,N139HP,GA8,California Highway Patrol,FAA registry
+A09DE9,N139PD,B407,Puerto Rico Police Dept,plane-alert-db
+A0A1EB,N14SD,UH1,Lake County Sheriff,FAA registry
+A0A36D,N140HP,GA8,California Highway Patrol,plane-alert-db
+A0ABB1,N142SC,H500,Spartanburg County Sheriff,FAA registry
+A0ACF4,N1423W,C206,Maricopa County Sheriff,plane-alert-db
+A0B5A2,N145DV,EC45,Las Vegas Metropolitan Police,FAA registry
+A0B693,N145PL,C206,Alaska Dept of Public Safety,FAA registry
+A0B702,N145TX,EC45,Texas Department of Public Safety,plane-alert-db
+A0CEA3,N151HP,B06,Montana Highway Patrol,FAA registry
+A0CF3B,N151PR,B06,Citrus County Sheriff,FAA registry
+A0D049,N1510L,B06,Dallas Police Dept,plane-alert-db
+A0D611,N153HP,GA8,California Highway Patrol,FAA registry
+A0D69D,N153PD,B06,Anne Arundel County Police,FAA registry
+A0D6E8,N153SD,B06,Jackson County Sheriff,plane-alert-db
+A0DA53,N154PC,B06,Putnam County Sheriff,FAA registry
+A0DA54,N154PD,B06,Anne Arundel County Police,FAA registry
+A0DA9C,N154SA,B06,Alabama Law Enforcement Agency,FAA registry
+A0DB11,N154WT,H60,Charlotte County Sheriff,FAA registry
+A0DCDA,N155AZ,C182,Coconino County Sheriff,FAA registry
+A0DE53,N155SA,B06,Alabama Law Enforcement Agency,FAA registry
+A0DE56,N155SD,B06,Jackson County Sheriff,FAA registry
+A0E136,N156HP,GA8,California Highway Patrol,FAA registry
+A0E5C1,N157SA,B06,Alabama Law Enforcement Agency,FAA registry
+A0E760,N1576F,H500,Houston Police Department,plane-alert-db
+A0E834,N158DB,B429,Palm Beach County Sheriff,FAA registry
+A0E8E6,N158LE,B06,Collier County Sheriff,FAA registry
+A0E93D,N158PS,B06,Greenville County Sheriff,FAA registry
+A0E978,N158SA,B06,Alabama Law Enforcement Agency,FAA registry
+A0EC5B,N159HP,GA8,California Highway Patrol,FAA registry
+A0ECE7,N159PD,B429,Puerto Rico Police Dept,plane-alert-db
+A0ED2F,N159SA,B06,Alabama Law Enforcement Agency,FAA registry
+A0F0F3,N16SP,B407,New York State Police,FAA registry
+A0F33F,N160SA,B06,Alabama Law Enforcement Agency,FAA registry
+A0F47B,N1603M,AS50,San Antonio Police Dept,plane-alert-db
+A0FABE,N162ST,BE9L,Michigan State Police,plane-alert-db
+A1016B,N164K,B06,Memphis Police,FAA registry
+A1058A,N165PD,B429,Puerto Rico Police Dept,plane-alert-db
+A10AEC,N1664R,C182,Montana Highway Patrol Division,FAA registry
+A10BB2,N167AC,B06,Alachua County Sheriff,FAA registry
+A110AF,N168PD,B429,Puerto Rico Police Dept,plane-alert-db
+A11791,N17HP,C182,Ohio State Highway Patrol,FAA registry
+A11872,N17SP,B407,New York State Police,FAA registry
+A11E2D,N171PD,EC45,Suffolk County Police Dept,plane-alert-db
+A11E75,N171SA,B06,Alabama Law Enforcement Agency,FAA registry
+A11E82,N171SP,C182,Iowa - Iowa State Patrol,FAA registry
+A123F3,N1727L,T206,Texas Department of Public Safety,plane-alert-db
+A125E3,N173SA,B06,Alabama Law Enforcement Agency,FAA registry
+A127E1,N17386,C206,Oregon State Police,FAA registry
+A1299C,N174SC,AS50,Seminole County Sheriff's Office,plane-alert-db
+A129A7,N174SP,UH1,New York State Police,FAA registry
+A129AB,N174ST,C206,Michigan State Police,FAA registry
+A12B3E,N1746L,C206,Nebraska State Patrol,FAA registry
+A12C8B,N175JC,TBM7,Sacramento County Sheriff,FAA registry
+A12D53,N175SC,AS50,Seminole County Sheriff's Office,plane-alert-db
+A1310A,N176SC,AS50,Seminole County Sheriff,FAA registry
+A13ED3,N18FC,B06,Florence County Sheriff,FAA registry
+A13F10,N18HP,C182,Ohio State Highway Patrol,FAA registry
+A13FF1,N18SP,B407,New York State Police,FAA registry
+A1423F,N180SC,B06,St Clair County Sheriff,FAA registry
+A1441C,N1808,H500,Gwinnett County Police Dept,plane-alert-db
+A145F7,N181SD,UH1,Orange County Sheriff,FAA registry
+A1485F,N182CU,C182,Alabama Law Enforcement Agency,FAA registry
+A14962,N182PC,C182,Pickens County Sheriff,FAA registry
+A14D65,N183SD,AS50,Orange County Sheriff,FAA registry
+A154D3,N185SD,AS50,Orange County Sheriff,FAA registry
+A155AC,N1850W,B06,Santa Barbara County Sheriff,FAA registry
+A155BB,N1851A,PA31,Placer County Sheriff,FAA registry
+A15A0E,N1865S,C310,Pima County Sheriff Air Unit,FAA registry
+A15D4B,N1872,B06,Putnam County Sheriff Ofice,FAA registry
+A162E6,N189JC,C206,Tulare County Sheriff,FAA registry
+A1668F,N19HP,C182,Ohio State Highway Patrol,FAA registry
+A16770,N19SP,UH1,New York State Police,FAA registry
+A16AED,N1903A,B407,Dale County Sheriff,FAA registry
+A16D1E,N191NR,AS50,Maryland Natural Resources Police,FAA registry
+A16DA1,N191TX,AS50,Texas Department of Public Safety,plane-alert-db
+A16E5D,N1911,B06,Washoe County Sheriff,FAA registry
+A174EE,N193SP,C172,Indiana State Police,FAA registry
+A18618,N198CC,B06,Coffee County Sheriff,FAA registry
+A189CF,N199CC,B06,Coffee County Sheriff,FAA registry
+A18E86,N2NJ,B06,New Jersey State Police,plane-alert-db
+A18EE5,N2SD,AS50,Pinellas County Sheriff,FAA registry
+A19148,N20SP,B430,New York State Police,FAA registry
+A192C0,N200HP,C206,Oklahoma Dept of Public Safety,FAA registry
+A19346,N200NY,BE20,New York State Police,plane-alert-db
+A19758,N201SP,PC12,Colorado State Patrol,FAA registry
+A19A2E,N202HP,C208,California Highway Patrol,FAA registry
+A19B0F,N202SP,C182,Colorado State Patrol,FAA registry
+A19EC6,N203SP,C182,Colorado State Patrol,FAA registry
+A1A29E,N204TX,AS50,Texas Department of Public Safety,plane-alert-db
+A1A528,N205FW,UH1,Pasco Sheriff,FAA registry
+A1A595,N205LE,UH1,Collier County Sheriff,FAA registry
+A1A62A,N205SD,UH1,Ventura County Sheriff,FAA registry
+A1A674,N205VC,UH1,Ventura County Sheriff,FAA registry
+A1A86D,N206BG,B06,Merced County Sheriff,FAA registry
+A1A95C,N206LW,B06,Stanislaus County Sheriff,FAA registry
+A1A990,N206NY,B06,New York Police Dept,plane-alert-db
+A1AA2B,N206VC,B06,Ventura County Sheriff,FAA registry
+A1ACB5,N207HB,BE20,Washington State Patrol,FAA registry
+A1AE80,N2071A,B06,Benton County Sheriff,FAA registry
+A1AF93,N20786,C185,Alaska Dept of Public Safety,FAA registry
+A1B4BB,N209PD,GA8,Modesto Police,FAA registry
+A1B5FD,N2091R,H500,El Paso Police,FAA registry
+A1BB5E,N210VA,KODI,Virginia State Police,FAA registry
+A1BDCC,N211FX,B429,Fairfax County Police,plane-alert-db
+A1BEC9,N211S,C206,Kane County Sheriff,FAA registry
+A1BED4,N211SL,R66,Polk County Sheriff,FAA registry
+A1C0AA,N2118A,C206,South Dakota Highway Patrol,FAA registry
+A1C178,N212FL,B06,Osceola County Sheriff,FAA registry
+A1C183,N212FX,B429,Fairfax County Police,plane-alert-db
+A1C5A4,N213LC,B06,Lake County Sheriff,FAA registry
+A1C95B,N214LC,B06,Lake County Sheriff,FAA registry
+A1C9F0,N214SB,BE20,San Bernardino County Sheriff,FAA registry
+A1CBC9,N21475,C182,Austin Police,FAA registry
+A1CD12,N215LC,B06,Lake County Sheriff,FAA registry
+A1CDA8,N215SC,B06,Spokane County Sheriff,FAA registry
+A1CDD4,N215TX,C208,Texas Department of Public Safety,plane-alert-db
+A1D296,N2163J,C182,Portland Police Bureau,plane-alert-db
+A1D75B,N218BH,B407,Osceola County Sheriff,FAA registry
+A1D7B9,N218FB,B06,Fort Bend County Sheriff,FAA registry
+A1D9C2,N2181N,C182,Oregon State Police,FAA registry
+A1DA3B,N21844,B412,Los Angeles Police Dept,plane-alert-db
+A1DB12,N219BH,B407,Osceola County Sheriff,FAA registry
+A1DB34,N219CS,C206,Florida Dept of Law Enforcement,FAA registry
+A1DCB0,N219TX,PC12,Texas Department of Public Safety,plane-alert-db
+A1DFFB,N22PP,B412,United States Park Police,plane-alert-db
+A1E24A,N220PD,H500,Oakland Police,FAA registry
+A1E29F,N220SP,B06,Kentucky State Police,plane-alert-db
+A1ECAF,N223FM,B407,Texas Department of Public Safety,plane-alert-db
+A1F0C0,N224KB,B06,Pasadena Police Dept,plane-alert-db
+A1F17B,N224SP,UH1,New York State Police,FAA registry
+A1F496,N225LH,BE20,Alabama Law Enforcement Agency,FAA registry
+A1F4DD,N225PD,B06,Baton Rouge Police Dept,plane-alert-db
+A1F894,N226PD,AS50,Anaheim Police Dept,plane-alert-db
+A1FC32,N227ND,AS50,Hillsborough County Sheriff,plane-alert-db
+A1FCA0,N227SP,SR22,Iowa State Patrol,FAA registry
+A1FCC1,N227TX,AS50,Texas Department of Public Safety,plane-alert-db
+A1FFB4,N228LA,AS50,Los Angeles Police Dept,plane-alert-db
+A2036B,N229LA,AS50,Los Angeles Police Dept,plane-alert-db
+A208D5,N230DK,B407,Georgia Dept of Public Safety,FAA registry
+A2099B,N230MH,B06,Livingston Parish Sheriff,FAA registry
+A20DD5,N231SP,C182,Iowa State Patrol,FAA registry
+A21095,N232GS,B06,Greenville County Sheriff,FAA registry
+A2144C,N233GS,C182,Greenville County Sheriff,FAA registry
+A2147B,N233JP,UH1,Las Vegas PD,plane-alert-db
+A2256B,N2374F,AS50,Houston Police Dept,plane-alert-db
+A22904,N2383L,C206,Nebraska State Patrol,FAA registry
+A22B45,N239PS,B06,Pasadena Police,FAA registry
+A22E63,N24HP,C182,Yolo County/yolo County Sheriff,FAA registry
+A22F44,N24SP,BE20,Kentucky State Police,plane-alert-db
+A23148,N240PD,B505,Omaha Police,FAA registry
+A23268,N2400S,PA18,Alaska Dept of Public Safety,FAA registry
+A23C21,N243LC,B06,Limestone County Sheriff,FAA registry
+A23CE3,N243TX,PC12,Texas Department of Public Safety,plane-alert-db
+A23FD8,N244LC,B06,Limestone County Sheriff,FAA registry
+A2421B,N2446X,C206,Washington State Patrol,FAA registry
+A2467E,N246CC,C206,Alaska Dept of Public Safety,FAA registry
+A24ABD,N247HP,C208,California Highway Patrol,FAA registry
+A255E2,N25HP,C182,Florida Highway Patrol,plane-alert-db
+A257BE,N250CP,B06,Cullman Police Dept,plane-alert-db
+A25F54,N252ED,B06,Florida Dept of Law Enforcement,FAA registry
+A26A38,N255BP,B06,Victoria County Sheriff,FAA registry
+A26BA5,N255SD,EC20,Sacramento County Sheriff,FAA registry
+A275B6,N258FC,B06,Florence County Sheriff,FAA registry
+A27635,N258LE,B06,Collier County Sheriff,FAA registry
+A276B0,N258RC,B06,Martin County Sheriff,FAA registry
+A2791B,N259BW,T206,Pinal County Sheriff's Office,plane-alert-db
+A2796C,N259FB,B06,Fort Bend County Sheriff,FAA registry
+A27E80,N26VA,B407,Virginia State Police,plane-alert-db
+A28676,N262AL,C182,Dale County Sheriff,FAA registry
+A2876A,N262LE,B06,Dale County Sheriff,FAA registry
+A287FF,N262SD,H500,Cullman Police,FAA registry
+A28ADF,N263HP,C208,California Highway Patrol,FAA registry
+A28B21,N263LE,B06,Dale County Sheriff,FAA registry
+A28B9C,N263RC,C206,Richland County Sheriff,FAA registry
+A28ED8,N264LE,B06,Dale County Sheriff,FAA registry
+A28F6C,N264SC,B06,St Clair County Sheriff,FAA registry
+A291AC,N265BC,EC45,Broward County Sheriff,FAA registry
+A292EA,N265PW,GA8,San Bernardino County Sheriff,FAA registry
+A296DB,N266SD,EC20,Sacramento County Sheriff,FAA registry
+A299BB,N267HP,C172,Florida Highway Patrol,plane-alert-db
+A299F9,N267LA,AS50,Los Angeles Police Dept,plane-alert-db
+A29CD1,N268BC,EC45,Broward County Sheriff,FAA registry
+A29D03,N268DC,B06,Dale County Sheriff,FAA registry
+A29D72,N268HP,T206,Florida Highway Patrol,plane-alert-db
+A2A20A,N269SP,UH1,Louisiana State Police,FAA registry
+A2B25E,N273HP,C208,California Highway Patrol,FAA registry
+A2B331,N273S,R44,Alaska Dept of Public Safety,FAA registry
+A2B98C,N275F,C206,Alaska Dept of Public Safety,FAA registry
+A2C211,N277SD,EC20,Sacramento County Sheriff,FAA registry
+A2C518,N278KC,H500,Cullman Police Dept,plane-alert-db
+A2C934,N279PD,B505,Sacramento Police Dept,plane-alert-db
+A2CC9E,N28LB,AS50,Long Beach Police Dept,plane-alert-db
+A2CD7E,N28VA,B412,Virginia State Police,FAA registry
+A2D68A,N282MP,B06,Pasco County Sheriff,FAA registry
+A2D707,N282SP,B06,Kentucky State Police,FAA registry
+A2DABE,N283SP,B06,Kentucky State Police,FAA registry
+A2DCDA,N284AC,B06,Alachua County Sheriff,FAA registry
+A2DDF8,N284MP,B06,Pasco County Sheriff,FAA registry
+A2DE75,N284SP,B407,Kentucky State Police,FAA registry
+A2E22C,N285SP,B429,Kentucky State Police,FAA registry
+A2E522,N286JW,B06,Citrus County Sheriff,FAA registry
+A2E566,N286MP,B06,City of Columbus Division of Police,plane-alert-db
+A2EC85,N288JK,EC20,Sacramento County Sheriff,FAA registry
+A2F1E5,N2891,B429,Sarasota County Sheriff,FAA registry
+A2F41D,N29LB,AS50,Long Beach Police Dept,plane-alert-db
+A30842,N295CC,B06,Clayton County Police Dept,plane-alert-db
+A308CD,N295HS,B06,Brevard County Sheriff,FAA registry
+A30BF9,N296CC,B06,Clayton County Police,FAA registry
+A30D0D,N296PD,AS50,Philadelphia Police,FAA registry
+A31021,N297GR,B06,Walker County Sheriff,FAA registry
+A310C4,N297PD,AS50,Philadelphia Police,FAA registry
+A313D8,N298GR,B06,Walker County Sheriff,FAA registry
+A31744,N299DR,H500,Kings County Sheriff,FAA registry
+A3178F,N299GR,B06,Walker County Sheriff,FAA registry
+A317CD,N299KC,C206,Kings County Sheriff,FAA registry
+A31A6A,N2998S,B06,Dale County Sheriff,FAA registry
+A31BD5,N3NJ,A139,New Jersey State Police,plane-alert-db
+A31BE9,N3PD,EC45,Suffolk County Police,FAA registry
+A31E37,N30NT,AS50,Ontario Police Dept,plane-alert-db
+A31ED5,N30VA,B407,Virginia State Police,FAA registry
+A3209A,N300PC,B06,Putnam County Sheriff,FAA registry
+A3249D,N301SD,H500,Harrison County Sheriff,FAA registry
+A324C0,N301TP,AS50,Tulsa Police Dept,plane-alert-db
+A32877,N302TP,AS50,Tulsa Police Dept,plane-alert-db
+A32B2C,N303HF,MD52,Honolulu Police Dept,plane-alert-db
+A32C0B,N303SD,C182,Harris County Sheriff,FAA registry
+A32F4F,N304MP,AS50,Miami-Dade Sheriff,FAA registry
+A32F77,N304PD,B06,Tucson Police,FAA registry
+A32FC2,N304SD,B06,Harrison County Sheriff,FAA registry
+A3323A,N305DK,C206,Washington State Patrol,plane-alert-db
+A33306,N305MP,AS50,Miami-Dade Sheriff,FAA registry
+A3335F,N305RC,C182,Washington State Patrol,FAA registry
+A33377,N305SB,UH1,San Bernardino County Sheriff,FAA registry
+A3364D,N306HB,B06,Wayne County Sheriff,FAA registry
+A336BD,N306MP,AS50,Miami-Dade Sheriff,FAA registry
+A336E5,N306PD,B06,Tucson Police,FAA registry
+A3372E,N306SB,B412,San Bernardiino County Sheriff,FAA registry
+A33A74,N307MP,AS50,Miami-Dade Sheriff,FAA registry
+A33AE5,N307SB,UH1,San Bernardino County Sheriff,FAA registry
+A33DBB,N308HB,B06,Robeson County Sheriff,FAA registry
+A33E07,N308LC,B06,Leon County Sheriff,FAA registry
+A33E2B,N308MP,AS50,Miami-Dade Sheriff,FAA registry
+A33E9C,N308SB,B412,San Bernardino County Sheriff,FAA registry
+A341E2,N309MP,AS50,Miami-Dade Sheriff,FAA registry
+A34B45,N311HP,C182,Ohio State Highway Patrol,FAA registry
+A34CB1,N311YC,B06,Yellowstone County Sheriff,FAA registry
+A34FD3,N312SD,AS50,Harris County Sheriff's Office,plane-alert-db
+A34FE1,N312ST,B407,Michigan State Police,FAA registry
+A3524F,N313DP,B407,San Diego County Sheriff,FAA registry
+A355C9,N314BC,B06,Brunswick County Sheriff,FAA registry
+A3566A,N314HP,AS50,California Highway Patrol,plane-alert-db
+A35E18,N316LC,B06,Pasco County Sheriff,FAA registry
+A36111,N317CN,UH1,Pasco Sheriff,FAA registry
+A3639B,N3173H,B06,Alabama Law Enforcement Agency,FAA registry
+A36811,N3188Z,B06,Fulton County Police Headquarters,FAA registry
+A3693D,N319LC,B06,Pasco County Sheriff,FAA registry
+A36968,N319MW,B407,San Diego County Sheriff,FAA registry
+A378BB,N32240,UH1,Ventura County Sheriff,FAA registry
+A37A70,N323LA,AS50,Los Angeles Police Dept,plane-alert-db
+A384D7,N326CL,R44,Alaska Dept of Public Safety,FAA registry
+A385E3,N326PD,AS50,Anaheim Police Dept,plane-alert-db
+A3917E,N329TX,AS50,Texas Department of Public Safety,plane-alert-db
+A39552,N33VA,KODI,Virginia State Police,FAA registry
+A3961D,N330DC,B06,Coweta County Sheriff,FAA registry
+A39718,N330PD,H269,Oakland Police,FAA registry
+A39D3F,N332AB,H500,Kansas City Police Dept,plane-alert-db
+A3A9F4,N335SB,HUSK,Park County Sheriff,FAA registry
+A3B51B,N338SD,AS50,Erie County Sheriff,FAA registry
+A3B8D2,N339SD,AS50,Erie County Sheriff,FAA registry
+A3BAD1,N3399,B06,Indianapolis PD,plane-alert-db
+A3BCD1,N34VA,B407,Virginia State Police,FAA registry
+A3BE97,N340PD,B505,Omaha Police,FAA registry
+A3C1C2,N341HP,AS50,California Highway Patrol,plane-alert-db
+A3C6E5,N342YC,B06,Yellowstone County Sheriff,FAA registry
+A3E372,N35LD,B06,Mississippi County Sheriff,FAA registry
+A3E5EE,N350MP,AS50,Memphis Police Dept,plane-alert-db
+A3E5F1,N350MS,AS50,Mississippi Dept of Public Safety,FAA registry
+A3E758,N3501R,C206,Stanislaus County Sheriff,FAA registry
+A3E903,N351FB,EC20,Phoenix Police Dept,plane-alert-db
+A3ECBA,N352FB,AS50,Phoenix Police Dept,plane-alert-db
+A3ED84,N352PD,AS50,Suffolk County Police Dept,plane-alert-db
+A3F071,N353FB,AS50,Phoenix Police Dept,plane-alert-db
+A3F4F2,N354PD,AS50,Suffolk County Police Dept,plane-alert-db
+A3F542,N354SJ,B06,Sacramento Police,FAA registry
+A3F547,N354SP,B407,Louisiana State Police,FAA registry
+A3F68B,N35438,C206,Kern County Sheriff,FAA registry
+A3F7BC,N355DS,B06,Desoto Parish Sheriff,FAA registry
+A3F8FE,N355SP,B407,Louisiana State Police,FAA registry
+A3FC14,N356LC,EC20,Lake County Sheriff's Department,plane-alert-db
+A3FCB5,N356SP,UH1,Louisiana Dept of Public Safety,FAA registry
+A3FF4D,N357FB,AS50,Phoenix Police Dept,plane-alert-db
+A4006C,N357SP,B06,Louisiana State Police,FAA registry
+A406BB,N359FB,AS50,Phoenix Police Dept,plane-alert-db
+A40B91,N36SP,LJ35,Kentucky State Police,plane-alert-db
+A40BCF,N36VA,B407,Virginia State Police,FAA registry
+A41146,N361NY,B350,New York State Police,FAA registry
+A411C2,N361TX,AS50,Texas Department of Public Safety,plane-alert-db
+A423CA,N366NH,C182,New Hampshire Dept of Safety State Police,FAA registry
+A42434,N366SP,B407,New Hampshire State Police,FAA registry
+A42EBA,N369LE,H500,Oxford Alabama Police,FAA registry
+A43488,N370HP,AS50,Oklahoma Dept of Public Safety,FAA registry
+A437D9,N371DM,BL8,Bakersfield Police,FAA registry
+A43834,N371HC,B06,Henry County Sheriff,FAA registry
+A43FA2,N373HC,B06,Henry County Sheriff,FAA registry
+A44021,N373NE,B505,Nebraska State Patrol,FAA registry
+A46018,N381MD,A139,Maryland State Police,plane-alert-db
+A463CF,N382MD,A139,Maryland State Police,plane-alert-db
+A46786,N383MD,A139,Maryland State Police,plane-alert-db
+A46811,N383ST,B407,Michigan State Police,plane-alert-db
+A46B3D,N384MD,A139,Maryland State Police,plane-alert-db
+A46EF4,N385MD,A139,Maryland State Police,plane-alert-db
+A472AB,N386MD,A139,Maryland State Police,plane-alert-db
+A47662,N387MD,A139,Maryland State Police,plane-alert-db
+A47A19,N388MD,A139,Maryland State Police,plane-alert-db
+A47DD0,N389MD,A139,Maryland State Police,plane-alert-db
+A483E0,N390MD,A139,Maryland State Police,plane-alert-db
+A48467,N390SP,BE20,Arkansas State Police,FAA registry
+A49F5C,N3971Y,C210,Limestone County Sheriff,FAA registry
+A49F6F,N3972G,C206,Merced County Sheriff,FAA registry
+A4A924,N4NJ,B06,New Jersey State Police,FAA registry
+A4ABDA,N40SB,BE20,San Bernadino County Sheriff,FAA registry
+A4AC24,N40VA,B412,Virgina State Police,FAA registry
+A4B107,N401H,B407,St Johns County Sheriff,FAA registry
+A4B187,N401NC,B429,North Carolina Highway Patrol,plane-alert-db
+A4B1F6,N401SP,B06,Connecticut State Police,FAA registry
+A4B4DA,N402JC,AS50,Jefferson County Sheriff,FAA registry
+A4B558,N402PD,B407,Omaha Police Dept,plane-alert-db
+A4B5AD,N402SP,B06,Connecticut State Police,FAA registry
+A4BCAC,N404NC,B407,North Carolina Highway Patrol,plane-alert-db
+A4C063,N405NC,B407,North Carolina Highway Patrol,plane-alert-db
+A4C0F3,N405TX,AS50,Texas Department of Public Safety,plane-alert-db
+A4C41A,N406NC,B407,North Carolina State Highway Patrol,plane-alert-db
+A4C434,N406PD,B407,Charlotte-Mecklenburg Police,FAA registry
+A4C72A,N407FL,B407,Sarasota County Sheriff,FAA registry
+A4C785,N407KB,B407,Orange County Sheriff's Office,plane-alert-db
+A4C794,N407KS,B407,King County Sheriff,FAA registry
+A4C7A8,N407LM,B407,Orange County Sheriff,FAA registry
+A4C7D1,N407NC,B407,NC Highway Patrol,FAA registry
+A4C7D9,N407NL,B407,Orange County Sheriff,FAA registry
+A4C7E5,N407NY,B407,New York Police Dept,plane-alert-db
+A4C833,N407SA,B407,Alabama Law Enforcement Agency,FAA registry
+A4C843,N407SS,B407,Indiana State Police,FAA registry
+A4CBA2,N408PD,AS50,San Jose Police,plane-alert-db
+A4CBED,N408SD,EC20,Santa Clara County Sheriff,FAA registry
+A4D240,N41EW,B06,Memphis Police Dept,plane-alert-db
+A4D98E,N411TP,B407,Tampa Police Dept,plane-alert-db
+A4DB92,N412AD,B412,Georgia Dept of Public Safety,FAA registry
+A4DC0B,N412F,B412,Houston Police Dept,plane-alert-db
+A4DCD7,N412PD,B412,New York Police Dept,plane-alert-db
+A4DD4D,N412TX,B412,Bernailillo County Sheriff,FAA registry
+A4DD6C,N412VC,B412,Ventura County Sheriff,FAA registry
+A4E019,N413JM,AS50,Hillsborough County Sheriff,FAA registry
+A4E445,N414PD,B412,New York Police Dept,plane-alert-db
+A4E940,N4151T,PA18,Alaska Dept of Public Safety,FAA registry
+A4FB3C,N42WB,P210,Mesa Police Dept,plane-alert-db
+A4FC9E,N420LE,EN48,LA IMPACT Police Dept,plane-alert-db
+A4FE7C,N42033,C172,Alaska Dept of Public Safety,FAA registry
+A500F4,N421SP,H500,Kentucky State Police,FAA registry
+A50351,N422CT,B407,King County Sheriff,FAA registry
+A50456,N422PD,B412,New York Police Dept,plane-alert-db
+A50E9F,N425EJ,C182,Portland Police Bureau,FAA registry
+A50EFD,N425JC,B06,Jackson County Sheriff,FAA registry
+A50F7B,N425PD,B06,Jackson Police Dept,plane-alert-db
+A515AC,N427AM,C182,Oregon State Police,FAA registry
+A5173E,N427SP,B430,New York State Police,FAA registry
+A52259,N43SD,AS50,Pinellas County Sheriff,FAA registry
+A52353,N430CC,B407,Charleston County Sheriff,FAA registry
+A52431,N430M,C182,Louisiana State Police,FAA registry
+A52461,N430NY,B430,New York State Police,plane-alert-db
+A524BC,N430SP,B430,New York State Police,plane-alert-db
+A524DD,N430TX,C208,Texas Department of Public Safety,plane-alert-db
+A52BCF,N432NY,B430,New York State Police,plane-alert-db
+A534D3,N4343Z,PA18,Hood River County Sheriff,plane-alert-db
+A53EB0,N437SA,SKY ARROW 60,Suffolk County Sheriff,FAA registry
+A54F9D,N441PD,R44,Baton Rouge Police,FAA registry
+A55354,N442PD,R44,Desoto Parish Sheriff,FAA registry
+A57161,N45SP,UH1,Kentucky State Police,FAA registry
+A58241,N454PD,EC45,Suffolk County Police,FAA registry
+A582A3,N454TB,B350,Texas Department of Public Safety,plane-alert-db
+A585F8,N455PD,B407,Charlotte Mecklenburg Police,FAA registry
+A598E0,N46SP,H500,Kentucky State Police,FAA registry
+A5A0A4,N4617E,C182,Michigan State Police,FAA registry
+A5B045,N466DW,B407,Georgia Dept of Public Safety,FAA registry
+A5E9ED,N480PQ,EN48,Plaquemines Parish Sheriff's Office,plane-alert-db
+A5EDCA,N481RC,B06,Orange County Sheriff,FAA registry
+A6034B,N487HB,AS50,Butte County Sheriff,FAA registry
+A6066D,N488BC,B06,Butte County Sheriff,FAA registry
+A6165B,N4911S,B06,Santa Barbara County Sheriff,FAA registry
+A62A7D,N497E,B06,Kern County Sheriff,FAA registry
+A63673,N5NJ,A139,New Jersey State Police,plane-alert-db
+A638D5,N50NT,AS50,Ontario Police Dept,plane-alert-db
+A63A68,N500EV,H500,Snohomish County Sheriff,FAA registry
+A63B83,N500SC,B407,South Carolina Law Enforcement Division,FAA registry
+A63B9F,N500TF,C172,Jefferson County Sheriff,FAA registry
+A63E64,N501HP,H500,Honolulu Police Dept,plane-alert-db
+A63E80,N501JS,B06,Shelby County Sheriff,FAA registry
+A63EC8,N501MP,C172,Mesa Police Dept,plane-alert-db
+A63F2A,N501RM,H500,Pasadena Police,FAA registry
+A63F65,N501TW,B06,Anderson County Sheriff,FAA registry
+A6421B,N502HP,H500,Honolulu Police Dept,plane-alert-db
+A642F9,N502SL,H500,Sc Law Enforcement Division,FAA registry
+A64662,N503PH,AS50,Miami Dade Police Dept,plane-alert-db
+A64989,N504HP,PC12,Florida Highway Patrol,plane-alert-db
+A64A67,N504SL,H500,South Carolina Law Enforcement Division,FAA registry
+A64D15,N505FW,B505,Fort Worth Police Dept,plane-alert-db
+A64D34,N505HB,B505,Butte County Sheriff,FAA registry
+A64DA4,N505MP,H500,Mesa Police Dept,plane-alert-db
+A64E14,N505SA,SB7,New Mexico State Police,plane-alert-db
+A64E48,N505UC,CCX-2000,Utah County Sheriff,FAA registry
+A65150,N506MC,B407,Manatee County Sheriff,FAA registry
+A6515B,N506MP,H500,Mesa Police Dept,plane-alert-db
+A65512,N507MP,H500,Mesa Police Dept,plane-alert-db
+A6558F,N507SP,B407,Indiana State Police,FAA registry
+A65946,N508SP,B407,Louisiana State Police,FAA registry
+A65BBE,N509DV,B505,Spokane County Sheriff,FAA registry
+A65C38,N509JS,UH1,Spokane County Sheriff,FAA registry
+A65CF2,N509SC,B06,Spokane County Sheriff,FAA registry
+A65FCB,N51HF,C206,San Mateo County Sheriff,FAA registry
+A660B4,N51SP,C182,Delaware State Police,FAA registry
+A661AF,N510CP,B06,City of Columbus Division of Police,plane-alert-db
+A6628F,N510MN,B06,City of Columbus Division of Police,plane-alert-db
+A669DA,N512LC,B06,Lake County Sheriff,FAA registry
+A66A6E,N512SA,UH1,Alabama Law Enforcement Agency,FAA registry
+A66A94,N512TP,B407,Tampa Police Dept,plane-alert-db
+A66D91,N513LC,B06,Lake County Sheriff,FAA registry
+A66DDD,N513PD,B06,Detroit Police,FAA registry
+A67108,N514HP,C182,Ohio State Highway Patrol,FAA registry
+A67117,N514JD,EC20,Fresno Police,FAA registry
+A67148,N514LC,UH1,Lake County Sheriff,FAA registry
+A67194,N514PD,B06,Detroit Police Dept,plane-alert-db
+A674FF,N515LC,UH1,Lake County Sheriff,FAA registry
+A67F83,N518DS,B407,Volusia Sheriff,FAA registry
+A68235,N5185G,H500,Las Vegas Police Dept,plane-alert-db
+A68A37,N520PD,H500,Glendale Police,FAA registry
+A68BB5,N5203F,C172,Dale County Sheriff,FAA registry
+A68CD6,N521BZ,B06,Baxter County Sheriff,FAA registry
+A68DEE,N521PD,H500,Hawthorne Police Dept,plane-alert-db
+A693EA,N52285,C206,Calcasieu Parish Sheriff,FAA registry
+A695B1,N523SP,C206,Arkansas State Police,FAA registry
+A697C2,N52393,C182,Riverside County Sheriff,FAA registry
+A698F2,N524MW,EC20,Fresno Police Skywatch Operations Unit,FAA registry
+A69968,N524SP,B407,Arkansas State Police,FAA registry
+A69C4C,N525JC,B06,Jackson County Sheriff,FAA registry
+A6A0B1,N526RB,B429,Palm Beach County Sheriff,FAA registry
+A6A56C,N5271B,T206,Texas Department of Public Safety,plane-alert-db
+A6A642,N5277F,H500,Houston Police Dept,plane-alert-db
+A6A665,N5278F,H500,Houston Police Department,plane-alert-db
+A6A688,N5279F,H500,Houston Police Department,plane-alert-db
+A6A904,N5280F,H500,Houston Police Department,plane-alert-db
+A6A990,N5284F,H500,Houston Police Department,plane-alert-db
+A6AB5C,N529LE,B429,Collier County Sheriff,FAA registry
+A6AEFC,N53KG,B350,Kentucky State Police,FAA registry
+A6AFF0,N53VA,B407,Virginia State Police,FAA registry
+A6B0D4,N530EC,AS50,El Dorado County Sheriff,FAA registry
+A6B140,N530JL,H500,Las Vegas Metropolitan Police,FAA registry
+A6B201,N530SD,B06,East Baton Rouge Parish Sheriff,FAA registry
+A6B27A,N530X,H500,Oxford Police Dept,plane-alert-db
+A6B4E1,N531HP,T206,Florida Highway Patrol,plane-alert-db
+A6BCF3,N533QC,B06,Calhoun County Sheriff,FAA registry
+A6BD25,N533SC,B06,Calhoun County Sheriff,FAA registry
+A6BD88,N533WB,B06,Bay County Sheriff,FAA registry
+A6C092,N534PD,AS50,Fresno Police,FAA registry
+A6C50D,N535X,H500,Oxford Police,FAA registry
+A6C800,N536PD,B407,Westchester County Dept of Public Safety,FAA registry
+A6CBB3,N537P,B06,Putnam County Sheriff,FAA registry
+A6D692,N54LE,B06,Wilmington Police Dept,plane-alert-db
+A6D731,N54SP,B06,Indiana State Police,FAA registry
+A6E5EC,N54331,B06,Little Rock Police Dept,plane-alert-db
+A6EC39,N545TS,B06,Oconee County Sheriff,FAA registry
+A6F0C7,N5461X,C206,Alaska Dept of Public Safety,FAA registry
+A6F4EB,N54741,PA18,Alaska Dept of Public Safety,FAA registry
+A6F6FE,N548PW,DA62,San Joaquin County Sheriff,FAA registry
+A7005D,N550KS,C25B,Kansas Highway Patrol,FAA registry
+A70362,N551CP,H500,City of Columbus Division of Police,plane-alert-db
+A704C0,N551SP,C206,Illinois State Police,FAA registry
+A70713,N552CH,B407,Orange County Sheriff's Office,plane-alert-db
+A709F3,N5525U,C206,Alameda County Sheriff,FAA registry
+A70AD0,N553CP,H500,City of Columbus Division of Police,plane-alert-db
+A70B4D,N553HP,C206,California Highway Patrol,FAA registry
+A70F83,N554NR,B06,MD DNR Police Dept,plane-alert-db
+A715F5,N556CP,H500,Columbus Division of Police,FAA registry
+A71749,N556SD,AS50,Harris County Sheriff,FAA registry
+A71774,N556TX,AS50,Texas Department of Public Safety,plane-alert-db
+A719AC,N557CP,H500,City of Columbus Division of Police,plane-alert-db
+A71FC4,N5582C,PA18,Alaska Dept of Public Safety,FAA registry
+A724A9,N56AZ,B407,Arizona Department of Public Safety,plane-alert-db
+A72C3F,N561SP,C182,Illinois State Police,FAA registry
+A749FA,N569SS,UH1,Brevard County Sheriff,FAA registry
+A7591F,N57265,PC12,Louisiana State Police,FAA registry
+A75920,N57266,500 S,Louisiana State Police,FAA registry
+A75995,N573AG,EC20,San Antonio Police Dept,plane-alert-db
+A7622D,N575NE,B407,Nebraska State Patrol,FAA registry
+A76288,N575RW,C172,Washington County Sheriff,plane-alert-db
+A773A7,N58AZ,B407,Arizona Department of Public Safety,plane-alert-db
+A7740F,N58FC,B06,Florence County Sheriff,FAA registry
+A779AA,N581AL,B06,Shelby County Sheriff,FAA registry
+A77B32,N581SC,B06,Shelby County Sheriff,FAA registry
+A78AED,N58501,C208,Pinellas County Sheriff,FAA registry
+A7A61E,N592PD,B407,Westchester County Dept of Public Safety Trnspn,FAA registry
+A7C06A,N599SD,AS50,Pima County Sheriff,FAA registry
+A7C34A,N6HP,C182,Ohio State Highway Patrol,FAA registry
+A7C3C2,N6NJ,B06,New Jersey State Police,plane-alert-db
+A7C624,N60NT,AS50,Ontario Police Dept,plane-alert-db
+A7C6A5,N60TX,AS50,Texas Department of Public Safety,plane-alert-db
+A7C7FC,N600HP,C208,Kansas Highway Patrol,FAA registry
+A7C8D2,N600SC,B412,South Carolina Law Enforcement Division,FAA registry
+A7C8D3,N600SD,UH1,Jefferson County Sheriff,FAA registry
+A7D041,N602SD,B407,Jefferson County Sheriff,FAA registry
+A7D764,N604PD,B429,Nassau County Police Dept,plane-alert-db
+A7D925,N6045C,C206,Orange County Sheriff Rnsp,FAA registry
+A7D9D1,N605,P68,New York State Police,FAA registry
+A7DAE8,N605MC,B505,Manatee County Sheriff,FAA registry
+A7DB1B,N605PD,B407,Nassau County Police Dept,plane-alert-db
+A7DED2,N606PD,B429,Nassau County Police Dept,plane-alert-db
+A7E2DE,N607SP,EC45,New Mexico State Police,FAA registry
+A7E2EC,N607TC,C208,Alaska Dept of Public Safety,FAA registry
+A7E68B,N608SD,UH1,Snohomish County Sheriff,FAA registry
+A7EE03,N61SP,UH1,New York State Police,plane-alert-db
+A7F075,N610TP,B06,Tampa Police Dept,plane-alert-db
+A7F2F5,N611FC,B505,Flagler County Sheriff,FAA registry
+A7F332,N611HP,C182,Florida Highway Patrol,plane-alert-db
+A80348,N615WC,B06,Williamson County Sheriff,FAA registry
+A806FF,N616WC,B06,Williamson County Sheriff,FAA registry
+A80AB6,N617WC,UH1,Williamson County Sheriff,FAA registry
+A80CD2,N618DS,B407,Volusia Sheriff,FAA registry
+A816BC,N620FB,PC12,Phoenix Police Dept,plane-alert-db
+A816FA,N620HP,C206,Oklahoma Dept of Public Safety,FAA registry
+A81A73,N621FB,AS50,Phoenix Police Dept,plane-alert-db
+A81E2A,N622FB,AS50,Phoenix Police Dept,plane-alert-db
+A820F8,N6227,AS50,Austin Police Dept,plane-alert-db
+A821E1,N623FB,AS50,Phoenix Police Dept,plane-alert-db
+A82214,N623HC,B06,Hernando County Sheriff,FAA registry
+A82598,N624FB,AS50,Phoenix Police Dept,plane-alert-db
+A8294F,N625FB,AS50,Phoenix Police Dept,plane-alert-db
+A82F24,N62619,UH1,Brunswick County Sheriff,FAA registry
+A83E3B,N630FB,PC12,Phoenix Police Dept,plane-alert-db
+A83E96,N630JT,B06,Dale County Sheriff,FAA registry
+A8416F,N63097,B06,Hernando County Sheriff,FAA registry
+A84305,N631SB,AS50,San Bernardino County Sheriff,FAA registry
+A8431F,N631TC,B06,Tuscaloosa Police,FAA registry
+A846D6,N632TC,B06,Etowah County Sheriff,FAA registry
+A846DD,N632TK,C182,Kentucky State Police,FAA registry
+A84B3C,N6330C,C210,Los Angeles County Sheriff,FAA registry
+A84EF6,N6340F,C182,Massachusetts State Police,FAA registry
+A867CC,N6401X,B06,Memphis Police,FAA registry
+A86819,N64034,C172,Louisiana State Police,FAA registry
+A87B5D,N64586,UH1,Charlotte County Sheriff,FAA registry
+A87C5E,N646JS,C206,Washington State Patrol,FAA registry
+A88B1E,N65HP,GA8,Ohio Dept of Public Safety,FAA registry
+A88D77,N650HP,AS50,Kansas Highway Patrol,FAA registry
+A8920F,N651SP,C206,New York State Police,FAA registry
+A89372,N65144,B06,Canton Police,FAA registry
+A8B939,N661PD,AS50,Los Angeles Police Dept,plane-alert-db
+A8B98E,N661SP,C206,Illinois State Police,FAA registry
+A8BCF0,N662PD,AS50,Los Angeles Police Dept,plane-alert-db
+A8C815,N665PD,AS50,Los Angeles Police Dept,plane-alert-db
+A8D33A,N668PD,AS50,Los Angeles Police Dept,plane-alert-db
+A8DA5E,N67LE,B06,Wilmington Police Dept,plane-alert-db
+A8DC75,N670HP,AS50,Kansas Highway Patrol,FAA registry
+A8DD00,N670PC,B407,San Diego County Sheriff,FAA registry
+A8DD4C,N670SD,B06,Marshall County Sheriff,FAA registry
+A8DD56,N670SP,UH1,Louisiana Department of Public Safety,plane-alert-db
+A8DEB6,N67041,B06,Desoto County Sheriff,FAA registry
+A8DF6D,N67099,B06,Spartanburg County Sheriff,plane-alert-db
+A8DF87,N671AZ,C208,Pima County Sheriff,FAA registry
+A8E2FB,N67183,B06,Louisiana Dept of Public Safety,FAA registry
+A8E33E,N672AZ,C208,Pima County Sheriff,FAA registry
+A8E6E8,N673AL,B06,Citrus County Sheriff,FAA registry
+A8EA23,N67363,B06,Georgia State Patrol,FAA registry
+A8EC53,N674TX,AS50,Texas Department of Public Safety,plane-alert-db
+A8F547,N67662,B06,Austin Police Dept,plane-alert-db
+A8F852,N67715,B06,Georgia State Patrol,FAA registry
+A8FC0B,N67817,B06,King County Sheriff,FAA registry
+A8FCF9,N67880,B06,King County Sheriff,FAA registry
+A8FEBB,N679SD,UH1,Brevard County Sheriff,FAA registry
+A90882,N681SD,BE9L,Jefferson County Sheriff,FAA registry
+A92BFF,N690PD,H500,Kansas City Police Dept,plane-alert-db
+A92FB6,N691PD,H500,Kansas City Police,FAA registry
+A9336D,N692PD,H500,Kansas City Police Dept,plane-alert-db
+A942A2,N696ST,B407,Michigan State Police,FAA registry
+A94C41,N699BC,B06,Butler County Sheriff,FAA registry
+A94D9F,N699RC,B06,Brunswick County Sheriff,FAA registry
+A95111,N7NJ,A139,New Jersey State Police,plane-alert-db
+A95937,N701KS,H500,Kleberg County Sheriff,FAA registry
+A96694,N7046,PA18,Alaska Dept of Public Safety,FAA registry
+A966FD,N7049,PA18,Alaska Dept of Public Safety,FAA registry
+A967FE,N705JW,C206,Tulare County Sheriff,FAA registry
+A9697F,N7050F,GA8,Houston Police Department,plane-alert-db
+A9699C,N7051,PA18,Alaska Dept of Public Safety,FAA registry
+A96A05,N7054,PA18,Alaska Dept of Public Safety,FAA registry
+A96A28,N7055,PA18,Alaska Dept of Public Safety,FAA registry
+A96A4B,N7056,PA18,Alaska Dept of Public Safety,FAA registry
+A96AB4,N7059,PA18,Alaska Dept of Public Safety,FAA registry
+A96B95,N706HP,C82R,Florida Highway Patrol,plane-alert-db
+A97023,N707SD,AS50,San Diego Police Dept,plane-alert-db
+A97127,N70714,PA18,Alaska Dept of Public Safety,FAA registry
+A97128,N70715,C208,Alaska Dept of Public Safety,FAA registry
+A9738F,N708PD,AS50,California Police Air Support Unit,FAA registry
+A973DA,N708SD,AS50,San Diego Police Dept,plane-alert-db
+A9754D,N7085,PA18,Alaska Dept of Public Safety,FAA registry
+A97791,N709SD,AS50,San Diego Police Dept,plane-alert-db
+A977F8,N709WG,B407,San Diego County Sheriff,FAA registry
+A97A71,N71HP,AS50,Ohio Dept of Public Safety,FAA registry
+A97AA3,N71KP,UH1,King County Dept of Public Safety,FAA registry
+A97AB1,N71LC,AS50,Lee County Sheriff,FAA registry
+A97B90,N71VA,B407,Virginia State Police,FAA registry
+A97D56,N710PD,B505,Chino Police,FAA registry
+A97DA1,N710SD,AS50,San Diego Police Dept,plane-alert-db
+A98438,N712HP,B407,Florida Highway Patrol,plane-alert-db
+A98687,N7125E,C182,Trinity County Sheriff,FAA registry
+A98C1F,N714NK,C185,Alaska Dept of Public Safety,FAA registry
+A98F5D,N715HP,C182,Ohio Dept of Public Safety,FAA registry
+A99643,N717CC,AS50,Hillsborough County Sheriff,FAA registry
+A99644,N717CD,AS50,Hillsborough County Sheriff,FAA registry
+A996CB,N717HP,C208,Ohio Dept of Public Safety,FAA registry
+A997AC,N717SP,B429,Minnesota State Patrol,FAA registry
+A99A21,N718DS,B407,Volusia Sheriff,FAA registry
+A99C89,N7183C,R44,Alaska Dept of Public Safety,FAA registry
+A9A0AE,N7196H,R44,Alaska Dept of Public Safety,FAA registry
+A9A1F0,N72HP,AS50,Ohio Highway Patrol,plane-alert-db
+A9A230,N72LC,AS50,Lee County Sheriff,FAA registry
+A9A449,N720HP,B407,Tennessee Highway Patrol Dept of Safety,FAA registry
+A9A470,N720KC,AS50,Oklahoma City Police Dept,plane-alert-db
+A9A52C,N720SR,B06,Indian River County Sheriff,FAA registry
+A9B5DE,N7248F,B06,Calhoun County Sheriff,FAA registry
+A9C96F,N73HP,AS50,Ohio State Highway Patrol,FAA registry
+A9C9AF,N73LC,AS50,Lee County Sheriff,FAA registry
+A9CBC8,N730HP,B407,Tennessee Highway Patrol Dept of Safety,FAA registry
+A9D056,N731SD,B06,Harris County Sheriff's Office,plane-alert-db
+A9D47C,N732WQ,C210,Los Angeles County Sheriff,FAA registry
+A9D5B4,N7326S,C182,Alaska Dept of Public Safety,FAA registry
+A9DC03,N734XQ,C172,Sumter County Sheriff,FAA registry
+A9DF5B,N735TV,C182,El Paso Police,FAA registry
+A9E6BE,N737TJ,C172,Stanislaus County Sheriff,FAA registry
+A9E74C,N737ZA,C172,Santa Cruz County Sheriff,FAA registry
+A9ED9D,N739MR,C172,Portland Police Bureau,plane-alert-db
+A9F046,N74AW,BE20,Monroe County Sheriff,FAA registry
+A9F12E,N74LC,C210,Lee County Sheriff,FAA registry
+A9F7DD,N741SM,AS50,Las Vegas Metropolitan Police,FAA registry
+AA169D,N7492F,H269,Houston Police,FAA registry
+AA16C0,N7493F,H269,Houston Police,FAA registry
+AA21C5,N752DC,B06,Mississippi County Sheriff,FAA registry
+AA3111,N756HQ,C206,Maricopa County Sheriff,FAA registry
+AA32DB,N7561N,C206,Pierce County Sheriff,FAA registry
+AA3BA4,N759BU,C182,Marin County Sheriff,FAA registry
+AA4682,N761NY,S76,New York State Police,plane-alert-db
+AA5812,N766CP,C172,Cleveland Division of Police,FAA registry
+AA60E2,N768ST,UH1,Michigan State Police,plane-alert-db
+AA6E5C,N771SP,C206,Illinois State Police,FAA registry
+AA7114,N772GJ,KODI,Polk County Sheriff,FAA registry
+AA74E9,N773HP,T206,Florida Highway Patrol,plane-alert-db
+AA786B,N774FL,C206,Sacramento County Sheriff,FAA registry
+AA86D4,N778AW,B06,Wayne County Sheriff,FAA registry
+AA9459,N781BC,AS50,Broward County Sheriff,FAA registry
+AA9810,N782BC,AS50,Broward County Sheriff,FAA registry
+AA9BC3,N783AZ,B429,Arizona Department of Public Safety,plane-alert-db
+AA9BC7,N783BC,AS50,Broward County Sheriff,FAA registry
+AAB46C,N78906,B06,King County Sheriff,FAA registry
+AAB6CD,N79MP,C182,Missouri State Highway Patrol,FAA registry
+AAB6F5,N79PD,B06,Clark County Sheriff,FAA registry
+AAB985,N790RJ,UH1,King County Sheriff,FAA registry
+AABA6A,N7900N,C172,Warren County Sheriff,FAA registry
+AACC11,N795RB,B429,Palm Beach County Sheriff,FAA registry
+AADE5D,N8NF,B06,Pasadena Police Dept,plane-alert-db
+AAE0C2,N80NT,AS50,Los Angeles Police Dept,plane-alert-db
+AAE2F3,N800MC,B06,Martin County Sheriff,FAA registry
+AAE5F0,N801DS,B407,Pasco Sheriff,FAA registry
+AAED42,N803CP,AS50,Baltimore County Police Dept,plane-alert-db
+AAED5E,N803DS,B407,Pasco Sheriff,FAA registry
+AAF0F9,N804CP,AS50,Baltimore County Police Dept,plane-alert-db
+AAF1DA,N804MP,AS50,Miami Dade Police Dept,plane-alert-db
+AAF591,N805MP,AS50,Miami Dade Police Dept,plane-alert-db
+AAF60B,N805SL,C182,San Luis Obispo County Sheriff,FAA registry
+AAF948,N806MP,AS50,Miami Dade Police Dept,plane-alert-db
+AAFCFF,N807MP,AS50,Miami Dade Police Dept,plane-alert-db
+AAFFD5,N808CP,AS50,Baltimore County Police Dept,plane-alert-db
+AB11C9,N812LE,B429,Maricopa County Sheriff,plane-alert-db
+AB1608,N813RR,B06,Indian River County Sheriff,FAA registry
+AB194E,N814MC,AS50,Martin County Sheriff,FAA registry
+AB1D82,N815SC,UH1,Snohomish County Sheriff,FAA registry
+AB2698,N8176S,B06,Bladen County Sheriff North Carolina,FAA registry
+AB2C8A,N819TX,AS50,Texas Department of Public Safety,plane-alert-db
+AB2F81,N82LE,C182,Collier County Sheriff,FAA registry
+AB322C,N820PM,EC20,San Antonio Police Dept,plane-alert-db
+AB3630,N821SP,AS50,Massachusetts State Police,plane-alert-db
+AB3861,N822AZ,B429,Arizona Department of Public Safety,plane-alert-db
+AB399C,N822PP,EC35,Massachusetts State Police,plane-alert-db
+AB3C6B,N823EG,C206,Washington State Patrol,FAA registry
+AB3CD4,N823JM,EC35,Massachusetts State Police,plane-alert-db
+AB3E10,N823XC,B06,Clark County Sheriff,FAA registry
+AB3FBF,N824AH,EC35,Massachusetts State Police,plane-alert-db
+AB4176,N824TX,AS50,Texas Department of Public Safety,plane-alert-db
+AB448D,N825MM,EC35,Massachusetts State Police,plane-alert-db
+AB486E,N826PD,AS50,Anaheim Police Dept,plane-alert-db
+AB4C7E,N827ST,UH1,MI State Police,plane-alert-db
+AB4C9B,N827TX,AS50,Texas Department of Public Safety,plane-alert-db
+AB4DB8,N82732,PA18,Alaska Dept of Public Safety,FAA registry
+AB4DBB,N82735,PA18,Alaska Dept of Public Safety,FAA registry
+AB4DBC,N82736,PA18,Alaska Dept of Public Safety,FAA registry
+AB4E4A,N82778,B06,Bay County Sheriff,FAA registry
+AB5722,N83MP,BE20,Missouri State Highway Patrol,FAA registry
+AB5A43,N830VP,B06,Pulaski County Sheriff,FAA registry
+AB5A58,N830WK,B06,Pulaski County Sheriff,FAA registry
+AB5DA3,N831SB,AS50,San Bernardino County Sheriff,FAA registry
+AB615A,N832SB,AS50,San Bernardino County Sheriff,FAA registry
+AB6511,N833SB,AS50,San Bernardino County Sheriff,FAA registry
+AB68C8,N834SB,AS50,San Bernardino County Sheriff,FAA registry
+AB6C7F,N835SB,AS50,San Bernardino County Sheriff,FAA registry
+AB7036,N836SB,AS50,San Bernardino County Sheriff,FAA registry
+AB74FF,N8372F,H500,Houston Police Department,plane-alert-db
+AB7545,N8374F,H500,City of Houston Police Dept,plane-alert-db
+AB816D,N840SD,B06,Marshall County Sheriff,FAA registry
+AB9074,N844TX,AS50,Texas Department of Public Safety,plane-alert-db
+ABA282,N849NP,AS50,Metropolitan Nashville Police,FAA registry
+ABAB7F,N851EM,BE20,Los Angeles Police Dept,plane-alert-db
+ABAFDC,N852MC,B06,Cullman Police Dept,plane-alert-db
+ABB5A6,N85359,B06,Bladen County Sheriff,FAA registry
+ABB7B4,N854RJ,B06,Pasadena Police Dept,plane-alert-db
+ABCD9F,N86MP,KODI,Missouri State Highway Patrol,FAA registry
+ABE578,N866DM,C206,Orange County Sheriff,FAA registry
+ABF7F8,N870ST,B350,Pennsylvania State Police,FAA registry
+ABF8B4,N8700F,H269,Houston Police Department,plane-alert-db
+ABFBAF,N871ST,B407,Pennsylvania State Police,FAA registry
+ABFF66,N872ST,B407,Pennsylvania State Police,plane-alert-db
+AC031D,N873ST,B407,Pennsylvania State Police,plane-alert-db
+AC06D4,N874ST,B407,Pennsylvania State Police,plane-alert-db
+AC0A8B,N875ST,B407,Pennsylvania State Police,plane-alert-db
+AC0E42,N876ST,B407,Pennsylvania State Police,plane-alert-db
+AC0E7C,N876VA,KODI,Virginia State Police,FAA registry
+AC11F9,N877ST,B407,Pennsylvania State Police,plane-alert-db
+AC15B0,N878ST,C208,Pennsylvania State Police,plane-alert-db
+AC1967,N879ST,PC12,Pennsylvania State Police,plane-alert-db
+AC1B86,N88AK,PA18,Alaska Dept of Public Safety,FAA registry
+AC1D10,N88SD,UH1,Chicago Police Dept,plane-alert-db
+AC232A,N881SP,C182,Illinois State Police,FAA registry
+AC2672,N882NC,B06,Niagara County Sheriff,FAA registry
+AC2A8E,N883SD,AS50,San Diego Police Air Support Unit,FAA registry
+AC2E45,N884SD,AS50,San Diego Police Air Support Unit,FAA registry
+AC46F2,N890SP,B06,West Virginia State Police,plane-alert-db
+AC51F3,N893RC,PC12,Riverside County Sheriff California,FAA registry
+AC5985,N895SP,B06,West Virginia State Police,plane-alert-db
+AC6BAF,N9NJ,A139,New Jersey State Police,plane-alert-db
+AC6C18,N9SP,B430,New York State Police,plane-alert-db
+AC6D28,N90DK,AS50,Dekalb County Police,FAA registry
+AC6D90,N90HP,C182,Oklahoma Dept of Public Safety,FAA registry
+AC6DF4,N90MP,B06,Missouri Highway Patrol,FAA registry
+AC6E82,N90TF,C206,Monterey County Sheriff,FAA registry
+AC6E92,N90TX,AS50,Texas Department of Public Safety,plane-alert-db
+AC6FE9,N900HP,C206,Kansas Highway Patrol,FAA registry
+AC73AD,N901JB,AS50,Martin County Sheriff,FAA registry
+AC73EB,N901LP,B06,Livingston Parish Sheriff,FAA registry
+AC7499,N901TN,B06,Tn Dept of Public Safety,FAA registry
+AC7D0A,N90322,C206,Alaska Department of Public Safety,plane-alert-db
+AC835D,N905SP,B06,Georgia Dept of Public Safety,FAA registry
+AC8714,N906SP,B06,Georgia Dept of Public Safety,FAA registry
+AC8A78,N907PF,B505,Peoria Police/Fire,plane-alert-db
+AC8ACF,N907ST,PA18,Alaska Dept of Public Safety,FAA registry
+AC8E82,N908SP,B06,Georgia Dept of Public Safety,FAA registry
+AC917C,N909K,B06,Austin Police Dept,plane-alert-db
+AC94A7,N91DK,AS50,DeKalb County Police,plane-alert-db
+AC9524,N91JK,UH1,Washoe County Sheriff,FAA registry
+AC9582,N91ND,B06,Stratford Police,FAA registry
+AC9768,N910HP,C182,Ohio Dept of Public Safety,FAA registry
+AC978F,N910KC,UH1,Knox County Sheriff,FAA registry
+AC9869,N910TW,C172,Multnomah County Sheriff,FAA registry
+AC9A65,N911AC,B505,Alameda County Sheriff,FAA registry
+AC9A68,N911AF,B06,Marion County Sheriff,FAA registry
+AC9A6A,N911AH,B06,St Lucie County Sheriff,FAA registry
+AC9A73,N911AS,AS50,District of Columbia Police,plane-alert-db
+AC9A7A,N911AZ,B429,Arizona Department of Public Safety,plane-alert-db
+AC9A7C,N911BA,B407,Marion County Sheriff,FAA registry
+AC9A7F,N911BD,B06,Sumter County Sheriff,FAA registry
+AC9A95,N911CA,B350,California Highway Patrol,FAA registry
+AC9AA2,N911CP,H500,St Louis County Police,FAA registry
+AC9AB0,N911DC,AS50,District of Columbia Police,plane-alert-db
+AC9AB4,N911DG,AS50,Hillsborough County Sheriff,FAA registry
+AC9AB6,N911DJ,B06,Brevard County Sheriff,FAA registry
+AC9ADD,N911EY,B06,Marion County Sheriff,FAA registry
+AC9AF4,N911FW,B06,Fort Worth Police Dept,plane-alert-db
+AC9AFB,N911GC,UH1,Sacramento County Sheriff,FAA registry
+AC9B01,N911GJ,R66,Polk County Sheriff,FAA registry
+AC9B1C,N911HL,B407,Jefferson Parish Sheriff's Office,plane-alert-db
+AC9B1E,N911HN,UH1,Santa Barbara County Sheriff,FAA registry
+AC9B35,N911JL,B429,Jefferson Parish Sheriff's Office,plane-alert-db
+AC9B3D,N911JU,B06,Brevard County Sheriff,FAA registry
+AC9B40,N911JX,H500,St Louis County Police,FAA registry
+AC9B51,N911KP,UH1,Santa Barbara Sheriff,FAA registry
+AC9B57,N911KV,B407,Marion County Sheriff,FAA registry
+AC9B7C,N911MG,B06,Marion County Sheriff,FAA registry
+AC9B88,N911MU,H500,St Louis County Police,plane-alert-db
+AC9B9B,N911NN,UH1,Tehama County Sheriff's Office,plane-alert-db
+AC9B9D,N911NQ,AS50,Charlotte County Sheriff,FAA registry
+AC9BA2,N911NV,UH1,Washoe County Sheriff,FAA registry
+AC9BA5,N911NY,H500,St Louis County (mo) Police,FAA registry
+AC9BAE,N911PG,MD52,Prince Georges County Police Dept,plane-alert-db
+AC9BAF,N911PH,H500,St Louis County Police,plane-alert-db
+AC9BBC,N911PW,B06,Brevard County Sheriff,FAA registry
+AC9BE7,N911RP,AS50,Riverside Police,FAA registry
+AC9BE9,N911RR,S76,Monroe County Sheriff's Office,plane-alert-db
+AC9BF0,N911RY,UH1,Sacramento County Sheriff,FAA registry
+AC9BFD,N911SL,B06,St Lucie County Sheriff,FAA registry
+AC9C03,N911SS,UH1,Merced County Sheriff,FAA registry
+AC9C09,N911SY,B06,St Lucie County Sheriff,FAA registry
+AC9C0A,N911SZ,UH1,Bernalillo County Sheriff,FAA registry
+AC9C28,N911UD,B06,Indian River County Sheriff,FAA registry
+AC9C45,N911VH,B429,Cook County Sheriff's Office,plane-alert-db
+AC9C5F,N911WJ,R66,Polk County Sheriff,FAA registry
+AC9C67,N911WS,B06,Martin County Sheriff,FAA registry
+AC9C6D,N911WY,H500,Las Vegas Police Dept,plane-alert-db
+AC9C8B,N911YC,B06,Chelan County Sheriff,FAA registry
+AC9C9F,N911YY,B06,Chicago Police Dept,plane-alert-db
+AC9CAF,N911ZP,B429,Chicago Police Dept,plane-alert-db
+AC9CB0,N911ZQ,B407,Chicago Police Dept,plane-alert-db
+AC9CB1,N911ZR,B407,Chicago Police Dept,plane-alert-db
+AC9CB2,N911ZS,C172,Bernalalillo County Sheriff,FAA registry
+AC9CB9,N911ZZ,AS50,Bernalillo County Sheriff,FAA registry
+AC9CE4,N9111G,PA32,Maryland State Police,FAA registry
+AC9E2C,N912AU,B06,Knox County Sheriff,FAA registry
+AC9E2E,N912AW,B06,Knox County Sheriff,FAA registry
+AC9EFD,N912KC,AS50,Kern County Sheriff,FAA registry
+AC9F21,N912LP,B06,Lexington Fayette Urban County Division of Police,FAA registry
+AC9F65,N912PG,MD52,Prince Georges County Police Dept,plane-alert-db
+ACA042,N912YC,B06,Chelan County Sheriff,FAA registry
+ACA2B4,N913KC,AS50,Kern County Sheriff,FAA registry
+ACA31C,N913PG,MD52,Prince Georges County Police Dept,plane-alert-db
+ACA3C6,N913WB,AS50,Los Angeles Police Dept,plane-alert-db
+ACAAD2,N915SD,B06,Harris County Sheriff's Office,plane-alert-db
+ACB1F5,N917PD,B429,New York City Police,FAA registry
+ACB245,N917SJ,B06,San Juan County Sheriff,FAA registry
+ACB496,N918CA,BE20,California Highway Patrol,FAA registry
+ACB5AC,N918PD,B429,New York City Police Dept,plane-alert-db
+ACB82D,N919AU,B06,Knox County Sheriff,FAA registry
+ACB82F,N919AW,B06,Knox County Sheriff Depart,FAA registry
+ACB963,N919PD,B429,New York City Police,FAA registry
+ACBC06,N92CC,C172,Canadian County Sheriff,FAA registry
+ACBCA7,N92JP,B407,Jacksonville Sheriff,FAA registry
+ACBD1A,N92PD,B06,Clark County Sheriff,FAA registry
+ACBEAA,N920FC,H500,Fresno County Sheriff,FAA registry
+ACBF73,N920PD,B429,New York City Police,FAA registry
+ACC1F9,N921AZ,BE20,Arizona Department of Public Safety,plane-alert-db
+ACC32A,N921PD,B412,New York Police,FAA registry
+ACC6E1,N922PD,B412,New York Police,FAA registry
+ACC736,N922SP,B407,Georgia Dept of Public Safety,FAA registry
+ACCAE3,N923SD,C206,Fresno County Sheriff,FAA registry
+ACCEA4,N924SP,B429,Georgia State Patrol,FAA registry
+ACCF62,N9240D,B06,Mclennan County Sheriff,FAA registry
+ACCF6B,N9240N,B06,Mc Lennan County Sheriff,FAA registry
+ACCF6C,N9240P,B06,Mclennan County Sheriff,FAA registry
+ACD25B,N925SP,B407,Georgia Dept of Public Safety,FAA registry
+ACD9C9,N927SP,B06,Georgia Dept of Public Safety,FAA registry
+ACE0D3,N929NP,AS50,Metro Nashville Police,FAA registry
+ACE158,N929TX,AS50,Texas Department of Public Safety,plane-alert-db
+ACE471,N93MP,B407,Missouri State Highway Patrol,FAA registry
+ACE480,N93ND,UH1,Stratford Police,FAA registry
+ACE6F2,N930PD,B06,Cullman Police Dept,plane-alert-db
+ACE747,N930SP,B407,Georgia Dept of Public Safety,FAA registry
+ACE9D0,N931EM,C182,Clackamas County Sheriff,FAA registry
+ACF3F2,N93354,C210,Utah County Sheriff,FAA registry
+AD05C6,N9380N,C185,Alaska Dept of Public Safety,FAA registry
+AD0BF0,N94MP,C182,Missouri State Highway Patrol,FAA registry
+AD0DE5,N940HP,C206,Kansas Highway Patrol,FAA registry
+AD18D5,N943FL,C68A,Florida Dept of Law Enforcement,FAA registry
+AD19E0,N943SC,B06,Spalding County Sheriff,FAA registry
+AD19F8,N943TB,B429,Arizona Department of Public Safety,plane-alert-db
+AD1D97,N944SC,B06,Spalding County Sheriff,FAA registry
+AD1F3C,N9446P,C206,Pierce County Sheriff,FAA registry
+AD2266,N9452N,C185,Alaska Dept of Public Safety,FAA registry
+AD22DB,N94550,B06,Oconee County Sheriff,FAA registry
+AD2505,N946SC,UH1,Spalding County Sheriff,FAA registry
+AD336F,N95MP,B407,Missouri State Highway Patrol,FAA registry
+AD337E,N95ND,B06,New Milford Police,FAA registry
+AD3564,N950HP,C206,Kansas Highway Patrol,FAA registry
+AD3574,N950JE,AS32,Los Angeles County Sheriff,FAA registry
+AD35BC,N950MB,BE20,Los Angeles County Sheriff,FAA registry
+AD389E,N951CP,H500,Cleveland Dvision of Police,FAA registry
+AD395A,N951LB,AS32,Los Angeles County Sheriff,FAA registry
+AD39E3,N951RP,AS50,Riverside Police,FAA registry
+AD3C55,N952CP,H500,Cleveland Dept of Public Safety,FAA registry
+AD3CE5,N952JH,AS32,Los Angeles County Sheriff's Dept,plane-alert-db
+AD447E,N954LA,AS50,Los Angeles County Sheriff,FAA registry
+AD4CB0,N956TX,C208,Texas Department of Public Safety,plane-alert-db
+AD535A,N958LA,AS50,Los Angeles County Sheriff,FAA registry
+AD5CAE,N960FL,B06,Florida Dept of Law Enforcement,FAA registry
+AD5DAA,N960RN,GA8,Orange County Sheriff Rnsp,FAA registry
+AD6171,N961SD,AS50,Los Angeles County Sheriff,FAA registry
+AD648F,N962LA,AS50,Los Angeles County Sheriff,FAA registry
+AD68DF,N963SD,AS50,Los Angeles County Sheriff,FAA registry
+AD7057,N965SP,B429,Louisiana State Police,FAA registry
+AD7B9D,N968TX,C208,Texas Department of Public Safety,plane-alert-db
+AD81B0,N97E,C210,Kern County Sheriff,FAA registry
+AD842D,N970FL,B06,Florida Dept of Law Enforcement,FAA registry
+AD88FA,N971SP,C182,Illinois State Police,FAA registry
+AD8BB2,N972GJ,C182,Polk County Sheriff,FAA registry
+AD933E,N974HP,AS50,California Highway Patrol,FAA registry
+AD96F5,N975HP,AS50,California Highway Patrol,FAA registry
+AD989B,N9750L,C172,Louisiana State Police,FAA registry
+AD9AAC,N976HP,AS50,California Highway Patrol,FAA registry
+AD9ECA,N977MS,B407,Maricopa County Sheriff,plane-alert-db
+ADA21A,N978HP,AS50,California Highway Patrol,FAA registry
+ADA5D1,N979HP,AS50,California Highway Patrol,FAA registry
+ADACB8,N980SD,B06,Marshall County Sheriff,FAA registry
+ADAEE5,N981AK,C206,Alaska Dept of Public Safety,FAA registry
+ADAF98,N981HP,AS50,California Highway Patrol,FAA registry
+ADB34F,N982HP,AS50,California Highway Patrol,FAA registry
+ADBABD,N984HP,AS50,California Highway Patrol,FAA registry
+ADBE74,N985HP,AS50,California Highway Patrol,FAA registry
+ADC22B,N986HP,AS50,California Highway Patrol,FAA registry
+ADC302,N986SD,H500,Oxford Police Dept,plane-alert-db
+ADC79E,N98708,C172,Madera County Sheriff,FAA registry
+ADC999,N988HP,AS50,California Highway Patrol,FAA registry
+ADCE15,N989RL,B412,San Diego County Sheriff,FAA registry
+ADD6C1,N991EC,B06,Etowah County Sheriff,FAA registry
+ADD775,N991MH,B407,Georgia Dept of Public Safety,FAA registry
+ADD7F8,N991SP,C182,Illinois State Police,FAA registry
+ADDA78,N992EC,B06,Etowah County Sheriff,FAA registry
+ADDBA5,N992SD,AS50,Riverside Sheriff,FAA registry
+ADE8AE,N9958H,C182,Albuquerque Police,FAA registry
+ADE930,N996CS,C206,Iowa State Patrol,FAA registry
+ADEA75,N996RS,AS50,Riverside County Sheriff,FAA registry

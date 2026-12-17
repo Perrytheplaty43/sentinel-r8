@@ -29,6 +29,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Floating mini-HUD shown over other apps (Maps, etc.) while scanning in the background -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <!-- Android 11+ package visibility: find installed SABRE crowd-alert plugins (app.sabre.*). -->
     <queries>
         <intent>

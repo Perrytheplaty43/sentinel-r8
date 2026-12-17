@@ -10,6 +10,7 @@ import com.sentinelr8.data.db.SightingEntity
 import com.sentinelr8.domain.model.AudioMode
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.LockoutEntry
+import com.sentinelr8.domain.model.OverlayMode
 import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.SightingRecord
 import com.sentinelr8.domain.model.SignalSource
@@ -37,6 +38,9 @@ class SentinelRepository(context: Context) {
     private val database: SentinelDatabase = SentinelDatabase.getInstance(appContext)
     private val prefs: SharedPreferences =
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    /** Secrets (the optional ADS-B API key): a separate file excluded from cloud backup and device transfer. */
+    private val secretPrefs: SharedPreferences =
+        appContext.getSharedPreferences(SECRET_PREFS_NAME, Context.MODE_PRIVATE)
 
     private val json = Json {
         prettyPrint = true
@@ -197,7 +201,16 @@ class SentinelRepository(context: Context) {
             alertVolume = prefs.getFloat(KEY_ALERT_VOLUME, 0.85f).coerceIn(0f, 1f),
             wifiRttEnabled = prefs.getBoolean(KEY_WIFI_RTT_ENABLED, false),
             unidenR8Enabled = prefs.getBoolean(KEY_UNIDEN_R8_ENABLED, false),
-            driveLogEnabled = prefs.getBoolean(KEY_DRIVE_LOG_ENABLED, false)
+            driveLogEnabled = prefs.getBoolean(KEY_DRIVE_LOG_ENABLED, false),
+            crowdSameRoadOnly = prefs.getBoolean(KEY_CROWD_SAME_ROAD_ONLY, true),
+            adsbEnabled = prefs.getBoolean(KEY_ADSB_ENABLED, true),
+            adsbRadiusMiles = clampAdsbRadius(prefs.getFloat(KEY_ADSB_RADIUS_MILES, 15.0f).toDouble()),
+            adsbMaxAltitudeFt = clampAdsbMaxAltitude(prefs.getInt(KEY_ADSB_MAX_ALTITUDE_FT, 8000)),
+            adsbApiKey = secretPrefs.getString(KEY_ADSB_API_KEY, "").orEmpty().trim(),
+            overlayMode = runCatching { OverlayMode.valueOf(prefs.getString(KEY_OVERLAY_MODE, null).orEmpty()) }
+                .getOrDefault(OverlayMode.ALERTS_ONLY),
+            overlayX = prefs.getInt(KEY_OVERLAY_X, 24),
+            overlayY = prefs.getInt(KEY_OVERLAY_Y, 220)
         )
     }
 
@@ -217,7 +230,18 @@ class SentinelRepository(context: Context) {
             .putBoolean(KEY_WIFI_RTT_ENABLED, settings.wifiRttEnabled)
             .putBoolean(KEY_UNIDEN_R8_ENABLED, settings.unidenR8Enabled)
             .putBoolean(KEY_DRIVE_LOG_ENABLED, settings.driveLogEnabled)
+            .putBoolean(KEY_CROWD_SAME_ROAD_ONLY, settings.crowdSameRoadOnly)
+            .putBoolean(KEY_ADSB_ENABLED, settings.adsbEnabled)
+            .putFloat(KEY_ADSB_RADIUS_MILES, clampAdsbRadius(settings.adsbRadiusMiles).toFloat())
+            .putInt(KEY_ADSB_MAX_ALTITUDE_FT, clampAdsbMaxAltitude(settings.adsbMaxAltitudeFt))
+            .putString(KEY_OVERLAY_MODE, settings.overlayMode.name)
+            .putInt(KEY_OVERLAY_X, settings.overlayX)
+            .putInt(KEY_OVERLAY_Y, settings.overlayY)
             .apply()
+        val key = settings.adsbApiKey.trim()
+        if (key != secretPrefs.getString(KEY_ADSB_API_KEY, "").orEmpty()) {
+            secretPrefs.edit().apply { if (key.isEmpty()) remove(KEY_ADSB_API_KEY) else putString(KEY_ADSB_API_KEY, key) }.apply()
+        }
     }
 
     private fun LockoutEntity.toDomain() = LockoutEntry(
@@ -331,6 +355,16 @@ class SentinelRepository(context: Context) {
         private const val KEY_WIFI_RTT_ENABLED = "wifi_rtt_enabled"
         private const val KEY_UNIDEN_R8_ENABLED = "uniden_r8_enabled"
         private const val KEY_DRIVE_LOG_ENABLED = "drive_log_enabled"
+        private const val KEY_CROWD_SAME_ROAD_ONLY = "crowd_same_road_only"
+        private const val KEY_ADSB_ENABLED = "adsb_enabled"
+        private const val KEY_ADSB_RADIUS_MILES = "adsb_radius_miles"
+        private const val KEY_ADSB_MAX_ALTITUDE_FT = "adsb_max_altitude_ft"
+        private const val KEY_OVERLAY_MODE = "overlay_mode"
+        private const val KEY_OVERLAY_X = "overlay_x"
+        private const val KEY_OVERLAY_Y = "overlay_y"
+        /** Must match the excluded file in res/xml/backup_rules.xml and data_extraction_rules.xml. */
+        const val SECRET_PREFS_NAME = "sentinel_r8_secrets"
+        private const val KEY_ADSB_API_KEY = "adsb_api_key"
         private const val KEY_SETTINGS_VERSION = "settings_version"
         const val CURRENT_SETTINGS_VERSION = 2
         const val LEGACY_DEFAULT_MIN_RSSI = -92
@@ -340,6 +374,11 @@ class SentinelRepository(context: Context) {
         fun migratedMinRssi(fromVersion: Int, storedMinRssi: Int?): Int? =
             if (fromVersion < 2 && storedMinRssi == LEGACY_DEFAULT_MIN_RSSI) DEFAULT_MIN_RSSI else null
         const val EXPORT_DIR = "exports"
+
+        fun clampAdsbRadius(miles: Double): Double =
+            if (miles.isNaN()) 15.0 else miles.coerceIn(SentinelSettings.ADSB_RADIUS_RANGE)
+
+        fun clampAdsbMaxAltitude(feet: Int): Int = feet.coerceIn(SentinelSettings.ADSB_MAX_ALTITUDE_RANGE)
 
         fun mergeRules(
             builtIns: List<SignatureRule>,

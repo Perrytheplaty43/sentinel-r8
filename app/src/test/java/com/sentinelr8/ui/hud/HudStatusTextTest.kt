@@ -43,4 +43,30 @@ class HudStatusTextTest {
         assertNull("Nothing stored: the -98 default applies", SentinelRepository.migratedMinRssi(1, null))
         assertNull("Already migrated: a deliberate -92 stays", SentinelRepository.migratedMinRssi(2, -92))
     }
+
+    @Test
+    fun airPillIsOneShortLine() {
+        assertEquals(PillState("AIR OFF", PillLevel.OFF), HudStatusText.airPill(false, "ADS-B OK"))
+        assertEquals(PillState("AIR OFF", PillLevel.OFF), HudStatusText.airPill(true, "ADS-B Off"))
+        assertEquals(PillState("AIR", PillLevel.OFF), HudStatusText.airPill(true, "Idle"))
+        assertEquals(PillState("AIR OK", PillLevel.OK), HudStatusText.airPill(true, "ADS-B OK"))
+        assertEquals(PillState("AIR OK", PillLevel.OK), HudStatusText.airPill(true, "ADS-B OK (alt)"))
+        assertEquals(PillState("AIR 429", PillLevel.PENDING), HudStatusText.airPill(true, "ADS-B 429"))
+        assertEquals(PillState("AIR KEY", PillLevel.ERROR), HudStatusText.airPill(true, "ADS-B Key rejected"))
+        assertEquals(PillState("AIR OFFLINE", PillLevel.ERROR), HudStatusText.airPill(true, "ADS-B Offline"))
+        assertEquals(PillState("AIR NO GPS", PillLevel.PENDING), HudStatusText.airPill(true, "ADS-B No GPS"))
+        assertEquals(PillState("AIR 503", PillLevel.ERROR), HudStatusText.airPill(true, "ADS-B 503"))
+    }
+
+    @Test
+    fun aircraftAndRoadLabels() {
+        assertEquals("2,400 ft", HudStatusText.altitudeLabel(2400))
+        assertNull(HudStatusText.altitudeLabel(null))
+        assertEquals("N123WP \u00b7 C206", HudStatusText.aircraftIdLabel("N123WP", "C206"))
+        assertEquals("N123WP", HudStatusText.aircraftIdLabel("N123WP", null))
+        assertNull(HudStatusText.aircraftIdLabel(null, " "))
+        assertEquals("ON: I-405 N", HudStatusText.roadLabel(" I-405 N "))
+        assertNull(HudStatusText.roadLabel(null))
+        assertNull(HudStatusText.roadLabel("  "))
+    }
 }

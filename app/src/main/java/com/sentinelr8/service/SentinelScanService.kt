@@ -12,6 +12,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -48,6 +50,10 @@ import com.sentinelr8.engine.diagnostics.RawRfCaptureFormatter
 import com.sentinelr8.engine.diagnostics.RawRfRecord
 import com.sentinelr8.engine.diagnostics.RawRfRecorder
 import com.sentinelr8.engine.diagnostics.RawWifiRecord
+import com.sentinelr8.engine.aircraft.AdsbAircraftClient
+import com.sentinelr8.engine.aircraft.AircraftProjector
+import com.sentinelr8.engine.aircraft.PoliceAircraftCatalog
+import com.sentinelr8.engine.aircraft.PoliceAircraftCatalogLoader
 import com.sentinelr8.engine.audio.SentinelAudioEngine
 import com.sentinelr8.engine.crowd.AndroidSabreTransport
 import com.sentinelr8.engine.crowd.SabreCrowdClient
@@ -57,6 +63,7 @@ import com.sentinelr8.engine.intelligence.KnownSiteIndex
 import com.sentinelr8.engine.intelligence.ObservationOutcome
 import com.sentinelr8.engine.intelligence.SightingAccumulator
 import com.sentinelr8.engine.intelligence.ThreatFusionEngine
+import com.sentinelr8.engine.location.CurrentRoadResolver
 import com.sentinelr8.engine.location.GeoMath
 import com.sentinelr8.engine.location.LocationTracker
 import com.sentinelr8.engine.location.LocationUpdate
@@ -64,6 +71,7 @@ import com.sentinelr8.engine.r8.UnidenR8BleClient
 import com.sentinelr8.engine.scanner.BleThreatScanner
 import com.sentinelr8.engine.scanner.WifiRttRangingEngine
 import com.sentinelr8.engine.scanner.WifiThreatScanner
+import com.sentinelr8.ui.overlay.FloatingMiniHudController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -75,10 +83,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -107,6 +118,8 @@ object SentinelServiceController {
     @Volatile internal var latestLockouts: List<LockoutEntry> = emptyList()
     @Volatile internal var latestCrowdAlerts: List<DetectedThreat> = emptyList()
     @Volatile internal var latestR8Alerts: List<DetectedThreat> = emptyList()
+    /** ADS-B police aircraft, re-projected from the car's position on every 1 s tick. */
+    @Volatile internal var latestAircraftAlerts: List<DetectedThreat> = emptyList()
     @Volatile internal var latestKnownSites: List<KnownSite> = emptyList()
     @Volatile internal var activeService: SentinelScanService? = null
 
@@ -184,6 +197,20 @@ object SentinelServiceController {
         updateSettings { it.copy(masterMuted = target) }
     }
 
+    private val _appInForeground = MutableStateFlow(false)
+    /** True while MainActivity is visible; the floating mini-HUD hides itself then. */
+    val appInForeground: StateFlow<Boolean> = _appInForeground.asStateFlow()
+
+    fun setAppInForeground(visible: Boolean) {
+        _appInForeground.value = visible
+    }
+
+    /** Mutes one threat for the engine's temporary mute window (floating mini-HUD mute button). */
+    fun muteThreatTemporarily(macOrId: String) {
+        fusionEngine.muteThreatTemporarily(macOrId)
+        refreshHudFromEngine()
+    }
+
     /** Tap once to mute for 5 minutes; tap again to unmute. */
     fun toggleThreatMute(macOrId: String) {
         if (fusionEngine.isMuted(macOrId)) fusionEngine.unmuteThreat(macOrId) else fusionEngine.muteThreatTemporarily(macOrId)
@@ -230,9 +257,11 @@ object SentinelServiceController {
 
     fun lockoutTopThreat(): LockoutResult? {
         val top = _hudState.value.topThreat ?: return null
+        // Crowd/map/R8 entries have no radio of their own here, and aircraft move: a GPS lockout means nothing.
         if (top.source == SignalSource.CROWD ||
             top.source == SignalSource.LOCAL_MAP ||
-            top.source == SignalSource.UNIDEN_R8
+            top.source == SignalSource.UNIDEN_R8 ||
+            top.source == SignalSource.ADSB
         ) return null
         return lockoutThreat(top.copy(isLockedOut = false))
     }
@@ -479,7 +508,8 @@ object SentinelServiceController {
             headingDegrees = current.headingDegrees,
             headingValid = current.headingValid,
             knownSites = latestKnownSites,
-            r8Alerts = latestR8Alerts
+            r8Alerts = latestR8Alerts,
+            aircraftAlerts = latestAircraftAlerts
         )
     }
 
@@ -489,6 +519,7 @@ object SentinelServiceController {
             it.copy(
                 activeThreats = snapshot.activeThreats,
                 crowdAlerts = latestCrowdAlerts,
+                aircraftAlerts = snapshot.aircraftAlerts,
                 topThreat = snapshot.topThreat,
                 quietRideActive = snapshot.quietRideActive
             )
@@ -517,9 +548,21 @@ class SentinelScanService : Service() {
     private lateinit var audioEngine: SentinelAudioEngine
     private var sabreTransport: AndroidSabreTransport? = null
     private var sabreClient: SabreCrowdClient? = null
+    /** Road the car is on (Android Geocoder), for the crowd same-road filter. */
+    @Volatile private var roadResolver: CurrentRoadResolver? = null
     private val driveLogThrottle = DriveLogThrottle()
     private val driveLog: DriveLogWriter by lazy { DriveLogWriter(File(filesDir, DriveLogWriter.DIR_NAME)) }
     private val sightingAccumulator = SightingAccumulator()
+
+    /** Police aircraft over public ADS-B: polled every 30 s, re-projected every second. */
+    private val adsbClient = AdsbAircraftClient()
+    private val aircraftProjector = AircraftProjector()
+    private val aircraftCatalog: PoliceAircraftCatalogLoader by lazy {
+        PoliceAircraftCatalogLoader { assets.open(PoliceAircraftCatalog.ASSET_NAME).bufferedReader() }
+    }
+    /** Wakes the ADS-B loop early when its settings change (toggle on, radius, ceiling, key). */
+    private val adsbWake = Channel<Unit>(Channel.CONFLATED)
+    @Volatile private var lastAdsbConfig: List<Any>? = null
 
     /** Packets are matched off the main thread; under a flood the oldest are dropped, never the UI. */
     private val observationChannel = Channel<RawSignalObservation>(
@@ -533,6 +576,8 @@ class SentinelScanService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var screenReceiver: BroadcastReceiver? = null
     private var lastNotificationKey: String? = null
+    /** Floating mini-HUD over other apps; touched only on the main thread. */
+    private var miniHud: FloatingMiniHudController? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -547,6 +592,23 @@ class SentinelScanService : Service() {
             it.copy(wifiRttSupported = WifiRttRangingEngine.isSupported(this))
         }
         createNotificationChannel()
+        startMiniHud()
+    }
+
+    private fun startMiniHud() {
+        val overlay = FloatingMiniHudController(this).also { miniHud = it }
+        serviceScope.launch(Dispatchers.Main) {
+            combine(SentinelServiceController.hudState, SentinelServiceController.appInForeground) { hud, fg -> hud to fg }
+                .conflate()
+                .collect { (hud, fg) ->
+                    try {
+                        overlay.update(hud, fg)
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "Mini-HUD update failed", t)
+                        overlay.detach()
+                    }
+                }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -592,10 +654,14 @@ class SentinelScanService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        miniHud?.detach()
+        miniHud = null
         stopAllScanning()
         if (::rttEngine.isInitialized) rttEngine.release()
         audioEngine.shutdown()
         serviceScope.cancel()
+        miniHud?.detach()
+        miniHud = null
         if (SentinelServiceController.activeService === this) {
             SentinelServiceController.activeService = null
         }
@@ -648,6 +714,16 @@ class SentinelScanService : Service() {
         }
 
         if (scanningStarted && settings.driveLogEnabled) driveLog.start(serviceScope) else driveLog.stop()
+
+        val adsbConfig = listOf(settings.adsbEnabled, settings.adsbRadiusMiles, settings.adsbMaxAltitudeFt, settings.adsbApiKey)
+        if (scanningStarted) {
+            if (!settings.adsbEnabled) {
+                clearAircraft(AdsbAircraftClient.STATUS_OFF)
+            } else if (adsbConfig != lastAdsbConfig) {
+                adsbWake.trySend(Unit)
+            }
+        }
+        lastAdsbConfig = adsbConfig
     }
 
     private fun hasFineLocation(): Boolean =
@@ -674,7 +750,14 @@ class SentinelScanService : Service() {
         wifiScanner.rawSink = { recorder.add(it) }
         val bleStarted = bleScanner.start { obs -> observationChannel.trySend(obs) }
         val wifiStarted = wifiScanner.start(serviceScope) { obs -> observationChannel.trySend(obs) }
-        locationTracker.start { loc -> SentinelServiceController.onLocationUpdate(loc) }
+        val resolver = CurrentRoadResolver.android(this, serviceScope).also { roadResolver = it }
+        locationTracker.start { loc ->
+            SentinelServiceController.onLocationUpdate(loc)
+            // Only crowd filtering needs the road: no geocoder traffic while crowd alerts are off.
+            if (SentinelServiceController.hudState.value.settings.crowdEnabled) {
+                resolver.onLocation(loc.latitude, loc.longitude)
+            }
+        }
 
         SentinelServiceController.updateHudState {
             it.copy(
@@ -685,6 +768,12 @@ class SentinelScanService : Service() {
             )
         }
         syncOptionalEngines()
+
+        jobs += serviceScope.launch {
+            resolver.currentRoad.collect { road ->
+                SentinelServiceController.updateHudState { it.copy(currentRoadName = road) }
+            }
+        }
 
         jobs += serviceScope.launch {
             r8Client.status.collect { r8Status ->
@@ -742,6 +831,9 @@ class SentinelScanService : Service() {
             var tick = 0L
             while (isActive && scanningStarted) {
                 val now = System.currentTimeMillis()
+                roadResolver?.expireIfStale(now)
+                reprojectCrowd(now)
+                reprojectAircraft(now)
                 val snapshot = SentinelServiceController.evaluateNow(now)
                 val current = SentinelServiceController.hudState.value
 
@@ -757,6 +849,7 @@ class SentinelScanService : Service() {
                         bleScreenOffFilteredMode = bleScanner.filteredMode.value,
                         activeThreats = snapshot.activeThreats,
                         crowdAlerts = SentinelServiceController.latestCrowdAlerts,
+                        aircraftAlerts = snapshot.aircraftAlerts,
                         topThreat = snapshot.topThreat,
                         quietRideActive = snapshot.quietRideActive
                     )
@@ -790,6 +883,113 @@ class SentinelScanService : Service() {
 
         startSabre()
         jobs += serviceScope.launch(Dispatchers.IO) { crowdLoop() }
+        jobs += serviceScope.launch(Dispatchers.IO) { adsbLoop() }
+    }
+
+    /**
+     * Polls adsb.lol (airplanes.live as fallback) around the car every 30 s while ADS-B is on, there
+     * is a recent GPS fix and a network. Backoff on 429 / 5xx is decided by [AdsbAircraftClient].
+     */
+    private suspend fun adsbLoop() {
+        var lastKey: String? = null
+        while (serviceScope.isActive && scanningStarted) {
+            val state = SentinelServiceController.hudState.value
+            val settings = state.settings
+            if (!settings.adsbEnabled) {
+                clearAircraft(AdsbAircraftClient.STATUS_OFF)
+                waitForAdsbWake(ADSB_DISABLED_RECHECK_MS)
+                continue
+            }
+            val now = System.currentTimeMillis()
+            val lat = state.currentLatitude
+            val lng = state.currentLongitude
+            val fixTs = state.locationTimestampMs
+            if (lat == null || lng == null || fixTs == null || now - fixTs > ADSB_MAX_FIX_AGE_MS) {
+                setAdsbStatus(AdsbAircraftClient.STATUS_NO_GPS)
+                waitForAdsbWake(ADSB_NO_GPS_RETRY_MS)
+                continue
+            }
+            if (!isOnline()) {
+                setAdsbStatus(AdsbAircraftClient.STATUS_OFFLINE)
+                waitForAdsbWake(ADSB_OFFLINE_RETRY_MS)
+                continue
+            }
+            if (settings.adsbApiKey != lastKey) {
+                adsbClient.resetBackoff()
+                lastKey = settings.adsbApiKey
+            }
+            val catalog = aircraftCatalog.get()
+            val result = adsbClient.poll(
+                lat = lat,
+                lon = lng,
+                radiusMiles = settings.adsbRadiusMiles,
+                maxAltitudeFt = settings.adsbMaxAltitudeFt,
+                apiKey = settings.adsbApiKey,
+                catalog = catalog,
+                nowMs = now
+            )
+            if (!scanningStarted) break
+            if (!SentinelServiceController.hudState.value.settings.adsbEnabled) continue
+            if (result.ok) aircraftProjector.ingest(result.matched, now)
+            setAdsbStatus(result.status)
+            Log.i(ADSB_TAG, "poll: ${result.status} catalog=${catalog.size} usable=${result.usableCount}" +
+                " police=${result.matched.size}" +
+                result.matched.joinToString(prefix = if (result.matched.isEmpty()) "" else " [", postfix = if (result.matched.isEmpty()) "" else "]") {
+                    "${it.aircraft.hex} ${it.match.operator ?: it.aircraft.callsign} ${it.aircraft.altBaroFt}ft ${it.match.kind}"
+                })
+            if (result.ok) {
+                reprojectAircraft(System.currentTimeMillis())
+                SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
+            }
+            waitForAdsbWake(result.nextPollDelayMs)
+        }
+    }
+
+    private suspend fun waitForAdsbWake(timeoutMs: Long) {
+        withTimeoutOrNull(timeoutMs) { adsbWake.receive() }
+    }
+
+    private fun setAdsbStatus(status: String) {
+        if (SentinelServiceController.hudState.value.adsbStatus != status) {
+            SentinelServiceController.updateHudState { it.copy(adsbStatus = status) }
+        }
+    }
+
+    /** Drops every cached aircraft (ADS-B turned off or scanning stopped). */
+    private fun clearAircraft(status: String) {
+        aircraftProjector.clear()
+        val had = SentinelServiceController.latestAircraftAlerts.isNotEmpty()
+        SentinelServiceController.latestAircraftAlerts = emptyList()
+        if (had) SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
+        val hud = SentinelServiceController.hudState.value
+        if (hud.aircraftAlerts.isNotEmpty() || hud.adsbStatus != status) {
+            SentinelServiceController.updateHudState { it.copy(aircraftAlerts = emptyList(), adsbStatus = status) }
+        }
+    }
+
+    /** Re-projects cached aircraft from the current position and heading (distance, ahead/behind, bars). */
+    private fun reprojectAircraft(nowMs: Long) {
+        val state = SentinelServiceController.hudState.value
+        if (!state.settings.adsbEnabled) {
+            SentinelServiceController.latestAircraftAlerts = emptyList()
+            return
+        }
+        val lat = state.currentLatitude ?: return
+        val lng = state.currentLongitude ?: return
+        SentinelServiceController.latestAircraftAlerts = aircraftProjector.project(
+            carLat = lat,
+            carLon = lng,
+            headingDeg = state.headingDegrees,
+            headingValid = state.headingValid,
+            radiusMiles = state.settings.adsbRadiusMiles,
+            nowMs = nowMs
+        )
+    }
+
+    private fun isOnline(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return true
+        val caps = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull() ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     /** Crowd police reports come only from the user's SABRE plugin, over the open SABRE broadcasts. */
@@ -850,7 +1050,9 @@ class SentinelScanService : Service() {
                 longitude = lng,
                 vehicleHeadingDegrees = state.headingDegrees,
                 radiusMiles = state.settings.crowdRadiusMiles,
-                headingValid = state.headingValid
+                headingValid = state.headingValid,
+                currentRoadName = state.currentRoadName,
+                sameRoadOnly = state.settings.crowdSameRoadOnly
             )
             if (!scanningStarted || sabreClient !== client) break
             SentinelServiceController.latestCrowdAlerts = result.alerts
@@ -858,8 +1060,9 @@ class SentinelScanService : Service() {
                 it.copy(crowdAlerts = result.alerts, crowdStatus = result.status, crowdState = result.state)
             }
             Log.i(SABRE_TAG, "poll: ${result.state} \"${result.status}\" police_in_radius=${result.alerts.size}" +
+                " road=\"${state.currentRoadName ?: "?"}\"" +
                 result.alerts.joinToString(prefix = if (result.alerts.isEmpty()) "" else " [", postfix = if (result.alerts.isEmpty()) "" else "]") {
-                    "${it.displayName} ${it.distanceMeters?.toInt()}m ${it.trend}"
+                    "${it.displayName} ${it.distanceMeters?.toInt()}m ${it.trend} ${it.routeRelevance}"
                 })
             if (state.settings.driveLogEnabled) {
                 driveLog.enqueue(DriveLogFormat.crowdLine(System.currentTimeMillis(), result.status, result.alerts.size, lat, lng))
@@ -869,11 +1072,35 @@ class SentinelScanService : Service() {
         }
     }
 
+    /**
+     * Re-projects the cached crowd reports from the current position, heading and road every tick,
+     * so distance, ahead/behind and the same-road verdict never lag a 30 s poll.
+     */
+    private fun reprojectCrowd(nowMs: Long) {
+        val client = sabreClient ?: return
+        val state = SentinelServiceController.hudState.value
+        if (!state.settings.crowdEnabled) return
+        val lat = state.currentLatitude ?: return
+        val lng = state.currentLongitude ?: return
+        SentinelServiceController.latestCrowdAlerts = client.reproject(
+            latitude = lat,
+            longitude = lng,
+            vehicleHeadingDegrees = state.headingDegrees,
+            headingValid = state.headingValid,
+            radiusMiles = state.settings.crowdRadiusMiles,
+            currentRoadName = state.currentRoadName,
+            sameRoadOnly = state.settings.crowdSameRoadOnly,
+            nowMs = nowMs
+        )
+    }
+
     private fun stopAllScanning() {
         val wasScanning = scanningStarted
         scanningStarted = false
         jobs.forEach { it.cancel() }
         jobs.clear()
+        roadResolver?.reset()
+        roadResolver = null
 
         while (observationChannel.tryReceive().isSuccess) Unit
         if (::bleScanner.isInitialized) {
@@ -900,6 +1127,9 @@ class SentinelScanService : Service() {
         SentinelServiceController.fusionEngine.clear()
         SentinelServiceController.latestCrowdAlerts = emptyList()
         SentinelServiceController.latestR8Alerts = emptyList()
+        SentinelServiceController.latestAircraftAlerts = emptyList()
+        aircraftProjector.clear()
+        lastAdsbConfig = null
 
         SentinelServiceController.updateHudState {
             it.copy(
@@ -908,11 +1138,14 @@ class SentinelScanService : Service() {
                 wifiActive = false,
                 activeThreats = emptyList(),
                 crowdAlerts = emptyList(),
+                aircraftAlerts = emptyList(),
+                adsbStatus = "Idle",
                 topThreat = null,
                 crowdStatus = "Idle",
                 crowdState = CrowdLinkState.OFF,
                 unidenR8Status = "Off",
-                bleScreenOffFilteredMode = false
+                bleScreenOffFilteredMode = false,
+                currentRoadName = null
             )
         }
     }
@@ -1069,7 +1302,13 @@ class SentinelScanService : Service() {
         val state = SentinelServiceController.hudState.value
         val top = state.topThreat
         val title = if (top != null) "ALERT: ${top.displayName} (${top.confidence.name})" else "Sentinel R8 · Armed"
-        val subtitle = if (top != null) {
+        val subtitle = if (top != null && top.source == SignalSource.ADSB) {
+            listOfNotNull(
+                top.distanceEstimate?.formatDisplay(),
+                top.altitudeFeet?.let { "$it ft" },
+                if (top.isOrbiting) "ORBITING" else top.trend.name
+            ).joinToString(" · ")
+        } else if (top != null) {
             "Bars ${top.signalBars}/8 · ${top.rawRssi} dBm · ${top.trend.name}"
         } else {
             val radios = buildList {
@@ -1082,7 +1321,8 @@ class SentinelScanService : Service() {
         val canLockout = top != null &&
             top.source != SignalSource.CROWD &&
             top.source != SignalSource.LOCAL_MAP &&
-            top.source != SignalSource.UNIDEN_R8
+            top.source != SignalSource.UNIDEN_R8 &&
+            top.source != SignalSource.ADSB
         return NotificationContent(title, subtitle, state.settings.masterMuted, canLockout)
     }
 
@@ -1122,6 +1362,12 @@ class SentinelScanService : Service() {
         private const val CHANNEL_ID = "sentinel_r8_scan"
         private const val NOTIFICATION_ID = 8088
         private const val SABRE_TAG = "SentinelSabre"
+        private const val ADSB_TAG = "SentinelAdsb"
+        /** Don't send a position older than this to the aggregator (and don't burn quota on it). */
+        private const val ADSB_MAX_FIX_AGE_MS = 120_000L
+        private const val ADSB_NO_GPS_RETRY_MS = 5_000L
+        private const val ADSB_OFFLINE_RETRY_MS = 15_000L
+        private const val ADSB_DISABLED_RECHECK_MS = 30_000L
         /** Each fetch makes the plugin query its sources, so poll gently. */
         private const val CROWD_POLL_INTERVAL_MS = 30_000L
         /** Retry sooner while waiting for the plugin (e.g. for the user to tap Allow). */

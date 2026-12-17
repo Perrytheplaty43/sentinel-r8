@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -49,6 +50,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,14 +63,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.sentinelr8.SentinelApp
 import com.sentinelr8.data.SentinelRepository
 import com.sentinelr8.domain.model.AudioMode
 import com.sentinelr8.domain.model.ConfidenceLevel
+import com.sentinelr8.domain.model.OverlayMode
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.SignalSource
@@ -77,6 +84,8 @@ import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
 import com.sentinelr8.domain.signatures.SignatureMatcher
 import com.sentinelr8.service.SentinelServiceController
+import com.sentinelr8.ui.hud.HudStatusText
+import com.sentinelr8.ui.hud.PillLevel
 import com.sentinelr8.ui.hud.StatusBadge
 import com.sentinelr8.ui.hud.openDeveloperOptions
 import com.sentinelr8.ui.logs.captureAndShareRawRf
@@ -128,6 +137,18 @@ fun SettingsAndSignaturesScreen(
     } else {
         true
     }
+
+    // Re-checked on every resume so the badge flips right after returning from system settings.
+    var resumeTick by remember { mutableStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val overlayGranted = remember(resumeTick) { Settings.canDrawOverlays(context) }
 
     LazyColumn(
         modifier = modifier
@@ -239,6 +260,75 @@ fun SettingsAndSignaturesScreen(
                         )
                         Spacer(Modifier.width(5.dp))
                         Text("DEV OPTIONS", style = SentinelTextStyles.PillLabel)
+                    }
+                }
+            }
+        }
+
+        // 1b. Floating mini-HUD overlay
+        item {
+            SectionCard(title = "FLOATING MINI-HUD OVERLAY") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Display over other apps",
+                        style = SentinelTextStyles.TelemetryMonoSmall,
+                        color = SentinelColors.TextSecondary
+                    )
+                    StatusBadge(
+                        text = if (overlayGranted) "GRANTED" else "NEEDED",
+                        color = if (overlayGranted) SentinelColors.ArmedGreen else SentinelColors.RouterAmber,
+                        bg = if (overlayGranted) SentinelColors.ArmedGreenDim else SentinelColors.RouterAmberDim
+                    )
+                }
+                Text(
+                    text = "A compact pitch-black HUD floats over Maps and other apps while scanning in the background. " +
+                        "Drag to move, tap to open Sentinel R8, MUTE silences the shown alert.",
+                    style = SentinelTextStyles.TelemetryMonoSmall,
+                    color = SentinelColors.TextMuted
+                )
+                if (!overlayGranted) {
+                    Button(
+                        onClick = { openOverlayPermissionSettings(context) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SentinelColors.FixedAlprCyan,
+                            contentColor = SentinelColors.PitchBlack
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Security,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text("GRANT OVERLAY", style = SentinelTextStyles.PillLabel)
+                    }
+                }
+                Text(
+                    text = "Show Mini-HUD",
+                    style = SentinelTextStyles.TelemetryMonoSmall,
+                    color = SentinelColors.TextMuted
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "OFF" to OverlayMode.OFF,
+                        "ALERTS ONLY" to OverlayMode.ALERTS_ONLY,
+                        "ALWAYS" to OverlayMode.ALWAYS_WHILE_SCANNING
+                    ).forEach { (label, mode) ->
+                        AudioModeChip(
+                            label = label,
+                            selected = settings.overlayMode == mode,
+                            onClick = { onUpdateSettings { it.copy(overlayMode = mode) } },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -417,6 +507,96 @@ fun SettingsAndSignaturesScreen(
                         val stepped = (v * 2f).roundToInt() / 2.0
                         onUpdateSettings { it.copy(crowdRadiusMiles = stepped) }
                     }
+                )
+
+                SettingSwitchRow(
+                    title = "Same-Road & Direction Filter",
+                    subtitle = "Mutes side-street and opposite-direction reports (they stay on the HUD and map, dimmed) " +
+                        "while nearby intersections stay active. Road lookup uses the Android Geocoder.",
+                    checked = settings.crowdSameRoadOnly,
+                    onCheckedChange = { on -> onUpdateSettings { it.copy(crowdSameRoadOnly = on) } }
+                )
+            }
+        }
+
+        // 3a. Police aircraft (ADS-B)
+        item {
+            val air = HudStatusText.airPill(settings.adsbEnabled, hudState.adsbStatus)
+            val airColor = when (air.level) {
+                PillLevel.OK -> SentinelColors.ArmedGreen
+                PillLevel.PENDING -> SentinelColors.RouterAmber
+                PillLevel.ERROR -> SentinelColors.PatrolCrimson
+                PillLevel.OFF -> SentinelColors.TextMuted
+            }
+            SectionCard(title = "POLICE AIRCRAFT (ADS-B)") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "ADS-B Aircraft Alerts",
+                                style = SentinelTextStyles.TelemetryMono,
+                                color = SentinelColors.TextPrimary
+                            )
+                            StatusBadge(
+                                text = if (settings.adsbEnabled) hudState.adsbStatus.uppercase() else "ADS-B OFF",
+                                color = airColor,
+                                bg = SentinelColors.ElevatedCard
+                            )
+                        }
+                        Text(
+                            text = "Warns of known and likely law-enforcement aircraft overhead, from public ADS-B data. " +
+                                "Needs internet and a GPS fix.",
+                            style = SentinelTextStyles.TelemetryMonoSmall,
+                            color = SentinelColors.TextMuted
+                        )
+                    }
+                    Switch(
+                        checked = settings.adsbEnabled,
+                        onCheckedChange = { on -> onUpdateSettings { it.copy(adsbEnabled = on) } },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = SentinelColors.PitchBlack,
+                            checkedTrackColor = SentinelColors.AviationViolet
+                        )
+                    )
+                }
+
+                LabeledSlider(
+                    label = "Search Radius",
+                    valueText = "${settings.adsbRadiusMiles.roundToInt()} mi",
+                    value = settings.adsbRadiusMiles.toFloat(),
+                    valueRange = 5f..25f,
+                    enabled = settings.adsbEnabled,
+                    format = { "${it.roundToInt()} mi" },
+                    onValueChange = { v ->
+                        val miles = SentinelRepository.clampAdsbRadius(v.roundToInt().toDouble())
+                        onUpdateSettings { it.copy(adsbRadiusMiles = miles) }
+                    }
+                )
+
+                LabeledSlider(
+                    label = "Max Altitude Ceiling",
+                    valueText = "${"%,d".format(settings.adsbMaxAltitudeFt)} ft",
+                    value = settings.adsbMaxAltitudeFt.toFloat(),
+                    valueRange = 2000f..15000f,
+                    enabled = settings.adsbEnabled,
+                    format = { "${"%,d".format(roundTo500(it))} ft" },
+                    onValueChange = { v ->
+                        val ft = SentinelRepository.clampAdsbMaxAltitude(roundTo500(v))
+                        onUpdateSettings { it.copy(adsbMaxAltitudeFt = ft) }
+                    }
+                )
+
+                AdsbApiKeyField(
+                    savedKey = settings.adsbApiKey,
+                    enabled = settings.adsbEnabled,
+                    onSave = { key -> onUpdateSettings { it.copy(adsbApiKey = key.trim()) } }
                 )
             }
         }
@@ -735,6 +915,59 @@ private fun AudioModeChip(
                 maxLines = 1
             )
         }
+    }
+}
+
+private fun roundTo500(v: Float): Int = ((v / 500f).roundToInt() * 500)
+
+/**
+ * Optional adsb.lol API key. Masked while typing and never echoed back once saved; it is stored
+ * in the repository's separate no-backup prefs (see SentinelRepository) and never exported.
+ */
+@Composable
+private fun AdsbApiKeyField(savedKey: String, enabled: Boolean, onSave: (String) -> Unit) {
+    var draft by remember { mutableStateOf("") }
+    val hasSaved = savedKey.isNotBlank()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            label = { Text(if (hasSaved) "adsb.lol API Key (saved)" else "adsb.lol API Key (optional)") },
+            placeholder = { Text(if (hasSaved) "••••••••••••" else "Paste key") },
+            singleLine = true,
+            enabled = enabled,
+            visualTransformation = PasswordVisualTransformation(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = SentinelColors.AviationViolet,
+                unfocusedBorderColor = SentinelColors.BorderActive,
+                focusedTextColor = SentinelColors.TextPrimary,
+                unfocusedTextColor = SentinelColors.TextPrimary,
+                focusedLabelColor = SentinelColors.AviationViolet,
+                unfocusedLabelColor = SentinelColors.TextMuted
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = { onSave(draft); draft = "" },
+                enabled = enabled && draft.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SentinelColors.AviationViolet,
+                    contentColor = SentinelColors.PitchBlack
+                )
+            ) { Text("SAVE KEY", style = SentinelTextStyles.PillLabel) }
+            OutlinedButton(
+                onClick = { onSave(""); draft = "" },
+                enabled = enabled && (hasSaved || draft.isNotEmpty())
+            ) { Text("CLEAR", style = SentinelTextStyles.PillLabel) }
+        }
+        Text(
+            text = "Without a key, adsb.lol allows roughly 500 requests a day (about 4 hours of driving); " +
+                "Sentinel R8 then falls back to airplanes.live automatically. The key stays on this phone, " +
+                "outside backups and exports.",
+            style = SentinelTextStyles.TelemetryMonoSmall,
+            color = SentinelColors.TextMuted
+        )
     }
 }
 
@@ -1162,6 +1395,17 @@ private val UUID_16_32 = Regex("^(0x)?[0-9A-Fa-f]{4}([0-9A-Fa-f]{4})?$")
 private val UUID_128 = Regex("^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
 
 private fun isValidUuid(raw: String): Boolean = UUID_16_32.matches(raw) || UUID_128.matches(raw)
+
+private fun openOverlayPermissionSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }.onFailure {
+        // Some OEM builds reject the package-scoped form: fall back to the full list.
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}
 
 private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
     val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true

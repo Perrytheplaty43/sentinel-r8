@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Sightings are a location history: never back them up. Settings may be backed up. -->
+<!-- Sightings are a location history: never back them up. Settings may be backed up; secrets (API keys) may not. -->
 <full-backup-content>
     <exclude domain="database" path="sentinel_r8.db" />
     <exclude domain="database" path="sentinel_r8.db-wal" />
     <exclude domain="database" path="sentinel_r8.db-shm" />
     <exclude domain="file" path="drive_logs/" />
+    <exclude domain="sharedpref" path="sentinel_r8_secrets.xml" />
 </full-backup-content>

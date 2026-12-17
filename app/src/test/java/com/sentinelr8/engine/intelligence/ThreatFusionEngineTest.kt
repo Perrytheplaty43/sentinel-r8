@@ -1,5 +1,7 @@
 package com.sentinelr8.engine.intelligence
 
+import com.sentinelr8.domain.model.DetectedThreat
+import com.sentinelr8.domain.model.RouteRelevance
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.LockoutEntry
@@ -585,5 +587,28 @@ class ThreatFusionEngineTest {
             ConfidenceLevel.HIGH,
             batteryBoosted.activeThreats.first { it.macOrId == "DE:AD:BE:EF:00:10" }.confidence
         )
+    }
+
+    @Test
+    fun offRouteCrowdReportNeverBecomesTopThreatButOnRouteOneDoes() {
+        val now = 1_000L
+        val crowd = DetectedThreat(
+            id = "CROWD:waze:1", macOrId = "CROWD:waze:1", displayName = "Police Hiding · I-405 S", vendor = "I-405 S",
+            category = ThreatCategory.CROWD_POLICE, confidence = ConfidenceLevel.HIGH,
+            source = SignalSource.CROWD, rawRssi = -50, smoothedRssi = -50.0, signalBars = 8,
+            trend = ApproachTrend.APPROACHING, firstSeenMs = now, lastSeenMs = now
+        )
+        val offRoute = crowd.copy(isMuted = true, routeRelevance = RouteRelevance.OFF_ROUTE_MUTED)
+        val engine = ThreatFusionEngine()
+        val snap = engine.evaluate(defaultSettings, emptyList(), 47.6, -122.2, 60f, crowdAlerts = listOf(offRoute), nowMs = now)
+        assertNull("Off-route crowd report must not be the top threat", snap.topThreat)
+
+        // Even if something upstream dropped isMuted, the route verdict alone keeps it out.
+        val leaked = offRoute.copy(isMuted = false)
+        assertNull(engine.evaluate(defaultSettings, emptyList(), 47.6, -122.2, 60f, crowdAlerts = listOf(leaked), nowMs = now).topThreat)
+
+        val onRoute = crowd.copy(id = "CROWD:waze:2", macOrId = "CROWD:waze:2", routeRelevance = RouteRelevance.ON_ROUTE)
+        val both = engine.evaluate(defaultSettings, emptyList(), 47.6, -122.2, 60f, crowdAlerts = listOf(offRoute, onRoute), nowMs = now)
+        assertEquals("CROWD:waze:2", both.topThreat?.id)
     }
 }

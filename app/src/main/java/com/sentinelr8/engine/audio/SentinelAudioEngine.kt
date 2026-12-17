@@ -212,7 +212,7 @@ class SentinelAudioEngine(
     private fun isAudible(threat: DetectedThreat, settings: SentinelSettings, quietRideActive: Boolean): Boolean {
         if (settings.masterMuted || settings.audioMode == AudioMode.VISUAL_ONLY) return false
         if (settings.alertVolume <= 0.01f) return false
-        if (threat.isLockedOut || threat.isMuted) return false
+        if (threat.isLockedOut || threat.isMuted || AlertPolicy.isRouteSuppressed(threat)) return false
         // The physical Uniden R8 in the car is already alerting; never double-beep or echo it on the phone.
         if (threat.source == SignalSource.UNIDEN_R8) return false
         if (quietRideActive && threat.confidence != ConfidenceLevel.HIGH) return false
@@ -527,6 +527,9 @@ class SentinelAudioEngine(
                 if (shortPulse) listOf(622.25 to 50) else listOf(622.25 to 90)
             ThreatCategory.RADAR_BAND ->
                 if (shortPulse) listOf(1046.5 to 45) else listOf(1046.5 to 75)
+            // Subtle: one soft high chime, so an aircraft miles away never sounds like a patrol car beside you.
+            ThreatCategory.POLICE_AIRCRAFT ->
+                if (shortPulse) listOf(932.33 to 40) else listOf(1174.66 to 120)
         }
 
         fun synthesizeSequence(notes: List<Pair<Double, Int>>): ShortArray {
@@ -593,7 +596,46 @@ class SentinelAudioEngine(
             }
         }
 
+        /**
+         * "Police aircraft, 3.8 miles ahead, 2 thousand feet" / "Police aircraft orbiting, 1.5 miles ahead".
+         * Ground distance from the car; altitude only while it is not circling (it then stays put).
+         */
+        fun buildAircraftCallout(threat: DetectedThreat): String {
+            val prefix = if (threat.isOrbiting) "Police aircraft orbiting" else "Police aircraft"
+            val meters = threat.distanceMeters ?: threat.distanceEstimate?.meters
+            val miles = meters?.let { it / 1609.344 }
+            val dir = threat.direction
+            val where = when (dir.relative) {
+                RelativeDirection.AHEAD -> "ahead"
+                RelativeDirection.AHEAD_LEFT -> "ahead left"
+                RelativeDirection.AHEAD_RIGHT -> "ahead right"
+                RelativeDirection.BESIDE -> when (val b = dir.relativeBearingDeg) {
+                    null -> "beside you"
+                    else -> if (b < 180.0) "to the right" else "to the left"
+                }
+                RelativeDirection.BEHIND -> "behind"
+                RelativeDirection.PACING, RelativeDirection.UNKNOWN -> "away"
+            }
+            val position = when {
+                miles == null -> "nearby"
+                miles < 0.25 -> "overhead"
+                else -> String.format(Locale.US, "%.1f miles %s", miles, where)
+            }
+            val altitude = if (threat.isOrbiting) null else threat.altitudeFeet?.let { spokenAltitude(it) }
+            return listOfNotNull(prefix, position, altitude).joinToString(", ")
+        }
+
+        /** 2000 -> "2 thousand feet", 2500 -> "2 thousand 500 feet", 800 -> "800 feet". */
+        fun spokenAltitude(feet: Int): String? {
+            if (feet <= 0) return null
+            if (feet < 1000) return "${((feet / 100.0).roundToInt() * 100).coerceAtLeast(100)} feet"
+            val rounded = (feet / 500.0).roundToInt() * 500
+            val thousands = rounded / 1000
+            return if (rounded % 1000 == 0) "$thousands thousand feet" else "$thousands thousand 500 feet"
+        }
+
         fun buildSpokenCallout(threat: DetectedThreat): String {
+            if (threat.category == ThreatCategory.POLICE_AIRCRAFT) return buildAircraftCallout(threat)
             if (threat.passed &&
                 (threat.category == ThreatCategory.MOBILE_PATROL_BLE || threat.category == ThreatCategory.MOBILE_PATROL_ROUTER)
             ) {
@@ -666,6 +708,7 @@ class SentinelAudioEngine(
                 ThreatCategory.CUSTOM,
                 ThreatCategory.RADAR_BAND -> "${spokenName(threat)}, $strengthWord"
                 ThreatCategory.FIXED_ALPR -> "${spokenName(threat)} nearby"
+                ThreatCategory.POLICE_AIRCRAFT -> buildAircraftCallout(threat)
                 ThreatCategory.CROWD_POLICE -> {
                     val distMiles = (threat.distanceMeters ?: 0.0) / 1609.344
                     val prefix = when (threat.subtype?.uppercase(Locale.US)) {

@@ -9,6 +9,7 @@ import com.sentinelr8.domain.model.DistanceEstimate
 import com.sentinelr8.domain.model.LockoutEntry
 import com.sentinelr8.domain.model.MatchEvidence
 import com.sentinelr8.domain.model.RawSignalObservation
+import com.sentinelr8.domain.model.RouteRelevance
 import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.SignatureRule
@@ -24,7 +25,9 @@ import kotlin.math.roundToInt
 data class FusionSnapshot(
     val activeThreats: List<DetectedThreat>,
     val topThreat: DetectedThreat?,
-    val quietRideActive: Boolean
+    val quietRideActive: Boolean,
+    /** ADS-B police aircraft with the user's temporary mute applied (kept apart from [activeThreats], like crowd reports). */
+    val aircraftAlerts: List<DetectedThreat> = emptyList()
 )
 
 /** What a single observation did to the tracked set (used to decide whether to refresh the HUD now). */
@@ -243,7 +246,8 @@ class ThreatFusionEngine(
         headingDegrees: Float = 0f,
         headingValid: Boolean = false,
         knownSites: List<KnownSite> = emptyList(),
-        r8Alerts: List<DetectedThreat> = emptyList()
+        r8Alerts: List<DetectedThreat> = emptyList(),
+        aircraftAlerts: List<DetectedThreat> = emptyList()
     ): FusionSnapshot {
         ingest(
             observation = observation,
@@ -267,7 +271,8 @@ class ThreatFusionEngine(
             headingDegrees = headingDegrees,
             headingValid = headingValid,
             knownSites = knownSites,
-            r8Alerts = r8Alerts
+            r8Alerts = r8Alerts,
+            aircraftAlerts = aircraftAlerts
         )
     }
 
@@ -288,7 +293,9 @@ class ThreatFusionEngine(
         headingDegrees: Float = 0f,
         headingValid: Boolean = false,
         knownSites: List<KnownSite> = emptyList(),
-        r8Alerts: List<DetectedThreat> = emptyList()
+        r8Alerts: List<DetectedThreat> = emptyList(),
+        /** ADS-B police aircraft (never locked out: they move, so a GPS lockout means nothing). */
+        aircraftAlerts: List<DetectedThreat> = emptyList()
     ): FusionSnapshot {
         val iterator = tracked.entries.iterator()
         while (iterator.hasNext()) {
@@ -500,15 +507,22 @@ class ThreatFusionEngine(
 
         val combinedActive = (rfThreats + localMapThreats + normalizedR8 + simThreats)
             .sortedWith(THREAT_PRIORITY_COMPARATOR)
+        // Off-route crowd reports arrive already muted by CrowdAlertProjector: keep that mute (the
+        // HUD and map still show them, from the crowd list) and add the user's temporary mute.
         val normalizedCrowd = crowdAlerts.map { alert ->
+            val offRoute = alert.routeRelevance == RouteRelevance.OFF_ROUTE_MUTED
             alert.copy(
                 isLockedOut = isThreatLockedOut(alert.macOrId, lockouts, currentLat, currentLng),
-                isMuted = isTemporarilyMuted(alert.macOrId, nowMs)
+                isMuted = offRoute || alert.isMuted || isTemporarilyMuted(alert.macOrId, nowMs)
             )
         }
 
-        val allCandidates = (combinedActive + normalizedCrowd)
-            .filter { !it.isLockedOut && !it.isMuted }
+        val normalizedAircraft = aircraftAlerts.map { alert ->
+            alert.copy(isLockedOut = false, isMuted = alert.isMuted || isTemporarilyMuted(alert.macOrId, nowMs))
+        }
+
+        val allCandidates = (combinedActive + normalizedCrowd + normalizedAircraft)
+            .filter { !it.isLockedOut && !it.isMuted && it.routeRelevance != RouteRelevance.OFF_ROUTE_MUTED }
             .sortedWith(THREAT_PRIORITY_COMPARATOR)
 
         val quietRideActive = settings.quietRideEnabled && gpsFresh && speedMph < settings.quietRideMph
@@ -516,7 +530,8 @@ class ThreatFusionEngine(
         return FusionSnapshot(
             activeThreats = combinedActive,
             topThreat = allCandidates.firstOrNull(),
-            quietRideActive = quietRideActive
+            quietRideActive = quietRideActive,
+            aircraftAlerts = normalizedAircraft
         )
     }
 
@@ -635,6 +650,13 @@ class ThreatFusionEngine(
         private const val PASS_DROP_DB_WIFI = 8
         private const val PASS_DROP_DB_BLE = 10
         const val KNOWN_SITE_COFUSION_RADIUS_M = 250.0
+        /** Police aircraft within 3 miles, or circling, are ranked up. */
+        const val AIRCRAFT_CLOSE_M = 4_828.0
+        /**
+         * Ceiling for aircraft scores: below every live HIGH RF hit (min 31) and the Uniden R8
+         * (min 33), so an aircraft never hides a patrol car next to you.
+         */
+        const val AIRCRAFT_MAX_SCORE = 30.0
         private const val RTT_RETENTION_MS = 10_000L
         private const val MPH_TO_MPS = 0.44704f
         private const val MIN_EWMA_ALPHA = 0.05
@@ -741,7 +763,8 @@ class ThreatFusionEngine(
         /**
          * Priority score: confidence tier dominates among RF threats; crowd (SABRE) reports are
          * penalised so a strong nearby RF hit outranks a distant crowd report, and reports
-         * behind the car are penalised further.
+         * behind the car are penalised further. Police aircraft sit between: below live HIGH
+         * RF / R8, above distant crowd reports and LOW RF; circling or within 3 miles ranks them up.
          */
         fun priorityScore(t: DetectedThreat): Double {
             var score = confidenceRank(t.confidence) * 10.0 + t.signalBars
@@ -756,6 +779,13 @@ class ThreatFusionEngine(
                 SignalSource.CROWD -> {
                     score -= 15.0
                     if (t.trend == ApproachTrend.RECEDING) score -= 10.0
+                }
+                SignalSource.ADSB -> {
+                    score -= 5.0
+                    val close = (t.distanceMeters ?: Double.MAX_VALUE) <= AIRCRAFT_CLOSE_M
+                    if (t.isOrbiting || close) score += 3.0
+                    if (t.trend == ApproachTrend.RECEDING && !t.isOrbiting) score -= 3.0
+                    score = score.coerceAtMost(AIRCRAFT_MAX_SCORE)
                 }
                 else -> Unit
             }

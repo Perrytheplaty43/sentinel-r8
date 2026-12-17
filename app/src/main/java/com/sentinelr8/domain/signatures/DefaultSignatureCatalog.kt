@@ -331,10 +331,14 @@ object SignatureMatcher {
     private val NO_MATCH = Any()
 
     fun isSourceCompatible(source: SignalSource, category: ThreatCategory): Boolean {
-        if (source == SignalSource.CROWD || source == SignalSource.LOCAL_MAP || source == SignalSource.UNIDEN_R8) {
+        if (source == SignalSource.CROWD || source == SignalSource.LOCAL_MAP || source == SignalSource.UNIDEN_R8 ||
+            source == SignalSource.ADSB
+        ) {
             return false
         }
-        if (category == ThreatCategory.CROWD_POLICE || category == ThreatCategory.RADAR_BAND) {
+        if (category == ThreatCategory.CROWD_POLICE || category == ThreatCategory.RADAR_BAND ||
+            category == ThreatCategory.POLICE_AIRCRAFT
+        ) {
             return false
         }
         return true
@@ -348,7 +352,8 @@ object SignatureMatcher {
         if (rules.isEmpty() ||
             observation.source == SignalSource.CROWD ||
             observation.source == SignalSource.LOCAL_MAP ||
-            observation.source == SignalSource.UNIDEN_R8
+            observation.source == SignalSource.UNIDEN_R8 ||
+            observation.source == SignalSource.ADSB
         ) return null
 
         val key = cacheKey(observation)

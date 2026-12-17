@@ -10,6 +10,7 @@ import android.graphics.Color as AndroidColor
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.location.Location
@@ -60,8 +61,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.sentinelr8.SentinelApp
 import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.LockoutEntry
+import com.sentinelr8.domain.model.RouteRelevance
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SightingRecord
+import com.sentinelr8.ui.hud.HudStatusText
 import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
 import com.sentinelr8.ui.theme.accentColor
@@ -113,6 +116,7 @@ fun RadarMapScreen(
     var showSightings by remember { mutableStateOf(true) }
     var showLockouts by remember { mutableStateOf(true) }
     var showWaze by remember { mutableStateOf(true) }
+    var showAir by remember { mutableStateOf(true) }
     var hasAutoCentered by remember { mutableStateOf(false) }
     var offlineStatus by remember { mutableStateOf<String?>(null) }
     var fallbackLocation by remember { mutableStateOf(resolveBestLastKnownLocation(context)) }
@@ -194,7 +198,8 @@ fun RadarMapScreen(
                     showRf = showRf,
                     showSightings = showSightings,
                     showLockouts = showLockouts,
-                    showWaze = showWaze
+                    showWaze = showWaze,
+                    showAir = showAir
                 )
             },
             modifier = Modifier.fillMaxSize()
@@ -220,6 +225,12 @@ fun RadarMapScreen(
                 selected = showWaze,
                 color = SentinelColors.CrowdBlue,
                 onClick = { showWaze = !showWaze }
+            )
+            MapFilterChip(
+                label = "AIR (${hudState.aircraftAlerts.size})",
+                selected = showAir,
+                color = SentinelColors.AviationViolet,
+                onClick = { showAir = !showAir }
             )
             MapFilterChip(
                 label = "SIGHTINGS (${sightings.size})",
@@ -377,7 +388,8 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
         showRf: Boolean,
         showSightings: Boolean,
         showLockouts: Boolean,
-        showWaze: Boolean
+        showWaze: Boolean,
+        showAir: Boolean
     ) {
         if (lockouts !== lastLockouts || showLockouts != lastShowLockouts) {
             lastLockouts = lockouts
@@ -413,6 +425,9 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
         liveLayer.items.clear()
         if (showWaze) {
             hudState.crowdAlerts.forEach { addThreatMarker(it, null, null, 9f) }
+        }
+        if (showAir) {
+            hudState.aircraftAlerts.forEach { addAircraftMarker(it) }
         }
         if (showRf) {
             hudState.activeThreats.forEach {
@@ -450,6 +465,8 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
             position = GeoPoint(lat, lon)
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
             icon = dot(threat.category.accentColor().toArgb(), AndroidColor.WHITE, radiusDp)
+            // Reports off the car's road/direction stay visible but recede behind on-route ones.
+            if (threat.routeRelevance == RouteRelevance.OFF_ROUTE_MUTED) alpha = OFF_ROUTE_MARKER_ALPHA
             title = threat.displayName
             snippet = buildString {
                 append(threat.vendor)
@@ -465,10 +482,39 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
         })
     }
 
+    private fun addAircraftMarker(threat: DetectedThreat) {
+        val lat = threat.latitude ?: return
+        val lon = threat.longitude ?: return
+        liveLayer.add(Marker(mapView).apply {
+            position = GeoPoint(lat, lon)
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            icon = aircraftIcon(threat.trackDegrees)
+            if (threat.isMuted) alpha = OFF_ROUTE_MARKER_ALPHA
+            title = threat.displayName
+            snippet = buildString {
+                append(threat.vendor)
+                HudStatusText.aircraftIdLabel(threat.registration, threat.aircraftType)?.let { append(" • ").append(it) }
+                HudStatusText.altitudeLabel(threat.altitudeFeet)?.let { append(" • ").append(it) }
+                threat.groundSpeedKnots?.let { append(" • ").append(it).append(" kt") }
+                threat.distanceMeters?.let { append(" • ${"%.1f".format(it / 1609.34)} mi") }
+                if (threat.isOrbiting) append(" • ORBITING")
+            }
+        })
+    }
+
+    /** Plane glyph pointing along [trackDeg] (north-up map); 10-degree steps keep the cache small. */
+    private fun aircraftIcon(trackDeg: Double?): Drawable {
+        val step = trackDeg?.let { (((it % 360.0) + 360.0) % 360.0 / 10.0).roundToInt() % 36 * 10 } ?: -1
+        return aircraftIconCache.getOrPut(step) { createAircraftDrawable(context, step) }
+    }
+
+    private val aircraftIconCache = HashMap<Int, Drawable>()
+
     private fun dot(fill: Int, stroke: Int, radiusDp: Float): Drawable =
         iconCache.getOrPut(Triple(fill, stroke, radiusDp)) { createDotDrawable(context, fill, stroke, radiusDp) }
 }
 
+private const val OFF_ROUTE_MARKER_ALPHA = 0.38f
 private const val OFFLINE_MAX_TILES = 2_500
 private const val OFFLINE_MAX_ZOOM = 16
 
@@ -538,6 +584,41 @@ private fun createDotDrawable(
     }
     canvas.drawCircle(cx, cy, radiusPx.toFloat(), fillPaint)
     canvas.drawCircle(cx, cy, radiusPx.toFloat(), strokePaint)
+    return BitmapDrawable(context.resources, bitmap)
+}
+
+/** Violet plane silhouette rotated [headingDeg] (or an unrotated diamond-plane when -1 = unknown). */
+private fun createAircraftDrawable(context: Context, headingDeg: Int): Drawable {
+    val density = context.resources.displayMetrics.density
+    val size = (30f * density).roundToInt()
+    val r = size * 0.40f
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val c = size / 2f
+    val half = listOf(
+        0.00f to -1.00f, 0.14f to -0.55f, 0.16f to -0.15f, 1.00f to 0.35f,
+        1.00f to 0.55f, 0.16f to 0.25f, 0.12f to 0.70f, 0.48f to 0.92f,
+        0.48f to 1.00f, 0.00f to 0.88f
+    )
+    val path = Path().apply {
+        moveTo(c + half[0].first * r, c + half[0].second * r)
+        half.drop(1).forEach { (x, y) -> lineTo(c + x * r, c + y * r) }
+        half.drop(1).dropLast(1).asReversed().forEach { (x, y) -> lineTo(c - x * r, c + y * r) }
+        close()
+    }
+    canvas.save()
+    if (headingDeg >= 0) canvas.rotate(headingDeg.toFloat(), c, c)
+    canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = SentinelColors.AviationViolet.toArgb()
+    })
+    canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * density
+        strokeJoin = Paint.Join.ROUND
+        color = AndroidColor.WHITE
+    })
+    canvas.restore()
     return BitmapDrawable(context.resources, bitmap)
 }
 

@@ -44,6 +44,42 @@ object HudStatusText {
         else -> PillState("SABRE …", PillLevel.PENDING)
     }
 
+    /**
+     * Police-aircraft (ADS-B) pill, one short line: AIR OK / AIR 429 / AIR OFF, matching the
+     * R8 and SABRE pills. Needs-attention states are amber or red, never a silent "OK".
+     */
+    fun airPill(enabled: Boolean, status: String): PillState {
+        if (!enabled) return PillState("AIR OFF", PillLevel.OFF)
+        val s = status.trim().lowercase(Locale.US)
+        return when {
+            s.isEmpty() || s == "idle" -> PillState("AIR", PillLevel.OFF)
+            s == "ads-b off" || s == "off" -> PillState("AIR OFF", PillLevel.OFF)
+            s.startsWith("ads-b ok") -> PillState("AIR OK", PillLevel.OK)
+            s.contains("429") -> PillState("AIR 429", PillLevel.PENDING)
+            s.contains("key") -> PillState("AIR KEY", PillLevel.ERROR)
+            s.contains("offline") -> PillState("AIR OFFLINE", PillLevel.ERROR)
+            s.contains("no gps") -> PillState("AIR NO GPS", PillLevel.PENDING)
+            s.contains("bad data") -> PillState("AIR ERR", PillLevel.ERROR)
+            Regex("""ads-b \d{3}""").containsMatchIn(s) ->
+                PillState("AIR " + s.substringAfter("ads-b ").take(3), PillLevel.ERROR)
+            else -> PillState("AIR …", PillLevel.PENDING)
+        }
+    }
+
+    /** "2,400 ft", or null when the feed gave no altitude. */
+    fun altitudeLabel(feet: Int?): String? =
+        feet?.let { String.format(Locale.US, "%,d ft", it) }
+
+    /** "N123WP · C206": registration and type, either may be missing. */
+    fun aircraftIdLabel(registration: String?, type: String?): String? =
+        listOfNotNull(registration?.takeIf { it.isNotBlank() }, type?.takeIf { it.isNotBlank() })
+            .joinToString(" · ")
+            .takeIf { it.isNotEmpty() }
+
+    /** "ON: I-405 N" for the road the Same-Road filter thinks the car is on. */
+    fun roadLabel(road: String?): String? =
+        road?.trim()?.takeIf { it.isNotEmpty() }?.let { "ON: $it" }
+
     /** "LAST HEARD 12s" for a stale RF track. */
     fun lastHeard(silentForMs: Long): String = "LAST HEARD ${(silentForMs / 1000L).coerceAtLeast(0L)}s"
 }

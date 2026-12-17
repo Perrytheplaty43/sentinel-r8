@@ -88,6 +88,18 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    // The floating mini-HUD hides while the full Sentinel UI is visible.
+    override fun onStart() {
+        super.onStart()
+        SentinelServiceController.setAppInForeground(true)
+    }
+
+    override fun onStop() {
+        // A rotation recreates the activity: skip the brief "background" so the overlay doesn't flash.
+        if (!isChangingConfigurations) SentinelServiceController.setAppInForeground(false)
+        super.onStop()
+    }
 }
 
 @Composable

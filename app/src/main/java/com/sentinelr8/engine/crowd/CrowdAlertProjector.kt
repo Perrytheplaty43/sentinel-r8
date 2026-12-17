@@ -6,12 +6,18 @@ import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.DirectionEstimate
 import com.sentinelr8.domain.model.DirectionSource
 import com.sentinelr8.domain.model.DistanceEstimate
+import com.sentinelr8.domain.model.RouteRelevance
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.engine.intelligence.KnownSiteIndex
 import com.sentinelr8.engine.location.GeoMath
+import com.sentinelr8.engine.location.RoadMatchResult
+import com.sentinelr8.engine.location.RoadNameNormalizer
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * A crowd police report as a SABRE plugin delivered it. Distance and bearing are not stored:
@@ -27,7 +33,9 @@ data class RawCrowdAlert(
     val street: String?,
     val pubMillis: Long,
     /** True when the plugin reports a crowd confirmation (confirm_ts or n_confirmations). */
-    val confirmed: Boolean = false
+    val confirmed: Boolean = false,
+    /** SABRE `heading_deg`: the reporter's direction of travel, [0, 360), or null when unknown. */
+    val headingDegrees: Double? = null
 )
 
 /** Turns crowd reports into [DetectedThreat]s relative to the car: distance, bearing, ahead/behind. */
@@ -40,6 +48,9 @@ object CrowdAlertProjector {
     /**
      * @param headingValid false while stopped/crawling: ahead/behind is then unknown (STEADY), so
      * nothing is called out as "ahead" based on a stale heading.
+     * @param currentRoadName the road the car is on (reverse geocoded), or null when unknown.
+     * @param sameRoadOnly mute reports that are not on the car's road and direction of travel
+     * (see [routeRelevance]). Muted reports are still returned, for the HUD and map.
      */
     fun project(
         raw: List<RawCrowdAlert>,
@@ -48,7 +59,9 @@ object CrowdAlertProjector {
         vehicleHeadingDegrees: Float,
         headingValid: Boolean,
         radiusMiles: Double,
-        nowMs: Long
+        nowMs: Long,
+        currentRoadName: String? = null,
+        sameRoadOnly: Boolean = true
     ): List<DetectedThreat> {
         val maxDistanceMeters = radiusMiles.coerceIn(MIN_RADIUS_MILES, MAX_RADIUS_MILES) * METERS_PER_MILE
         val results = mutableListOf<DetectedThreat>()
@@ -100,6 +113,15 @@ object CrowdAlertProjector {
             val labelBase = formatSubtypeLabel(alert.subtype)
             val displayName = if (alert.street != null) "$labelBase · ${alert.street}" else labelBase
             val id = ID_PREFIX + alert.uuid
+            val offRoute = sameRoadOnly && routeRelevance(
+                distMeters = distMeters,
+                relativeBearing = relativeBearing,
+                vehicleHeadingDegrees = vehicleHeadingDegrees,
+                headingValid = headingValid,
+                alertHeadingDegrees = alert.headingDegrees,
+                currentRoadName = currentRoadName,
+                alertStreet = alert.street
+            ) == RouteRelevance.OFF_ROUTE_MUTED
 
             results.add(
                 DetectedThreat(
@@ -121,15 +143,94 @@ object CrowdAlertProjector {
                     distanceMeters = distMeters,
                     bearingDegrees = compassBearing,
                     isLockedOut = false,
-                    isMuted = false,
+                    isMuted = offRoute,
                     subtype = alert.subtype,
                     direction = directionEst,
-                    distanceEstimate = distanceEst
+                    distanceEstimate = distanceEst,
+                    routeRelevance = if (offRoute) RouteRelevance.OFF_ROUTE_MUTED else RouteRelevance.ON_ROUTE
                 )
             )
         }
 
         return results.sortedBy { it.distanceMeters ?: Double.MAX_VALUE }
+    }
+
+    /**
+     * Is a crowd report on the car's route? Returns [RouteRelevance.ON_ROUTE] or
+     * [RouteRelevance.OFF_ROUTE_MUTED]. Anything uncertain stays ON_ROUTE: a missed mute costs a
+     * callout, a wrong mute costs a missed police report.
+     *
+     * - Heading invalid (stopped/crawling): no opposite-direction guesses. Muted only when the road
+     *   names clearly differ and the report is more than [STOPPED_DIFFERENT_ROAD_M] away.
+     * - Layer A, SABRE `heading_deg` vs the car's heading: opposite (>= [OPPOSITE_HEADING_DEG]) is
+     *   muted; crossing ([CROSS_HEADING_MIN_DEG] up to opposite) is muted beyond [CROSS_STREET_MIN_M].
+     * - Layer B, road names ([RoadNameNormalizer.compareRoads]): opposite carriageway is muted; a
+     *   different road is muted beyond [DIFFERENT_ROAD_MIN_M], so an intersection or on-ramp report
+     *   right next to the car stays live; the same road and direction is on route unless it is
+     *   already behind.
+     * - Layer C, forward corridor (no usable road names): behind, outside the forward cone, or
+     *   laterally beyond a corridor that widens with distance is muted.
+     */
+    fun routeRelevance(
+        distMeters: Double,
+        relativeBearing: Double?,
+        vehicleHeadingDegrees: Float,
+        headingValid: Boolean,
+        alertHeadingDegrees: Double?,
+        currentRoadName: String?,
+        alertStreet: String?
+    ): RouteRelevance {
+        val roadMatch = RoadNameNormalizer.compareRoads(currentRoadName, alertStreet, vehicleHeadingDegrees, headingValid)
+
+        if (!headingValid || relativeBearing == null) {
+            return if (roadMatch == RoadMatchResult.DIFFERENT_ROAD && distMeters > STOPPED_DIFFERENT_ROAD_M) {
+                RouteRelevance.OFF_ROUTE_MUTED
+            } else {
+                RouteRelevance.ON_ROUTE
+            }
+        }
+
+        // Layer A: the reporter's direction of travel.
+        if (alertHeadingDegrees != null) {
+            val diff = RoadNameNormalizer.angularDifference(alertHeadingDegrees, vehicleHeadingDegrees.toDouble())
+            if (diff >= OPPOSITE_HEADING_DEG) return RouteRelevance.OFF_ROUTE_MUTED
+            if (diff >= CROSS_HEADING_MIN_DEG && distMeters > CROSS_STREET_MIN_M) return RouteRelevance.OFF_ROUTE_MUTED
+        }
+
+        // Layer B: road names.
+        when (roadMatch) {
+            RoadMatchResult.SAME_ROAD_OPPOSITE_DIR -> return RouteRelevance.OFF_ROUTE_MUTED
+            RoadMatchResult.DIFFERENT_ROAD -> return if (distMeters > DIFFERENT_ROAD_MIN_M) {
+                RouteRelevance.OFF_ROUTE_MUTED
+            } else {
+                RouteRelevance.ON_ROUTE
+            }
+            RoadMatchResult.SAME_ROAD_SAME_DIR -> return if (
+                distMeters > SAME_ROAD_BEHIND_MIN_M &&
+                relativeBearing in SAME_ROAD_BEHIND_FROM_DEG..SAME_ROAD_BEHIND_TO_DEG
+            ) {
+                RouteRelevance.OFF_ROUTE_MUTED
+            } else {
+                RouteRelevance.ON_ROUTE
+            }
+            RoadMatchResult.UNKNOWN -> Unit
+        }
+
+        // Layer C: forward geometry corridor.
+        if (relativeBearing in CORRIDOR_BEHIND_FROM_DEG..CORRIDOR_BEHIND_TO_DEG && distMeters > CORRIDOR_BEHIND_MIN_M) {
+            return RouteRelevance.OFF_ROUTE_MUTED
+        }
+        // Reports are placed by hand (~100 m error): right next to the car the bearing says little.
+        if (distMeters <= DIFFERENT_ROAD_MIN_M) return RouteRelevance.ON_ROUTE
+        if (relativeBearing > CORRIDOR_CONE_HALF_DEG && relativeBearing < 360.0 - CORRIDOR_CONE_HALF_DEG) {
+            return RouteRelevance.OFF_ROUTE_MUTED
+        }
+        val rad = Math.toRadians(relativeBearing)
+        val fwdM = distMeters * cos(rad)
+        val lateralM = distMeters * sin(rad)
+        val halfWidth = (CORRIDOR_BASE_HALF_WIDTH_M + CORRIDOR_WIDENING_PER_M * fwdM)
+            .coerceIn(CORRIDOR_BASE_HALF_WIDTH_M, CORRIDOR_MAX_HALF_WIDTH_M)
+        return if (abs(lateralM) > halfWidth) RouteRelevance.OFF_ROUTE_MUTED else RouteRelevance.ON_ROUTE
     }
 
     /** Relative bearing in [0, 360) where 0 is dead ahead, 90 is right, 180 is behind, 270 is left. */
@@ -143,6 +244,23 @@ object CrowdAlertProjector {
         "POLICE_WITH_MOBILE_CAMERA" -> "Mobile Speed Camera"
         else -> "Police Reported"
     }
+
+    const val STOPPED_DIFFERENT_ROAD_M = 150.0
+    const val OPPOSITE_HEADING_DEG = 125.0
+    const val CROSS_HEADING_MIN_DEG = 55.0
+    const val CROSS_STREET_MIN_M = 150.0
+    /** Different-road reports closer than this stay live (intersections, on-ramps). */
+    const val DIFFERENT_ROAD_MIN_M = 120.0
+    const val SAME_ROAD_BEHIND_MIN_M = 100.0
+    const val SAME_ROAD_BEHIND_FROM_DEG = 125.0
+    const val SAME_ROAD_BEHIND_TO_DEG = 235.0
+    const val CORRIDOR_BEHIND_FROM_DEG = 120.0
+    const val CORRIDOR_BEHIND_TO_DEG = 240.0
+    const val CORRIDOR_BEHIND_MIN_M = 80.0
+    const val CORRIDOR_CONE_HALF_DEG = 50.0
+    const val CORRIDOR_BASE_HALF_WIDTH_M = 90.0
+    const val CORRIDOR_WIDENING_PER_M = 0.16
+    const val CORRIDOR_MAX_HALF_WIDTH_M = 320.0
 
     private fun distanceToSignalBars(distanceMeters: Double, maxDistanceMeters: Double): Int {
         val ratio = (1.0 - (distanceMeters / maxDistanceMeters)).coerceIn(0.0, 1.0)

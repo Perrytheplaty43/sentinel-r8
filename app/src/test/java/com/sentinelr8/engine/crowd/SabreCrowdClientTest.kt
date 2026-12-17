@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.crowd
 
+import com.sentinelr8.domain.model.RouteRelevance
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.CrowdLinkState
@@ -196,5 +197,32 @@ class SabreCrowdClientTest {
         client.poll(lat, lng, 0f, 3.0, headingValid = true, nowMs = 0L)
         client.shutdown()
         assertTrue(plugin.sent.all { it.first.startsWith("app.sabre.") })
+    }
+
+    @Test
+    fun roadNameAndSameRoadSettingReachTheProjectorAndReprojectUsesTheCache() = runTest {
+        val (_, client) = setup {
+            fetchReplies = { id ->
+                listOf(FakeSabrePlugin.fetchResponse(id, listOf(
+                    FakeSabrePlugin.alert("waze", "opp", "POLICE_HIDING", 37.7849, -122.4194, street = "US-101 S"),
+                    FakeSabrePlugin.alert("waze", "same", "POLICE_HIDING", 37.7849, -122.4190, street = "US-101 N")
+                )))
+            }
+        }
+        val r = client.poll(lat, lng, 0f, 3.0, headingValid = true, nowMs = 0L, currentRoadName = "US Highway 101")
+        assertEquals(RouteRelevance.OFF_ROUTE_MUTED, r.alerts.first { it.id == "CROWD:waze:opp" }.routeRelevance)
+        assertEquals(RouteRelevance.ON_ROUTE, r.alerts.first { it.id == "CROWD:waze:same" }.routeRelevance)
+
+        val all = client.poll(lat, lng, 0f, 3.0, headingValid = true, nowMs = 1_000L,
+            currentRoadName = "US Highway 101", sameRoadOnly = false)
+        assertTrue(all.alerts.all { it.routeRelevance == RouteRelevance.ON_ROUTE && !it.isMuted })
+
+        // Re-projection between polls: drove north past both reports, now they are behind.
+        val later = client.reproject(37.7949, lng, 0f, true, 3.0, "US-101", sameRoadOnly = true, nowMs = 20_000L)
+        assertEquals(2, later.size)
+        assertTrue(later.all { it.trend == ApproachTrend.RECEDING && it.isMuted })
+        assertTrue(client.reproject(lat, lng, 0f, true, 3.0, null, true, nowMs = SabreCrowdClient.MAX_CACHE_AGE_MS + 1_001L).isEmpty())
+        client.shutdown()
+        assertTrue(client.reproject(lat, lng, 0f, true, 3.0, null, true, nowMs = 2_000L).isEmpty())
     }
 }

@@ -1,6 +1,7 @@
 package com.sentinelr8.domain.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 @Serializable
 enum class ThreatCategory {
@@ -9,6 +10,8 @@ enum class ThreatCategory {
     FIXED_ALPR,
     CROWD_POLICE,
     RADAR_BAND,
+    /** Known or heuristically identified law-enforcement aircraft, from public ADS-B data. */
+    POLICE_AIRCRAFT,
     CUSTOM
 }
 
@@ -33,13 +36,19 @@ enum class AudioMode {
     VISUAL_ONLY
 }
 
+/** When the floating mini-HUD overlay pops out over other apps. */
+@Serializable
+enum class OverlayMode { OFF, ALERTS_ONLY, ALWAYS_WHILE_SCANNING }
+
 @Serializable
 enum class SignalSource {
     BLE,
     WIFI,
     CROWD,
     LOCAL_MAP,
-    UNIDEN_R8
+    UNIDEN_R8,
+    /** Public ADS-B aggregator (adsb.lol / airplanes.live). */
+    ADSB
 }
 
 /** State of the link to an installed SABRE crowd-alert plugin. */
@@ -60,6 +69,13 @@ enum class CrowdLinkState {
 
 @Serializable
 enum class RelativeDirection { AHEAD, AHEAD_LEFT, AHEAD_RIGHT, BESIDE, BEHIND, PACING, UNKNOWN }
+
+/**
+ * Whether a crowd report lies on the car's route (same road, same direction of travel, ahead).
+ * Off-route reports stay on the HUD and map (dimmed) but never become the top threat or play audio.
+ */
+@Serializable
+enum class RouteRelevance { ON_ROUTE, OFF_ROUTE_MUTED, NOT_APPLICABLE }
 
 @Serializable
 enum class DirectionSource { EXACT_GPS, KINEMATIC_RF, UNIDEN_R8, DUAL_NODE_ARRAY, NONE }
@@ -216,7 +232,21 @@ data class DetectedThreat(
      * RSSI peaked and has since fallen well below the peak while we kept moving: we have passed the
      * emitter (or it passed us). Drives the "passing" callout for MEDIUM routers with no direction.
      */
-    val passed: Boolean = false
+    val passed: Boolean = false,
+    /** Crowd reports only: route filter verdict. NOT_APPLICABLE for RF / map / R8 entries. */
+    val routeRelevance: RouteRelevance = RouteRelevance.NOT_APPLICABLE,
+    /** Aircraft only (null otherwise): barometric altitude in feet. */
+    val altitudeFeet: Int? = null,
+    /** Aircraft only: ground speed in knots. */
+    val groundSpeedKnots: Int? = null,
+    /** Aircraft only: tail number, e.g. "N305DK". */
+    val registration: String? = null,
+    /** Aircraft only: ICAO type designator, e.g. "B407". */
+    val aircraftType: String? = null,
+    /** Aircraft only: circling (>= 180 degrees of turn within 3 minutes, low and slow). */
+    val isOrbiting: Boolean = false,
+    /** Aircraft only: course over ground in degrees true, when the feed reports one. */
+    val trackDegrees: Double? = null
 ) {
     /** RF track not heard for a while: the HUD fades it and shows "last heard Ns". */
     val isStale: Boolean get() = silentForMs >= STALE_DISPLAY_MS
@@ -275,8 +305,34 @@ data class SentinelSettings(
     val wifiRttEnabled: Boolean = false,
     val unidenR8Enabled: Boolean = false,
     /** Opt-in: append every raw BLE/Wi-Fi observation (+ crowd/SABRE status) to a local CSV drive log. */
-    val driveLogEnabled: Boolean = false
-)
+    val driveLogEnabled: Boolean = false,
+    /**
+     * Mute crowd police reports that are not on the car's road and direction of travel (opposite
+     * carriageway, cross streets, parallel roads, behind). They stay visible, dimmed.
+     */
+    val crowdSameRoadOnly: Boolean = true,
+    /** Police aircraft alerts from public ADS-B data (needs internet and a GPS fix). */
+    val adsbEnabled: Boolean = true,
+    /** Search radius around the car, [ADSB_RADIUS_RANGE]. */
+    val adsbRadiusMiles: Double = 15.0,
+    /** Aircraft above this barometric altitude are ignored, [ADSB_MAX_ALTITUDE_RANGE]. */
+    val adsbMaxAltitudeFt: Int = 8000,
+    /**
+     * Optional adsb.lol API key (keyless use is ~500 requests/day, about 4 hours of driving).
+     * Kept in a separate prefs file excluded from backup, and never serialized or exported.
+     */
+    @Transient val adsbApiKey: String = "",
+    /** Floating mini-HUD over other apps while the Sentinel UI is in the background. */
+    val overlayMode: OverlayMode = OverlayMode.ALERTS_ONLY,
+    /** Last dragged position of the mini-HUD, in screen pixels. */
+    val overlayX: Int = 24,
+    val overlayY: Int = 220
+) {
+    companion object {
+        val ADSB_RADIUS_RANGE = 5.0..25.0
+        val ADSB_MAX_ALTITUDE_RANGE = 2000..15000
+    }
+}
 
 data class SentinelHudState(
     val isScanning: Boolean = false,
@@ -308,5 +364,11 @@ data class SentinelHudState(
     /** Link to the user's SABRE crowd-alert plugin. */
     val crowdState: CrowdLinkState = CrowdLinkState.OFF,
     val unidenR8Status: String = "Off",
-    val wifiRttSupported: Boolean = false
+    val wifiRttSupported: Boolean = false,
+    /** Road the car is on, from reverse geocoding (null when unknown, offline or stale). */
+    val currentRoadName: String? = null,
+    /** Police aircraft from ADS-B, re-projected from the car's position every second. */
+    val aircraftAlerts: List<DetectedThreat> = emptyList(),
+    /** e.g. "ADS-B OK", "ADS-B 429", "ADS-B Offline", "ADS-B Off". */
+    val adsbStatus: String = "Idle"
 )

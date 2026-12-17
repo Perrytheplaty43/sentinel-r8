@@ -31,6 +31,9 @@ object SentinelColors {
     val CustomPurpleDim = Color(0xFF2E1447)
     val RadarBandMagenta = Color(0xFFFF3DF0)
     val RadarBandMagentaDim = Color(0xFF2D0A2A)
+    /** Police aircraft (ADS-B): a violet clearly apart from CustomPurple and the radar magenta. */
+    val AviationViolet = Color(0xFFB794F6)
+    val AviationVioletDim = Color(0xFF241A3D)
 
     val ArmedGreen = Color(0xFF22C55E)
     val ArmedGreenDim = Color(0xFF09361B)
@@ -47,6 +50,7 @@ fun ThreatCategory.accentColor(): Color = when (this) {
     ThreatCategory.FIXED_ALPR -> SentinelColors.FixedAlprCyan
     ThreatCategory.CROWD_POLICE -> SentinelColors.CrowdBlue
     ThreatCategory.RADAR_BAND -> SentinelColors.RadarBandMagenta
+    ThreatCategory.POLICE_AIRCRAFT -> SentinelColors.AviationViolet
     ThreatCategory.CUSTOM -> SentinelColors.CustomPurple
 }
 
@@ -56,6 +60,7 @@ fun ThreatCategory.dimBackgroundColor(): Color = when (this) {
     ThreatCategory.FIXED_ALPR -> SentinelColors.FixedAlprCyanDim
     ThreatCategory.CROWD_POLICE -> SentinelColors.CrowdBlueDim
     ThreatCategory.RADAR_BAND -> SentinelColors.RadarBandMagentaDim
+    ThreatCategory.POLICE_AIRCRAFT -> SentinelColors.AviationVioletDim
     ThreatCategory.CUSTOM -> SentinelColors.CustomPurpleDim
 }
 
@@ -65,6 +70,7 @@ fun ThreatCategory.shortLabel(): String = when (this) {
     ThreatCategory.FIXED_ALPR -> "FIXED ALPR"
     ThreatCategory.CROWD_POLICE -> "CROWD POLICE"
     ThreatCategory.RADAR_BAND -> "R8 RADAR"
+    ThreatCategory.POLICE_AIRCRAFT -> "POLICE AIR"
     ThreatCategory.CUSTOM -> "CUSTOM RF"
 }
 

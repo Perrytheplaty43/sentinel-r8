@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.audio
 
+import com.sentinelr8.domain.model.RouteRelevance
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
@@ -116,5 +117,18 @@ class AlertPolicyTest {
         )
         p.markAnnounced(alprAhead, 0)
         assertFalse(p.shouldAnnounce(alprBeside, 5_000))
+    }
+
+    @Test
+    fun offRouteCrowdReportsNeverAnnounceOrBeep() {
+        val p = AlertPolicy()
+        val crowd = threat(bars = 6, trend = ApproachTrend.APPROACHING, category = ThreatCategory.CROWD_POLICE)
+            .copy(source = SignalSource.CROWD, routeRelevance = RouteRelevance.OFF_ROUTE_MUTED, isMuted = true)
+        assertTrue(AlertPolicy.isRouteSuppressed(crowd))
+        assertFalse(p.shouldAnnounce(crowd, 0))
+        assertFalse(p.beepsAllowed(crowd, 0))
+        val onRoute = crowd.copy(routeRelevance = RouteRelevance.ON_ROUTE, isMuted = false)
+        assertFalse(AlertPolicy.isRouteSuppressed(onRoute))
+        assertTrue(p.shouldAnnounce(onRoute, 0))
     }
 }

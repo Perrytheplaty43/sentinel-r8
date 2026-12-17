@@ -107,4 +107,29 @@ class SabreProtocolTest {
         assertFalse(SabreProtocol.isPoliceType("ACCIDENT_MAJOR"))
         assertFalse(SabreProtocol.isPoliceType(null))
     }
+
+    @Test
+    fun headingDegIsKeptNormalizedOrDroppedWhenUnknown() {
+        fun withHeading(h: String) = SabreProtocol.parseFetchResponse(
+            FakeSabrePlugin.fetchResponse(
+                "r1",
+                listOf("""{"alert_source":"waze","alert_id":"h","type":"POLICE_VISIBLE","lat":47.6,"lon":-122.2,"heading_deg":$h}""")
+            )
+        )!!.policeAlerts.single().headingDegrees
+        assertEquals(90.0, withHeading("90")!!, 1e-9)
+        assertEquals(0.0, withHeading("360")!!, 1e-9)
+        assertEquals(270.0, withHeading("-90")!!, 1e-9)
+        assertEquals(359.5, withHeading("359.5")!!, 1e-9)
+        assertNull(withHeading("-720"))
+        assertNull(withHeading("-720.0"))
+        assertNull(withHeading("400"))
+        assertNull(withHeading("-361"))
+        assertNull(withHeading("null"))
+        assertNull(withHeading("\"north\""))
+        // The fake plugin, like SABRE Plus, sends -720 for "no direction".
+        val batch = SabreProtocol.parseFetchResponse(
+            FakeSabrePlugin.fetchResponse("r2", listOf(FakeSabrePlugin.alert("waze", "p", "POLICE", 47.6, -122.2)))
+        )!!
+        assertNull(batch.policeAlerts.single().headingDegrees)
+    }
 }

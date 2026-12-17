@@ -68,8 +68,10 @@ class SabreCrowdClient(
 
     private var consecutiveFetchFailures = 0
     private var lastAltStartupMs = Long.MIN_VALUE / 2
-    private var cachedRaw: List<RawCrowdAlert> = emptyList()
-    private var cachedAtMs = 0L
+    private class RawCache(val raw: List<RawCrowdAlert>, val atMs: Long)
+
+    /** Last police reports the plugin sent; read by [reproject] from another thread. */
+    @Volatile private var cache = RawCache(emptyList(), 0L)
 
     val connectedPlugin: SabrePluginInfo? get() = synchronized(lock) { plugin }
 
@@ -79,24 +81,29 @@ class SabreCrowdClient(
         vehicleHeadingDegrees: Float,
         radiusMiles: Double,
         headingValid: Boolean,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        currentRoadName: String? = null,
+        sameRoadOnly: Boolean = true
     ): CrowdPollResult {
         fun project(raw: List<RawCrowdAlert>) = CrowdAlertProjector.project(
-            raw, latitude, longitude, vehicleHeadingDegrees, headingValid, radiusMiles, nowMs
+            raw, latitude, longitude, vehicleHeadingDegrees, headingValid, radiusMiles, nowMs,
+            currentRoadName = currentRoadName,
+            sameRoadOnly = sameRoadOnly
         )
 
         fun cached(status: String, state: CrowdLinkState): CrowdPollResult {
-            val ageMs = nowMs - cachedAtMs
-            if (cachedRaw.isEmpty() || ageMs > MAX_CACHE_AGE_MS) {
+            val c = cache
+            val ageMs = nowMs - c.atMs
+            if (c.raw.isEmpty() || ageMs > MAX_CACHE_AGE_MS) {
                 return CrowdPollResult(emptyList(), status, state)
             }
-            return CrowdPollResult(project(cachedRaw), "$status · cached ${(ageMs / 1000L).coerceAtLeast(0L)}s", state)
+            return CrowdPollResult(project(c.raw), "$status · cached ${(ageMs / 1000L).coerceAtLeast(0L)}s", state)
         }
 
         val info = synchronized(lock) { plugin } ?: when (val hs = handshake()) {
             is HandshakeOutcome.Connected -> hs.info
             is HandshakeOutcome.NoPlugin -> {
-                cachedRaw = emptyList()
+                cache = RawCache(emptyList(), 0L)
                 return CrowdPollResult(emptyList(), "No SABRE plugin installed", CrowdLinkState.NO_PLUGIN)
             }
             is HandshakeOutcome.NoAnswer -> return cached(
@@ -155,8 +162,7 @@ class SabreCrowdClient(
     ): CrowdPollResult {
         val raw = batches.flatMap { it.policeAlerts }.distinctBy { it.uuid }
         val total = batches.sumOf { it.totalAlerts }
-        cachedRaw = raw
-        cachedAtMs = nowMs
+        cache = RawCache(raw, nowMs)
         val alerts = project(raw)
         log("fetch ok: $total alert(s) from plugin, ${raw.size} police, ${alerts.size} within radius")
         val status = if (alerts.isEmpty()) "$label · Live · Clear$partialNote" else "$label · Live · ${alerts.size} Police$partialNote"
@@ -234,8 +240,31 @@ class SabreCrowdClient(
             log("shutdown -> ${target.packageName}")
         }
         forgetPlugin()
-        cachedRaw = emptyList()
-        cachedAtMs = 0L
+        cache = RawCache(emptyList(), 0L)
+    }
+
+    /**
+     * Re-projects the last fetched reports from the car's current position, road and heading
+     * without asking the plugin (polls are 30 s apart; at highway speed the car moves ~900 m and
+     * "ahead / on my road" changes in between). Empty when nothing fresh is cached.
+     */
+    fun reproject(
+        latitude: Double,
+        longitude: Double,
+        vehicleHeadingDegrees: Float,
+        headingValid: Boolean,
+        radiusMiles: Double,
+        currentRoadName: String?,
+        sameRoadOnly: Boolean,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<DetectedThreat> {
+        val c = cache
+        if (c.raw.isEmpty() || nowMs - c.atMs > MAX_CACHE_AGE_MS) return emptyList()
+        return CrowdAlertProjector.project(
+            c.raw, latitude, longitude, vehicleHeadingDegrees, headingValid, radiusMiles, nowMs,
+            currentRoadName = currentRoadName,
+            sameRoadOnly = sameRoadOnly
+        )
     }
 
     private fun forgetPlugin() {
