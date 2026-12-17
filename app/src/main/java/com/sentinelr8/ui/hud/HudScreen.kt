@@ -919,24 +919,32 @@ private fun TacticalRadarCanvas(
                             center.x + ringRadius * cos(rad).toFloat(),
                             center.y + ringRadius * sin(rad).toFloat()
                         )
-                        val glyph = if (isTop) 11f else 8.5f
+                        val glyph = (if (isTop) 13f else 11f) * density
                         if (threat.isOrbiting) {
                             drawCircle(
-                                color = color.copy(alpha = (0.35f + 0.5f * pulseNow) * muteScale),
-                                radius = glyph + 7f,
+                                color = color.copy(alpha = (0.55f + 0.45f * pulseNow) * muteScale),
+                                radius = (if (isTop) 17f else 15f) * density,
                                 center = blipPos,
-                                style = Stroke(width = 1.8f, pathEffect = unknownDash)
+                                style = Stroke(width = 2.2f * density, pathEffect = unknownDash)
                             )
                         }
                         drawCircle(
-                            color = color.copy(alpha = (if (isTop) 0.35f * pulseNow else 0.18f) * muteScale),
-                            radius = glyph + 4f,
+                            color = color.copy(alpha = (if (isTop) 0.40f * pulseNow + 0.1f else 0.22f) * muteScale),
+                            radius = glyph + 5f * density,
+                            center = blipPos
+                        )
+                        // Dark halo behind the glyph for contrast
+                        drawCircle(
+                            color = Color(0xFF05070A).copy(alpha = 0.85f * muteScale),
+                            radius = glyph + 1.5f * density,
                             center = blipPos
                         )
                         // Nose points along the aircraft's track relative to the car's heading.
                         val noseDeg = threat.trackDegrees?.let { (it - headingDegrees).toFloat() } ?: 0f
                         rotate(degrees = noseDeg, pivot = blipPos) {
-                            drawPath(aircraftGlyphPath(blipPos, glyph), color = color.copy(alpha = muteScale))
+                            val plane = aircraftGlyphPath(blipPos, glyph)
+                            drawPath(plane, color = Color(0xFF05070A).copy(alpha = muteScale), style = Stroke(width = 3.5f * density))
+                            drawPath(plane, color = color.copy(alpha = muteScale))
                         }
                     }
 
@@ -965,18 +973,46 @@ private fun TacticalRadarCanvas(
                             cap = StrokeCap.Round
                         )
 
-                        // Outer glow halo
-                        drawCircle(
-                            color = color.copy(alpha = (if (isTop) 0.45f * pulseNow else 0.25f) * muteScale),
-                            radius = if (isTop) 16f else 11f,
-                            center = blipPos
-                        )
-                        // Core blip
-                        drawCircle(
-                            color = color.copy(alpha = if (threat.isMuted) 0.45f else 1f),
-                            radius = if (isTop) 7f else 5f,
-                            center = blipPos
-                        )
+                        val offRoute = threat.routeRelevance == RouteRelevance.OFF_ROUTE_MUTED
+                        val dark = Color(0xFF05070A)
+                        when {
+                            offRoute -> {
+                                // Clearly dimmed so it never clutters the radar
+                                drawCircle(color = color.copy(alpha = 0.30f * muteScale), radius = 4.5f * density, center = blipPos)
+                                drawCircle(color = color.copy(alpha = 0.25f), radius = 4.5f * density, center = blipPos, style = Stroke(width = 1f * density))
+                            }
+                            threat.category == ThreatCategory.FIXED_ALPR -> {
+                                // Cyan diamond camera marker with white center
+                                val h = (if (isTop) 8f else 7f) * density
+                                fun diamond(r: Float) = Path().apply {
+                                    moveTo(blipPos.x, blipPos.y - r)
+                                    lineTo(blipPos.x + r, blipPos.y)
+                                    lineTo(blipPos.x, blipPos.y + r)
+                                    lineTo(blipPos.x - r, blipPos.y)
+                                    close()
+                                }
+                                drawCircle(
+                                    color = color.copy(alpha = (if (isTop) 0.40f * pulseNow + 0.1f else 0.25f) * muteScale),
+                                    radius = h + 5f * density,
+                                    center = blipPos
+                                )
+                                drawPath(diamond(h + 1.8f * density), color = dark.copy(alpha = 0.9f * muteScale))
+                                drawPath(diamond(h), color = color.copy(alpha = muteScale))
+                                drawCircle(color = Color.White.copy(alpha = muteScale), radius = 2.4f * density, center = blipPos)
+                            }
+                            else -> {
+                                // Bright blue blip: glow halo, dark outline, white core
+                                val r = (if (isTop) 8f else 7f) * density
+                                drawCircle(
+                                    color = color.copy(alpha = (if (isTop) 0.45f * pulseNow + 0.1f else 0.28f) * muteScale),
+                                    radius = r + 6f * density,
+                                    center = blipPos
+                                )
+                                drawCircle(color = dark.copy(alpha = 0.9f * muteScale), radius = r + 1.8f * density, center = blipPos)
+                                drawCircle(color = color.copy(alpha = if (threat.isMuted) 0.45f else 1f), radius = r, center = blipPos)
+                                drawCircle(color = Color.White.copy(alpha = muteScale), radius = r * 0.4f, center = blipPos)
+                            }
+                        }
                     }
 
                     // Mode 2: Curve-resolved 2D RF — translucent glowing probability wedge + soft midpoint dot
@@ -1019,8 +1055,8 @@ private fun TacticalRadarCanvas(
                     dir.hasSectorArc && dir.relative != RelativeDirection.UNKNOWN -> {
                         val coreAlpha = (if (isTop) 0.6f + 0.4f * pulseNow else 0.75f) * muteScale
                         val glowAlpha = (if (isTop) 0.3f * pulseNow else 0.18f) * muteScale
-                        val coreWidth = if (isTop) 5.5f else 3.8f
-                        val glowWidth = if (isTop) 13f else 9f
+                        val coreWidth = (if (isTop) 5f else 4f) * density
+                        val glowWidth = (if (isTop) 12f else 10f) * density
 
                         fun drawSectorArc(
                             startAngle: Float,
@@ -1061,13 +1097,15 @@ private fun TacticalRadarCanvas(
                             RelativeDirection.AHEAD -> {
                                 // 110° forward arc centered at -90° (10 to 2 o'clock) + 12 o'clock chevron
                                 drawSectorArc(startAngle = -145f, sweepAngle = 110f)
-                                val tipY = (center.y - ringRadius - 6f).coerceAtLeast(4f)
+                                val tipY = (center.y - ringRadius - 8f * density).coerceAtLeast(2f * density)
                                 val chevron = Path().apply {
                                     moveTo(center.x, tipY)
-                                    lineTo(center.x + 6f, tipY + 7f)
-                                    lineTo(center.x - 6f, tipY + 7f)
+                                    lineTo(center.x + 10f * density, tipY + 13f * density)
+                                    lineTo(center.x, tipY + 9f * density)
+                                    lineTo(center.x - 10f * density, tipY + 13f * density)
                                     close()
                                 }
+                                drawPath(chevron, color = Color(0xFF05070A).copy(alpha = 0.8f * muteScale), style = Stroke(width = 3f * density))
                                 drawPath(chevron, color = color.copy(alpha = coreAlpha))
                             }
                             RelativeDirection.AHEAD_LEFT -> {
@@ -1191,7 +1229,7 @@ private fun SpeedAndHeartbeatColumn(
                         text = road,
                         style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = 10.sp),
                         color = SentinelColors.TextMuted,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
