@@ -259,7 +259,15 @@ data class DetectedThreat(
     /** A router learned as mounted near here (seen at this spot on separate occasions): the HUD offers a lockout. */
     val likelyFixed: Boolean = false,
     /** A fire apparatus / ambulance router (by its SSID): own icon, voiced only when enabled. */
-    val emergencyServices: Boolean = false
+    val emergencyServices: Boolean = false,
+    /**
+     * Uniden R8 alerts only: the detector's own mute state for this alert, from the alert frame
+     * (1 not muted, 2 muted, 3 mute memory, 4 auto-mute memory, 5 blocked, 6 Quiet Ride). Null when
+     * the frame format carries no mute field. See [com.sentinelr8.engine.r8.R8MuteCodes].
+     */
+    val r8MuteCode: Int? = null,
+    /** Uniden R8 alerts only: the alert's frequency in GHz (null for laser or when not reported). */
+    val r8FrequencyGhz: Double? = null
 ) {
     /** RF track not heard for a while: the HUD fades it and shows "last heard Ns". */
     val isStale: Boolean get() = silentForMs >= STALE_DISPLAY_MS
@@ -321,6 +329,16 @@ data class SentinelSettings(
     val alertVolume: Float = 0.85f,
     val wifiRttEnabled: Boolean = false,
     val unidenR8Enabled: Boolean = false,
+    /**
+     * Experimental, off by default: tapping Mute on an R8 alert also sends the R8 its one Mute
+     * command. Sentinel only ever mutes: it has no unmute command and never touches an alert the
+     * R8 already muted itself (manual, mute memory, auto-mute, Quiet Ride).
+     */
+    val r8HardwareMuteEnabled: Boolean = false,
+    /** With [r8HardwareMuteEnabled]: switching Master Mute on also mutes the R8's current alert (once). */
+    val r8MuteWithMasterMute: Boolean = false,
+    /** With [r8HardwareMuteEnabled]: R8 alerts inside a Sentinel lockout are muted on the R8 (never Laser). */
+    val r8AutoMuteLockedOut: Boolean = false,
     /** Opt-in: append every raw BLE/Wi-Fi observation (+ crowd/SABRE status) to a local CSV drive log. */
     val driveLogEnabled: Boolean = false,
     /**
@@ -388,6 +406,8 @@ data class SentinelHudState(
     /** Link to the user's SABRE crowd-alert plugin. */
     val crowdState: CrowdLinkState = CrowdLinkState.OFF,
     val unidenR8Status: String = "Off",
+    /** Outcome of the last R8 hardware mute request ("R8 muted", "Not sent: ..."), cleared after a few seconds. */
+    val r8MuteStatus: String? = null,
     val wifiRttSupported: Boolean = false,
     /** Road the car is on, from reverse geocoding (null when unknown, offline or stale). */
     val currentRoadName: String? = null,

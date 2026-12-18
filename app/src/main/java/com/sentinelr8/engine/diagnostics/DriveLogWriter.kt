@@ -59,6 +59,25 @@ object DriveLogFormat {
             "", "", "status=$status;alerts=$alertCount"
         ).joinToString(",") { RawRfCaptureFormatter.csvCell(it) }
 
+    /**
+     * Raw Uniden R8 BLE traffic (protocol capture): address = channel (alerts, cmd-response,
+     * telemetry, cmd), extra = direction, hex and printable ASCII.
+     */
+    fun r8RawLine(timestampMs: Long, direction: String, channel: String, bytes: ByteArray): String {
+        val hex = bytes.joinToString("") { String.format(Locale.US, "%02X", it.toInt() and 0xFF) }
+        val ascii = String(CharArray(bytes.size) { i ->
+            val c = bytes[i].toInt() and 0xFF
+            if (c in 0x20..0x7E) c.toChar() else '.'
+        })
+        return listOf(iso(timestampMs), "R8", channel, "", "", "", "", "", "", "", "dir=$direction;hex=$hex;ascii=$ascii")
+            .joinToString(",") { RawRfCaptureFormatter.csvCell(it) }
+    }
+
+    /** An R8 hardware-mute decision or result. */
+    fun r8NoteLine(nowMs: Long, note: String): String =
+        listOf(iso(nowMs), "R8", "mute", "", "", "", "", "", "", "", note)
+            .joinToString(",") { RawRfCaptureFormatter.csvCell(it) }
+
     fun fileNameFor(nowMs: Long): String =
         "drive-" + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(nowMs)) + ".csv"
 

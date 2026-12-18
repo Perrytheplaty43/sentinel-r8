@@ -106,6 +106,7 @@ import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.engine.intelligence.ThreatFusionEngine
+import com.sentinelr8.engine.r8.R8MuteCodes
 import com.sentinelr8.ui.logs.captureAndShareRawRf
 import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
@@ -214,7 +215,8 @@ fun HudScreen(
                     onLockoutThreat = onLockoutThreat,
                     reducedMotion = reducedMotion,
                     modifier = Modifier.weight(1f),
-                    onMarkNotPolice = onMarkNotPolice
+                    onMarkNotPolice = onMarkNotPolice,
+                    r8MuteStatus = hudState.r8MuteStatus
                 )
             }
         }
@@ -276,7 +278,8 @@ fun HudScreen(
                 onLockoutThreat = onLockoutThreat,
                 reducedMotion = reducedMotion,
                 modifier = Modifier.weight(1f),
-                onMarkNotPolice = onMarkNotPolice
+                onMarkNotPolice = onMarkNotPolice,
+                r8MuteStatus = hudState.r8MuteStatus
             )
         }
     }
@@ -1766,7 +1769,9 @@ private fun ActiveThreatsFeed(
     onLockoutThreat: (DetectedThreat) -> Unit,
     reducedMotion: Boolean = false,
     modifier: Modifier = Modifier,
-    onMarkNotPolice: (DetectedThreat) -> Unit = {}
+    onMarkNotPolice: (DetectedThreat) -> Unit = {},
+    /** Outcome of the last R8 hardware mute request, shown on R8 alert cards. */
+    r8MuteStatus: String? = null
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -1826,7 +1831,8 @@ private fun ActiveThreatsFeed(
                         onMute = { onMuteThreat(threat.macOrId) },
                         onLockout = { onLockoutThreat(threat) },
                         reducedMotion = reducedMotion,
-                        onMarkNotPolice = { onMarkNotPolice(threat) }
+                        onMarkNotPolice = { onMarkNotPolice(threat) },
+                        r8MuteStatus = if (threat.source == SignalSource.UNIDEN_R8) r8MuteStatus else null
                     )
                 }
             }
@@ -1840,10 +1846,13 @@ private fun ThreatFeedCard(
     onMute: () -> Unit,
     onLockout: () -> Unit,
     reducedMotion: Boolean = false,
-    onMarkNotPolice: () -> Unit = {}
+    onMarkNotPolice: () -> Unit = {},
+    r8MuteStatus: String? = null
 ) {
     val accent = threat.category.accentColor()
-    val dimmed = threat.isLockedOut || threat.isMuted
+    // The R8's own mute state, as it reports it. Sentinel never changes it back.
+    val r8MuteBadge = if (threat.source == SignalSource.UNIDEN_R8) R8MuteCodes.badge(threat.r8MuteCode) else null
+    val dimmed = threat.isLockedOut || threat.isMuted || r8MuteBadge != null
     val quiet = dimmed || threat.isStale
     // Off-route crowd reports are muted by the Same-Road filter, not by the driver, so a mute
     // toggle here would be one that can never unmute them: it is hidden instead.
@@ -1918,6 +1927,9 @@ private fun ThreatFeedCard(
                         StatusBadge("OFF-ROUTE (MUTED)", SentinelColors.TextMuted, SentinelColors.BorderSubtle)
                     } else if (threat.isMuted) {
                         StatusBadge("MUTED", SentinelColors.RouterAmber, SentinelColors.RouterAmberDim)
+                    }
+                    if (r8MuteBadge != null) {
+                        StatusBadge(r8MuteBadge, SentinelColors.RouterAmber, SentinelColors.RouterAmberDim)
                     }
                     if (threat.isOrbiting) {
                         OrbitingBadge(reducedMotion = reducedMotion)
@@ -2012,18 +2024,35 @@ private fun ThreatFeedCard(
                     )
                 }
 
+                if (r8MuteStatus != null) {
+                    Text(
+                        text = r8MuteStatus,
+                        style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = 10.sp),
+                        color = SentinelColors.RouterAmber,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
                 SignalStrengthBar(bars = threat.signalBars, height = 5.dp)
             }
 
-            // 1-tap Mute & Lockout buttons
+            // 1-tap Mute & Lockout buttons. An alert the R8 already muted itself gets no mute
+            // button: there is nothing to add, and Sentinel never unmutes the R8.
+            val showMute = !offRoute && (r8MuteBadge == null || threat.isMuted)
             Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                if (!offRoute) IconButton(
+                if (showMute) IconButton(
                     onClick = onMute,
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = if (threat.isMuted) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-                        contentDescription = if (threat.isMuted) "Unmute threat" else "Mute threat for 5 minutes",
+                        contentDescription = when {
+                            threat.isMuted && threat.source == SignalSource.UNIDEN_R8 ->
+                                "Unmute in Sentinel only. The R8 is not changed"
+                            threat.isMuted -> "Unmute threat"
+                            else -> "Mute threat for 5 minutes"
+                        },
                         tint = if (threat.isMuted) SentinelColors.RouterAmber else SentinelColors.TextMuted,
                         modifier = Modifier.size(18.dp)
                     )

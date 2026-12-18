@@ -74,6 +74,10 @@ import com.sentinelr8.engine.location.GeoMath
 import com.sentinelr8.engine.location.LocationHistory
 import com.sentinelr8.engine.location.LocationTracker
 import com.sentinelr8.engine.location.LocationUpdate
+import com.sentinelr8.engine.r8.R8LockoutKey
+import com.sentinelr8.engine.r8.R8MuteSender
+import com.sentinelr8.engine.r8.R8MuteTarget
+import com.sentinelr8.engine.r8.R8MuteTrigger
 import com.sentinelr8.engine.r8.UnidenR8BleClient
 import com.sentinelr8.engine.scanner.BleThreatScanner
 import com.sentinelr8.engine.scanner.WifiRttRangingEngine
@@ -222,7 +226,35 @@ object SentinelServiceController {
     fun toggleMasterMute() {
         val target = !_hudState.value.settings.masterMuted
         updateSettings { it.copy(masterMuted = target) }
+        // One-way: switching Master Mute ON may mute the R8's current alert; switching it off sends nothing.
+        if (target && _hudState.value.settings.r8MuteWithMasterMute) {
+            _hudState.value.activeThreats.firstOrNull { isLiveR8Alert(it) }
+                ?.let { requestR8HardwareMute(it, R8MuteTrigger.MASTER_MUTE) }
+        }
     }
+
+    /**
+     * Asks the R8 to mute [threat] (a live R8 alert only, never a Test Alert). Does nothing unless
+     * "Send Mute to R8" is on; [R8MutePolicy] then decides whether anything is actually sent.
+     * There is no unmute counterpart.
+     */
+    internal fun requestR8HardwareMute(threat: DetectedThreat, trigger: R8MuteTrigger) {
+        if (!_hudState.value.settings.r8HardwareMuteEnabled) return
+        if (!isLiveR8Alert(threat)) return
+        val band = threat.macOrId.substringAfter("R8:", missingDelimiterValue = "").uppercase(Locale.US)
+        if (band.isEmpty()) return
+        activeService?.requestR8Mute(R8MuteTarget(band, threat.r8FrequencyGhz), trigger)
+    }
+
+    /** Parsed from a real R8 frame (the Test Alert demo's R8 entry has a "TEST:" id). */
+    private fun isLiveR8Alert(threat: DetectedThreat): Boolean =
+        threat.source == SignalSource.UNIDEN_R8 && threat.id.startsWith(R8_LIVE_ID_PREFIX)
+
+    /** The live R8 alert behind a HUD / mini-HUD mute tap, if that is what was tapped. */
+    private fun liveR8Alert(macOrId: String): DetectedThreat? =
+        _hudState.value.activeThreats.firstOrNull {
+            isLiveR8Alert(it) && it.macOrId.equals(macOrId, ignoreCase = true)
+        }
 
     private val _scanCounters = MutableStateFlow(ScanCounters())
     val scanCounters: StateFlow<ScanCounters> = _scanCounters.asStateFlow()
@@ -241,8 +273,10 @@ object SentinelServiceController {
 
     /** Mutes one threat for the engine's temporary mute window (floating mini-HUD mute button). */
     fun muteThreatTemporarily(macOrId: String) {
+        val r8 = liveR8Alert(macOrId)
         fusionEngine.muteThreatTemporarily(macOrId)
         refreshHudFromEngine()
+        r8?.let { requestR8HardwareMute(it, R8MuteTrigger.MANUAL_TAP) }
     }
 
     /**
@@ -259,10 +293,17 @@ object SentinelServiceController {
         return true
     }
 
-    /** Tap once to mute for 5 minutes; tap again to unmute. */
+    /**
+     * Tap once to mute for 5 minutes; tap again to unmute. For an R8 alert the first tap may also
+     * mute it on the R8; the second tap only undoes Sentinel's own mute and never writes to the R8.
+     */
     fun toggleThreatMute(macOrId: String) {
-        if (fusionEngine.isMuted(macOrId)) fusionEngine.unmuteThreat(macOrId) else fusionEngine.muteThreatTemporarily(macOrId)
-        refreshHudFromEngine()
+        if (fusionEngine.isMuted(macOrId)) {
+            fusionEngine.unmuteThreat(macOrId)
+            refreshHudFromEngine()
+        } else {
+            muteThreatTemporarily(macOrId)
+        }
     }
 
     /**
@@ -273,11 +314,17 @@ object SentinelServiceController {
     fun lockoutThreat(threat: DetectedThreat): LockoutResult {
         val state = _hudState.value
         val radius = state.settings.lockoutRadiusMeters
-        val mac = threat.macOrId.uppercase(Locale.US)
+        val isR8 = threat.source == SignalSource.UNIDEN_R8
+        val mac = lockoutKey(threat)
+        val sameEmitter: (LockoutEntry) -> Boolean = if (isR8) {
+            { l -> R8LockoutKey.matches(l.macOrId, threat.macOrId, threat.r8FrequencyGhz) }
+        } else {
+            { l -> l.macOrId.equals(mac, ignoreCase = true) }
+        }
 
         val here = usablePosition(state)
         val existing = latestLockouts.filter { l ->
-            l.macOrId.equals(mac, ignoreCase = true) && (here == null ||
+            sameEmitter(l) && (here == null ||
                 GeoMath.distanceMeters(here.first, here.second, l.latitude, l.longitude) <= l.radiusMeters)
         }
         if (threat.isLockedOut && existing.isNotEmpty()) {
@@ -294,7 +341,7 @@ object SentinelServiceController {
         val lng = threat.peakLongitude ?: threat.longitude ?: here?.second
         if (lat == null || lng == null) {
             synchronized(pendingLockouts) {
-                if (pendingLockouts.none { it.macOrId.equals(mac, true) }) pendingLockouts += threat
+                if (pendingLockouts.none { lockoutKey(it).equals(mac, true) }) pendingLockouts += threat
                 _hudState.update { it.copy(pendingLockoutCount = pendingLockouts.size) }
             }
             return LockoutResult.PENDING_GPS
@@ -302,6 +349,14 @@ object SentinelServiceController {
         saveLockout(mac, threat.displayName, lat, lng, radius)
         return LockoutResult.SAVED
     }
+
+    /** Lockout id: the radio's id, or band plus frequency for an R8 alert (not the whole band). */
+    private fun lockoutKey(threat: DetectedThreat): String =
+        if (threat.source == SignalSource.UNIDEN_R8) {
+            R8LockoutKey.forAlert(threat.macOrId, threat.r8FrequencyGhz)
+        } else {
+            threat.macOrId.uppercase(Locale.US)
+        }
 
     fun lockoutTopThreat(): LockoutResult? {
         val top = _hudState.value.topThreat ?: return null
@@ -459,7 +514,7 @@ object SentinelServiceController {
             if (queued.isNotEmpty()) {
                 _hudState.update { it.copy(pendingLockoutCount = 0) }
                 queued.forEach { t ->
-                    saveLockout(t.macOrId.uppercase(Locale.US), t.displayName, loc.latitude, loc.longitude,
+                    saveLockout(lockoutKey(t), t.displayName, loc.latitude, loc.longitude,
                         _hudState.value.settings.lockoutRadiusMeters)
                 }
             }
@@ -708,6 +763,8 @@ object SentinelServiceController {
     const val RF_CAPTURE_DIR = "rf_captures"
     const val GPS_FRESH_MS = 10_000L
     const val LOCKOUT_GPS_GRACE_MS = 120_000L
+    /** Ids of alerts parsed from real R8 frames ("TEST:" ids are the Test Alert demo). */
+    private const val R8_LIVE_ID_PREFIX = "r8_"
 }
 
 class SentinelScanService : Service() {
@@ -718,6 +775,7 @@ class SentinelScanService : Service() {
     private lateinit var wifiScanner: WifiThreatScanner
     private lateinit var rttEngine: WifiRttRangingEngine
     private lateinit var r8Client: UnidenR8BleClient
+    private lateinit var r8MuteSender: R8MuteSender
     private lateinit var locationTracker: LocationTracker
     private lateinit var audioEngine: SentinelAudioEngine
     private var sabreTransport: AndroidSabreTransport? = null
@@ -760,6 +818,16 @@ class SentinelScanService : Service() {
         wifiScanner = WifiThreatScanner(this)
         rttEngine = WifiRttRangingEngine(this)
         r8Client = UnidenR8BleClient(this)
+        r8MuteSender = R8MuteSender(
+            client = r8Client,
+            scope = serviceScope,
+            onLog = { note ->
+                if (SentinelServiceController.hudState.value.settings.driveLogEnabled) {
+                    driveLog.enqueue(DriveLogFormat.r8NoteLine(System.currentTimeMillis(), note))
+                }
+            },
+            onStatus = { text -> SentinelServiceController.updateHudState { it.copy(r8MuteStatus = text) } }
+        )
         locationTracker = LocationTracker(this)
         audioEngine = SentinelAudioEngine(this)
         SentinelServiceController.updateHudState {
@@ -767,6 +835,12 @@ class SentinelScanService : Service() {
         }
         createNotificationChannel()
         startMiniHud()
+    }
+
+    /** Hands an R8 mute request to the sender while the bridge is running; otherwise drops it. */
+    internal fun requestR8Mute(target: R8MuteTarget, trigger: R8MuteTrigger) {
+        if (!::r8Client.isInitialized || !r8Client.isRunning.value) return
+        r8MuteSender.request(target, trigger)
     }
 
     private fun startMiniHud() {
@@ -877,7 +951,9 @@ class SentinelScanService : Service() {
         if (::r8Client.isInitialized) {
             if (scanningStarted && settings.unidenR8Enabled) {
                 r8Client.start(serviceScope)
+                r8MuteSender.start()
             } else {
+                r8MuteSender.stop()
                 r8Client.stop()
                 if (SentinelServiceController.latestR8Alerts.isNotEmpty()) {
                     SentinelServiceController.latestR8Alerts = emptyList()
@@ -965,7 +1041,22 @@ class SentinelScanService : Service() {
         jobs += serviceScope.launch {
             r8Client.alerts.collect { r8Alerts ->
                 SentinelServiceController.latestR8Alerts = r8Alerts
-                SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
+                val snapshot = SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
+                val settings = SentinelServiceController.hudState.value.settings
+                if (settings.r8HardwareMuteEnabled && settings.r8AutoMuteLockedOut) {
+                    snapshot.activeThreats
+                        .firstOrNull { it.source == SignalSource.UNIDEN_R8 && it.isLockedOut }
+                        ?.let { SentinelServiceController.requestR8HardwareMute(it, R8MuteTrigger.LOCKOUT) }
+                }
+            }
+        }
+
+        // Protocol capture: every R8 notification, read and write, when the drive log is on.
+        jobs += serviceScope.launch {
+            r8Client.rawTraffic.collect { e ->
+                if (!SentinelServiceController.hudState.value.settings.driveLogEnabled) return@collect
+                if (e.channel == "telemetry" && !driveLogThrottle.allow("R8:telemetry", e.timestampMs)) return@collect
+                driveLog.enqueue(DriveLogFormat.r8RawLine(e.timestampMs, e.direction, e.channel, e.bytes))
             }
         }
 
@@ -1346,6 +1437,7 @@ class SentinelScanService : Service() {
         driveLog.stop()
         stopSabre()
         if (::rttEngine.isInitialized) rttEngine.stop()
+        if (::r8MuteSender.isInitialized) r8MuteSender.stop()
         if (::r8Client.isInitialized) r8Client.stop()
         if (::locationTracker.isInitialized) locationTracker.stop()
         unregisterScreenReceiver()

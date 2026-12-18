@@ -741,6 +741,38 @@ fun SettingsAndSignaturesScreen(
                         )
                     )
                 }
+
+                if (settings.unidenR8Enabled) {
+                    SettingSwitchRow(
+                        title = "Send Mute to R8 (experimental)",
+                        subtitle = "Tapping Mute on an R8 alert also mutes it on the R8. Sentinel only ever sends Mute: " +
+                            "it never unmutes the R8 or overrides its own mute, auto-mute or Quiet Ride, and sends " +
+                            "nothing when unsure. The command is untested on most firmware: turn on the Drive Log first.",
+                        checked = settings.r8HardwareMuteEnabled,
+                        onCheckedChange = { enabled -> onUpdateSettings { it.copy(r8HardwareMuteEnabled = enabled) } }
+                    )
+                    if (settings.r8HardwareMuteEnabled) {
+                        SettingSwitchRow(
+                            title = "Master Mute also mutes current R8 alert",
+                            subtitle = "Switching Master Mute on mutes the alert the R8 is sounding, once. Switching it off sends nothing.",
+                            checked = settings.r8MuteWithMasterMute,
+                            onCheckedChange = { enabled -> onUpdateSettings { it.copy(r8MuteWithMasterMute = enabled) } }
+                        )
+                        SettingSwitchRow(
+                            title = "Auto-mute locked-out R8 alerts",
+                            subtitle = "R8 alerts inside a Sentinel lockout (same band and frequency) are muted on the R8. Never Laser.",
+                            checked = settings.r8AutoMuteLockedOut,
+                            onCheckedChange = { enabled -> onUpdateSettings { it.copy(r8AutoMuteLockedOut = enabled) } }
+                        )
+                    }
+                    hudState.r8MuteStatus?.let { status ->
+                        Text(
+                            text = status,
+                            style = SentinelTextStyles.TelemetryMonoSmall,
+                            color = SentinelColors.RouterAmber
+                        )
+                    }
+                }
             }
         }
 

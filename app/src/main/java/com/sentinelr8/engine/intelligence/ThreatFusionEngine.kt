@@ -16,6 +16,7 @@ import com.sentinelr8.domain.model.SignatureRule
 import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.domain.signatures.SignatureMatcher
 import com.sentinelr8.engine.location.GeoMath
+import com.sentinelr8.engine.r8.R8LockoutKey
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.exp
@@ -632,7 +633,7 @@ class ThreatFusionEngine(
 
         val normalizedR8 = r8Alerts.map { alert ->
             alert.copy(
-                isLockedOut = isThreatLockedOut(alert.macOrId, lockouts, currentLat, currentLng),
+                isLockedOut = isR8AlertLockedOut(alert, lockouts, currentLat, currentLng),
                 isMuted = isTemporarilyMuted(alert.macOrId, nowMs)
             )
         }
@@ -734,6 +735,20 @@ class ThreatFusionEngine(
         if (lockouts.isEmpty() || currentLat == null || currentLng == null) return false
         return lockouts.any { entry ->
             entry.macOrId.equals(macOrId, ignoreCase = true) &&
+                GeoMath.distanceMeters(currentLat, currentLng, entry.latitude, entry.longitude) <= entry.radiusMeters
+        }
+    }
+
+    /** R8 alerts: band-wide legacy lockouts (`R8:K`) or band plus frequency (`R8:K@24.150`). */
+    private fun isR8AlertLockedOut(
+        alert: DetectedThreat,
+        lockouts: List<LockoutEntry>,
+        currentLat: Double?,
+        currentLng: Double?
+    ): Boolean {
+        if (lockouts.isEmpty() || currentLat == null || currentLng == null) return false
+        return lockouts.any { entry ->
+            R8LockoutKey.matches(entry.macOrId, alert.macOrId, alert.r8FrequencyGhz) &&
                 GeoMath.distanceMeters(currentLat, currentLng, entry.latitude, entry.longitude) <= entry.radiusMeters
         }
     }

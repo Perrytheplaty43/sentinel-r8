@@ -217,6 +217,9 @@ class SentinelRepository(context: Context) {
             alertVolume = prefs.getFloat(KEY_ALERT_VOLUME, 0.85f).coerceIn(0f, 1f),
             wifiRttEnabled = prefs.getBoolean(KEY_WIFI_RTT_ENABLED, false),
             unidenR8Enabled = prefs.getBoolean(KEY_UNIDEN_R8_ENABLED, false),
+            r8HardwareMuteEnabled = prefs.getBoolean(KEY_R8_HARDWARE_MUTE, false),
+            r8MuteWithMasterMute = prefs.getBoolean(KEY_R8_MUTE_WITH_MASTER, false),
+            r8AutoMuteLockedOut = prefs.getBoolean(KEY_R8_AUTO_MUTE_LOCKED_OUT, false),
             driveLogEnabled = prefs.getBoolean(KEY_DRIVE_LOG_ENABLED, false),
             crowdSameRoadOnly = prefs.getBoolean(KEY_CROWD_SAME_ROAD_ONLY, true),
             adsbEnabled = prefs.getBoolean(KEY_ADSB_ENABLED, true),
@@ -247,6 +250,9 @@ class SentinelRepository(context: Context) {
             .putFloat(KEY_ALERT_VOLUME, settings.alertVolume.coerceIn(0f, 1f))
             .putBoolean(KEY_WIFI_RTT_ENABLED, settings.wifiRttEnabled)
             .putBoolean(KEY_UNIDEN_R8_ENABLED, settings.unidenR8Enabled)
+            .putBoolean(KEY_R8_HARDWARE_MUTE, settings.r8HardwareMuteEnabled)
+            .putBoolean(KEY_R8_MUTE_WITH_MASTER, settings.r8MuteWithMasterMute)
+            .putBoolean(KEY_R8_AUTO_MUTE_LOCKED_OUT, settings.r8AutoMuteLockedOut)
             .putBoolean(KEY_DRIVE_LOG_ENABLED, settings.driveLogEnabled)
             .putBoolean(KEY_CROWD_SAME_ROAD_ONLY, settings.crowdSameRoadOnly)
             .putBoolean(KEY_ADSB_ENABLED, settings.adsbEnabled)
@@ -381,6 +387,9 @@ class SentinelRepository(context: Context) {
         private const val KEY_ALERT_VOLUME = "alert_volume"
         private const val KEY_WIFI_RTT_ENABLED = "wifi_rtt_enabled"
         private const val KEY_UNIDEN_R8_ENABLED = "uniden_r8_enabled"
+        private const val KEY_R8_HARDWARE_MUTE = "r8_hardware_mute_enabled"
+        private const val KEY_R8_MUTE_WITH_MASTER = "r8_mute_with_master_mute"
+        private const val KEY_R8_AUTO_MUTE_LOCKED_OUT = "r8_auto_mute_locked_out"
         private const val KEY_DRIVE_LOG_ENABLED = "drive_log_enabled"
         private const val KEY_CROWD_SAME_ROAD_ONLY = "crowd_same_road_only"
         private const val KEY_ADSB_ENABLED = "adsb_enabled"

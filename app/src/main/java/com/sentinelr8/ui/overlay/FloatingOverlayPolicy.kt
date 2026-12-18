@@ -9,6 +9,7 @@ import com.sentinelr8.domain.model.RouteRelevance
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
+import com.sentinelr8.engine.r8.R8MuteCodes
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -102,7 +103,9 @@ object FloatingOverlayPolicy {
             title = threat.displayName,
             secondary = secondaryLine(threat),
             signalBars = threat.signalBars.coerceIn(0, 8),
-            isMuted = threat.isMuted || masterMuted,
+            // Also MUTED when the R8 itself muted this alert (its button, auto-mute or Quiet Ride).
+            isMuted = threat.isMuted || masterMuted ||
+                (threat.source == SignalSource.UNIDEN_R8 && R8MuteCodes.isHardwareMuted(threat.r8MuteCode)),
             isAlert = true,
             threatId = threat.macOrId
         )
