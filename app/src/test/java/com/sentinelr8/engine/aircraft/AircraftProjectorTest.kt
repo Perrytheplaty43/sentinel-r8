@@ -90,7 +90,8 @@ class AircraftProjectorTest {
         val circle = listOf(0.0, 60.0, 120.0, 180.0, 240.0)
         assertFalse("Too high", AircraftProjector.isOrbiting(circle.mapIndexed { i, t -> point(i * 30_000L, t, alt = 7000) }))
         assertFalse("Too fast", AircraftProjector.isOrbiting(circle.mapIndexed { i, t -> point(i * 30_000L, t, gs = 200.0) }))
-        assertFalse("Hovering", AircraftProjector.isOrbiting(circle.mapIndexed { i, t -> point(i * 30_000L, t, gs = 10.0) }))
+        // A helicopter hovering over one spot (under the 30 kt orbit band) now counts as loitering.
+        assertTrue("Hovering", AircraftProjector.isOrbiting(circle.mapIndexed { i, t -> point(i * 30_000L, t, gs = 10.0) }))
         // The same 240 degrees spread over 8 minutes: only the newest 180 s count.
         assertFalse(AircraftProjector.isOrbiting(circle.mapIndexed { i, t -> point(i * 120_000L, t) }))
         assertFalse("Two points are not a track", AircraftProjector.isOrbiting(circle.take(2).mapIndexed { i, t -> point(i * 30_000L, t) }))
@@ -351,4 +352,29 @@ class AircraftProjectorTest {
         assertTrue(acc.onTick(emptyList(), t0 + 1_000, carLat, carLng, 40f).isEmpty())
         assertTrue(acc.flushAll(t0 + 2_000, carLat, carLng).isEmpty())
     }
+
+    @Test
+    fun slowHoverOverOneSpotIsLoiterButASlowTransitIsNot() {
+        // Field gap: a police helicopter holding over a scene at <30 kt never counted as orbiting.
+        val dLat = 1.0 / 111_195.0
+        val hover = (0..4).map { i -> point(i * 20_000L, null, alt = 1200, gs = 12.0, lat = carLat + (i % 2) * 200 * dLat) }
+        assertTrue(AircraftProjector.isOrbiting(hover))
+        val tooShort = hover.take(3).mapIndexed { i, p -> p.copy(tsMs = i * 10_000L) }
+        assertFalse("Needs a minute of reports", AircraftProjector.isHovering(tooShort))
+        val transit = (0..4).map { i -> point(i * 30_000L, 0.0, alt = 1200, gs = 25.0, lat = carLat + i * 800 * dLat) }
+        assertFalse("Slow but going somewhere", AircraftProjector.isOrbiting(transit))
+        val high = hover.map { it.copy(altFt = 8_000) }
+        assertFalse(AircraftProjector.isOrbiting(high))
+    }
+
+    @Test
+    fun pollsFasterWhileAPoliceAircraftIsInRange() {
+        val idle = AdsbPollResult(AdsbAircraftClient.STATUS_OK, ok = true, matched = emptyList(), nextPollDelayMs = 30_000L)
+        assertEquals(30_000L, AdsbAircraftClient.nextDelayMs(idle))
+        val active = idle.copy(matched = listOf(matched(carLat, carLng, 0L)))
+        assertEquals(15_000L, AdsbAircraftClient.nextDelayMs(active))
+        val backoff = idle.copy(ok = false, nextPollDelayMs = 120_000L, matched = listOf(matched(carLat, carLng, 0L)))
+        assertEquals("Errors keep their backoff", 120_000L, AdsbAircraftClient.nextDelayMs(backoff))
+    }
 }
+

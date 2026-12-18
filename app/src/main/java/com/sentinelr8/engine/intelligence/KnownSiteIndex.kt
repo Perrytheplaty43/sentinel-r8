@@ -10,6 +10,7 @@ import com.sentinelr8.domain.model.LockoutEntry
 import com.sentinelr8.domain.model.RelativeDirection
 import com.sentinelr8.domain.model.SightingRecord
 import com.sentinelr8.domain.model.SignalSource
+import com.sentinelr8.domain.model.SignatureRule
 import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.engine.location.GeoMath
 import java.util.Locale
@@ -50,6 +51,23 @@ object KnownSiteIndex {
      */
     const val SITE_POSITION_ERROR_M = 25.0
 
+    /** True when [record] would still be logged under the same, enabled rule today. */
+    fun stillMatchesCurrentRule(record: SightingRecord, rulesById: Map<String, SignatureRule>): Boolean {
+        val rule = rulesById[record.ruleId ?: return false] ?: return false
+        if (!rule.enabled || rule.category != record.category) return false
+        val evidence = record.matchEvidence?.trim().orEmpty()
+        if (!evidence.startsWith("OUI")) return true
+        // "OUI 9C:53:22" / "OUI-28 1C:82:59:D": the prefix must still be in the rule.
+        val prefix = hexOnly(evidence.substringAfter(' ', ""))
+        if (prefix.isEmpty()) return true
+        return rule.ouiPrefixes.any { hexOnly(it) == prefix } &&
+            hexOnly(record.macOrId).startsWith(prefix)
+    }
+
+    private fun hexOnly(s: String): String = buildString {
+        for (ch in s) if (ch.isDigit() || ch.uppercaseChar() in 'A'..'F') append(ch.uppercaseChar())
+    }
+
     /**
      * Honest bearing uncertainty (deg) for a target whose position is only known to within
      * [positionErrorM]: atan(err / distance), clamped to [5, 60]. Far sites keep a tight
@@ -67,12 +85,22 @@ object KnownSiteIndex {
      */
     fun build(
         records: List<SightingRecord>,
-        lockouts: List<LockoutEntry>
+        lockouts: List<LockoutEntry>,
+        /**
+         * The current effective rules. When given, a sighting only counts if the rule that logged it
+         * still exists, is enabled, has the same category and (for OUI evidence) still lists that
+         * prefix. Field data: two Dec 14 rows logged 9C:53:22 as "Flock Safety ALPR" before that
+         * OUI was dropped from the Flock rule, and the site kept alerting as a ghost camera.
+         * Rows from before rule ids were logged (ruleId null) are skipped. Null: no validation.
+         */
+        rules: List<SignatureRule>? = null
     ): List<KnownSite> {
+        val rulesById = rules?.associateBy { it.id }
         val candidates = records.filter { r ->
             r.latitude != null &&
                 r.longitude != null &&
-                (r.category == ThreatCategory.FIXED_ALPR || r.category == ThreatCategory.CUSTOM)
+                (r.category == ThreatCategory.FIXED_ALPR || r.category == ThreatCategory.CUSTOM) &&
+                (rulesById == null || stillMatchesCurrentRule(r, rulesById))
         }
         if (candidates.isEmpty()) return emptyList()
 

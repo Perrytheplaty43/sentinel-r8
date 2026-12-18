@@ -43,8 +43,21 @@ class SightingAccumulatorTest {
         acc.onTick(listOf(threat(-70, 37.0)), 0, 37.0, -122.0, 0f)
         assertEquals(1, acc.onTick(listOf(threat(-70, 37.0)), 60_000, 37.0, -122.0, 0f).size)
         assertTrue(acc.onTick(listOf(threat(-70, 37.0)), 61_000, 37.0, -122.0, 0f).isEmpty())
-        assertEquals(1, acc.flushAll(62_000, 37.0, -122.0).size)
-        assertTrue(acc.flushAll(63_000, 37.0, -122.0).isEmpty())
+        // A stronger peak after the checkpoint is new information: flushed on stop.
+        acc.onTick(listOf(threat(-60, 37.001)), 62_000, 37.001, -122.0, 0f)
+        assertEquals(1, acc.flushAll(63_000, 37.0, -122.0).size)
+        assertTrue(acc.flushAll(64_000, 37.0, -122.0).isEmpty())
+    }
+
+    @Test
+    fun unchangedEncounterIsNotWrittenTwiceAfterACheckpoint() {
+        // Field data (Dec 16-17): every 60 s checkpoint was followed by an identical end row.
+        val acc = SightingAccumulator(windowMs = 60_000)
+        acc.onTick(listOf(threat(-64, 37.0)), 0, 37.0, -122.0, 30f)
+        assertEquals(1, acc.onTick(listOf(threat(-64, 37.0)), 60_000, 37.0, -122.0, 30f).size)
+        assertTrue("Identical checkpoint skipped", acc.onTick(listOf(threat(-64, 37.0)), 120_000, 37.0, -122.0, 30f).isEmpty())
+        assertTrue("Identical end row skipped", acc.onTick(emptyList(), 121_000, 37.0, -122.0, 30f).isEmpty())
+        assertTrue(acc.flushAll(122_000, 37.0, -122.0).isEmpty())
     }
 
     @Test
@@ -53,4 +66,26 @@ class SightingAccumulatorTest {
         acc.onTick(listOf(threat(-50, 37.0, id = "TEST:AXON"), threat(-50, 37.0, id = "WAZE:1", source = SignalSource.CROWD)), 0, null, null, 0f)
         assertTrue(acc.onTick(emptyList(), 1_000, null, null, 0f).isEmpty())
     }
+
+    @Test
+    fun speedAtPeakComesFromTheEngineWhenKnown() {
+        val acc = SightingAccumulator()
+        acc.onTick(listOf(threat(-62, 37.0).copy(peakSpeedMph = 52f)), 1_000, 37.0, -122.0, 20f)
+        val r = acc.onTick(emptyList(), 2_000, 37.0, -122.0, 20f).single()
+        assertEquals(52f, r.speedMph, 0.01f)
+    }
+
+    @Test
+    fun aTrackThatDropsOutAndReturnsDoesNotLogTheSameRowAgain() {
+        // Field regression: identical rows logged seconds apart when a track flickered off and on.
+        val acc = SightingAccumulator()
+        acc.onTick(listOf(threat(-64, 37.0)), 0, 37.0, -122.0, 30f)
+        assertEquals(1, acc.onTick(emptyList(), 1_000, 37.0, -122.0, 30f).size)
+        acc.onTick(listOf(threat(-64, 37.0)), 5_000, 37.0, -122.0, 30f)
+        assertTrue(acc.onTick(emptyList(), 6_000, 37.0, -122.0, 30f).isEmpty())
+        // A stronger return is new information.
+        acc.onTick(listOf(threat(-55, 37.001)), 7_000, 37.0, -122.0, 30f)
+        assertEquals(1, acc.onTick(emptyList(), 8_000, 37.0, -122.0, 30f).size)
+    }
 }
+

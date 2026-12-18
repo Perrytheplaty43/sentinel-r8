@@ -221,9 +221,10 @@ class FloatingMiniHudController(context: Context) {
                 setColor(SURFACE)
                 setStroke(dp(1), BORDER)
             }
-            contentDescription = "Mute alert"
+            contentDescription = "Mute alert. Long press on a router alert: not police, never alert on this network name"
             isClickable = true
             setOnClickListener { onMuteTapped() }
+            setOnLongClickListener { onMuteLongPressed() }
         }
         container.addView(muteView, LinearLayout.LayoutParams(dp(48), LinearLayout.LayoutParams.MATCH_PARENT))
 
@@ -243,6 +244,15 @@ class FloatingMiniHudController(context: Context) {
         } else {
             SentinelServiceController.toggleMasterMute()
         }
+    }
+
+    /** Long press on MUTE for a router alert: "not police (bus / fleet)", same as the HUD bus button. */
+    private fun onMuteLongPressed(): Boolean {
+        val top = SentinelServiceController.hudState.value.topThreat ?: return false
+        if (top.macOrId != lastModel?.threatId) return false
+        if (!SentinelServiceController.markSsidNotPolice(top)) return false
+        android.widget.Toast.makeText(ctx, "\"${top.observedName}\" won't alert again", android.widget.Toast.LENGTH_SHORT).show()
+        return true
     }
 
     private fun openApp() {

@@ -133,6 +133,15 @@ class CrowdAlertProjectorTest {
     }
 
     @Test
+    fun farReportsOnACurveAreNotMutedByTheNarrowCone() {
+        // Field regression: with no road name, a report 3 km up a curving freeway sat 55 deg off
+        // the car's heading and was muted by the 50 deg cone and the 320 m lateral corridor.
+        assertOnRoute(project(alert(55.0, 3_000.0)))
+        assertMuted("Still muted well off to the side", project(alert(100.0, 3_000.0)))
+        assertMuted("Still muted behind", project(alert(180.0, 3_000.0)))
+    }
+
+    @Test
     fun stateRouteWithLocalNameFallsBackToGeometry() {
         assertOnRoute(project(alert(2.0, 1_000.0, street = "SR-99 N"), road = "Aurora Avenue North"))
         assertMuted(project(alert(150.0, 1_000.0, street = "SR-99 N"), road = "Aurora Avenue North"))

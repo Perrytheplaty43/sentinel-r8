@@ -461,6 +461,40 @@ fun SettingsAndSignaturesScreen(
             }
         }
 
+        // 2b. Router filters (fire / EMS, SSIDs marked "not police")
+        item {
+            SectionCard(title = "ROUTER FILTERS") {
+                SettingSwitchRow(
+                    title = "Voice Fire / EMS Routers",
+                    subtitle = "Fire apparatus and ambulance routers (by their network name) are listed on the HUD. " +
+                        "Turn on to also hear them.",
+                    checked = settings.voiceEmergencyRouters,
+                    onCheckedChange = { on -> onUpdateSettings { it.copy(voiceEmergencyRouters = on) } }
+                )
+                Text(
+                    text = if (settings.civilianSsids.isEmpty()) {
+                        "No networks marked \"not police\". Use the bus button on a router alert to add one."
+                    } else {
+                        "Marked \"not police\" (never alert):"
+                    },
+                    style = SentinelTextStyles.TelemetryMonoSmall,
+                    color = SentinelColors.TextMuted
+                )
+                settings.civilianSsids.sorted().forEach { ssid ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = ssid, style = SentinelTextStyles.TelemetryMono, color = SentinelColors.TextPrimary)
+                        TextButton(onClick = { onUpdateSettings { it.copy(civilianSsids = it.civilianSsids - ssid) } }) {
+                            Text("Remove", color = SentinelColors.RouterAmber)
+                        }
+                    }
+                }
+            }
+        }
+
         // 3. Crowd / SABRE police reports
         item {
             SectionCard(title = "CROWD / SABRE ALERTS") {

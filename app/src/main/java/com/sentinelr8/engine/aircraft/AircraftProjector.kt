@@ -183,6 +183,9 @@ class AircraftProjector(
         const val ORBIT_MIN_TURN_DEG = 180.0
         const val ORBIT_MAX_ALT_FT = 6_000
         val ORBIT_GS_RANGE_KT = 30.0..160.0
+        const val HOVER_MAX_GS_KT = 30.0
+        const val HOVER_MIN_SPAN_MS = 60_000L
+        const val HOVER_MAX_RADIUS_M = 1_500.0
         /** Heading jitter below this is ignored for the unsigned sum, so straight flight never adds up. */
         const val TURN_NOISE_DEG = 6.0
         /** Positions closer than this give no usable course. */
@@ -262,6 +265,7 @@ class AircraftProjector(
             val newest = track.maxOf { it.tsMs }
             val window = track.filter { newest - it.tsMs <= ORBIT_WINDOW_MS }.sortedBy { it.tsMs }
             if (window.size < 3) return false
+            if (isHovering(window)) return true
             val envelopeOk = window.all { p ->
                 (p.altFt == null || p.altFt <= ORBIT_MAX_ALT_FT) &&
                     (p.gsKt == null || p.gsKt in ORBIT_GS_RANGE_KT)
@@ -270,6 +274,23 @@ class AircraftProjector(
             if (!envelopeOk || last.altFt == null || last.gsKt == null) return false
             val (signed, unsigned) = cumulativeTurn(window)
             return abs(signed) >= ORBIT_MIN_TURN_DEG || unsigned >= ORBIT_MIN_TURN_DEG
+        }
+
+        /**
+         * Hover / slow loiter: a helicopter parked over a scene flies under the orbit speed band
+         * and barely turns. Low, under [HOVER_MAX_GS_KT] in the newest report, reports spanning at
+         * least [HOVER_MIN_SPAN_MS], and all within [HOVER_MAX_RADIUS_M] of their centre.
+         */
+        fun isHovering(window: List<AircraftTrackPoint>): Boolean {
+            if (window.size < 3) return false
+            if (window.last().tsMs - window.first().tsMs < HOVER_MIN_SPAN_MS) return false
+            val last = window.last()
+            val gs = last.gsKt ?: return false
+            if (gs >= HOVER_MAX_GS_KT) return false
+            if (window.any { it.altFt != null && it.altFt > ORBIT_MAX_ALT_FT }) return false
+            val cLat = window.sumOf { it.lat } / window.size
+            val cLon = window.sumOf { it.lon } / window.size
+            return window.all { GeoMath.distanceMeters(cLat, cLon, it.lat, it.lon) <= HOVER_MAX_RADIUS_M }
         }
 
         private fun trendFrom(d: ArrayDeque<Pair<Long, Double>>): ApproachTrend {

@@ -115,7 +115,7 @@ fun RadarMapScreen(
     var showRf by remember { mutableStateOf(true) }
     var showSightings by remember { mutableStateOf(true) }
     var showLockouts by remember { mutableStateOf(true) }
-    var showWaze by remember { mutableStateOf(true) }
+    var showCrowd by remember { mutableStateOf(true) }
     var showAir by remember { mutableStateOf(true) }
     var hasAutoCentered by remember { mutableStateOf(false) }
     var offlineStatus by remember { mutableStateOf<String?>(null) }
@@ -198,7 +198,7 @@ fun RadarMapScreen(
                     showRf = showRf,
                     showSightings = showSightings,
                     showLockouts = showLockouts,
-                    showWaze = showWaze,
+                    showCrowd = showCrowd,
                     showAir = showAir
                 )
             },
@@ -222,9 +222,9 @@ fun RadarMapScreen(
             )
             MapFilterChip(
                 label = "CROWD (${hudState.crowdAlerts.size})",
-                selected = showWaze,
+                selected = showCrowd,
                 color = SentinelColors.CrowdBlue,
-                onClick = { showWaze = !showWaze }
+                onClick = { showCrowd = !showCrowd }
             )
             MapFilterChip(
                 label = "AIR (${hudState.aircraftAlerts.size})",
@@ -388,7 +388,7 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
         showRf: Boolean,
         showSightings: Boolean,
         showLockouts: Boolean,
-        showWaze: Boolean,
+        showCrowd: Boolean,
         showAir: Boolean
     ) {
         if (lockouts !== lastLockouts || showLockouts != lastShowLockouts) {
@@ -423,7 +423,7 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
 
         // Live layer: a handful of markers, rebuilt each update with cached icons.
         liveLayer.items.clear()
-        if (showWaze) {
+        if (showCrowd) {
             hudState.crowdAlerts.forEach { addThreatMarker(it, null, null, 9f) }
         }
         if (showAir) {

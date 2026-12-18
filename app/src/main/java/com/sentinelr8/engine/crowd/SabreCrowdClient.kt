@@ -52,7 +52,13 @@ class SabreCrowdClient(
     private val handshakeTimeoutMs: Long = HANDSHAKE_TIMEOUT_MS,
     private val fetchTimeoutMs: Long = FETCH_TIMEOUT_MS,
     private val requestIdFactory: () -> String = { UUID.randomUUID().toString() },
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    /**
+     * Whether Sentinel's own UI is on screen. The plugin's alternative startup opens an activity;
+     * from the background it would pop over the driver's navigation app, so it waits until the
+     * user opens Sentinel (see [onHostForeground]).
+     */
+    private val isHostInForeground: () -> Boolean = { true }
 ) {
     val discoveryResponseAction = "$responseActionPrefix.DISCOVERY_RESPONSE"
     val fetchResponseAction = "$responseActionPrefix.FETCH_RESPONSE"
@@ -68,6 +74,11 @@ class SabreCrowdClient(
 
     private var consecutiveFetchFailures = 0
     private var lastAltStartupMs = Long.MIN_VALUE / 2
+    /** An alternative startup that is waiting for Sentinel to come to the foreground. */
+    @Volatile private var deferredStartup: Pair<String, String>? = null
+
+    /** True while the plugin needs a restart that waits for the user to open Sentinel. */
+    val startupPending: Boolean get() = deferredStartup != null
     private class RawCache(val raw: List<RawCrowdAlert>, val atMs: Long)
 
     /** Last police reports the plugin sent; read by [reproject] from another thread. */
@@ -83,12 +94,14 @@ class SabreCrowdClient(
         headingValid: Boolean,
         nowMs: Long = System.currentTimeMillis(),
         currentRoadName: String? = null,
-        sameRoadOnly: Boolean = true
+        sameRoadOnly: Boolean = true,
+        speedMph: Float = 0f
     ): CrowdPollResult {
         fun project(raw: List<RawCrowdAlert>) = CrowdAlertProjector.project(
             raw, latitude, longitude, vehicleHeadingDegrees, headingValid, radiusMiles, nowMs,
             currentRoadName = currentRoadName,
-            sameRoadOnly = sameRoadOnly
+            sameRoadOnly = sameRoadOnly,
+            speedMph = speedMph
         )
 
         fun cached(status: String, state: CrowdLinkState): CrowdPollResult {
@@ -140,7 +153,8 @@ class SabreCrowdClient(
             if (partial.isNotEmpty() && partial.all { it.errorMessage == null }) {
                 return accept(partial, label, nowMs, ::project, partialNote = " · partial")
             }
-            return cached("No answer from $label", CrowdLinkState.ERROR)
+            val hint = if (startupPending) " · open Sentinel to restart it" else ""
+            return cached("No answer from $label$hint", CrowdLinkState.ERROR)
         }
 
         val error = completed.firstNotNullOfOrNull { it.errorMessage }
@@ -256,14 +270,16 @@ class SabreCrowdClient(
         radiusMiles: Double,
         currentRoadName: String?,
         sameRoadOnly: Boolean,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        speedMph: Float = 0f
     ): List<DetectedThreat> {
         val c = cache
         if (c.raw.isEmpty() || nowMs - c.atMs > MAX_CACHE_AGE_MS) return emptyList()
         return CrowdAlertProjector.project(
             c.raw, latitude, longitude, vehicleHeadingDegrees, headingValid, radiusMiles, nowMs,
             currentRoadName = currentRoadName,
-            sameRoadOnly = sameRoadOnly
+            sameRoadOnly = sameRoadOnly,
+            speedMph = speedMph
         )
     }
 
@@ -280,9 +296,24 @@ class SabreCrowdClient(
         val activity = info.alternativeStartupActivity ?: return
         if (consecutiveFetchFailures < ALT_STARTUP_AFTER_FAILURES) return
         if (nowMs - lastAltStartupMs < ALT_STARTUP_MIN_INTERVAL_MS) return
+        if (!isHostInForeground()) {
+            if (deferredStartup == null) log("alternative startup $activity deferred: Sentinel is in the background")
+            deferredStartup = info.packageName to activity
+            return
+        }
         lastAltStartupMs = nowMs
+        deferredStartup = null
         val launched = runCatching { transport.launchAlternativeStartup(info.packageName, activity) }.getOrDefault(false)
         log("alternative startup $activity launched=$launched")
+    }
+
+    /** Sentinel's UI came to the foreground: run a deferred alternative startup now. */
+    fun onHostForeground(nowMs: Long = System.currentTimeMillis()) {
+        val (pkg, activity) = deferredStartup ?: return
+        deferredStartup = null
+        lastAltStartupMs = nowMs
+        val launched = runCatching { transport.launchAlternativeStartup(pkg, activity) }.getOrDefault(false)
+        log("deferred alternative startup $activity launched=$launched")
     }
 
     /** Collects the batches of one fetch; completes when every batch id has arrived. */

@@ -39,6 +39,7 @@ import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.SignatureRule
 import com.sentinelr8.domain.model.ThreatCategory
+import com.sentinelr8.domain.model.ScanCounters
 import com.sentinelr8.domain.signatures.CivilianSsidFilter
 import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
 import com.sentinelr8.domain.signatures.SignatureMatcher
@@ -50,6 +51,8 @@ import com.sentinelr8.engine.diagnostics.RawBleRecord
 import com.sentinelr8.engine.diagnostics.RawRfCaptureFormatter
 import com.sentinelr8.engine.diagnostics.RawRfRecord
 import com.sentinelr8.engine.diagnostics.RawRfRecorder
+import com.sentinelr8.engine.diagnostics.SessionMinuteMeter
+import com.sentinelr8.data.db.SessionStatEntity
 import com.sentinelr8.engine.diagnostics.RawWifiRecord
 import com.sentinelr8.engine.aircraft.AdsbAircraftClient
 import com.sentinelr8.engine.aircraft.AircraftProjector
@@ -61,11 +64,14 @@ import com.sentinelr8.engine.crowd.SabreCrowdClient
 import com.sentinelr8.engine.intelligence.FusionSnapshot
 import com.sentinelr8.engine.intelligence.KnownSite
 import com.sentinelr8.engine.intelligence.KnownSiteIndex
+import com.sentinelr8.engine.intelligence.FixedRouterLearner
+import com.sentinelr8.engine.intelligence.FixedRouterSpot
 import com.sentinelr8.engine.intelligence.ObservationOutcome
 import com.sentinelr8.engine.intelligence.SightingAccumulator
 import com.sentinelr8.engine.intelligence.ThreatFusionEngine
 import com.sentinelr8.engine.location.CurrentRoadResolver
 import com.sentinelr8.engine.location.GeoMath
+import com.sentinelr8.engine.location.LocationHistory
 import com.sentinelr8.engine.location.LocationTracker
 import com.sentinelr8.engine.location.LocationUpdate
 import com.sentinelr8.engine.r8.UnidenR8BleClient
@@ -122,6 +128,7 @@ object SentinelServiceController {
     /** ADS-B police aircraft, re-projected from the car's position on every 1 s tick. */
     @Volatile internal var latestAircraftAlerts: List<DetectedThreat> = emptyList()
     @Volatile internal var latestKnownSites: List<KnownSite> = emptyList()
+    @Volatile internal var latestFixedRouters: List<FixedRouterSpot> = emptyList()
     @Volatile internal var activeService: SentinelScanService? = null
 
     private var repository: SentinelRepository? = null
@@ -149,7 +156,13 @@ object SentinelServiceController {
             }
         }
         controllerScope.launch {
-            repo.observeEffectiveRules().collect { rules -> _rules.value = rules }
+            repo.observeEffectiveRules().collect { rules ->
+                _rules.value = rules
+                // Known sites are re-validated against the rules: a disabled or edited rule must not
+                // keep projecting sites it logged earlier.
+                rebuildKnownSites(repo, latestLockouts)
+                refreshHudFromEngine()
+            }
         }
         refreshKnownSites()
     }
@@ -165,9 +178,22 @@ object SentinelServiceController {
     private suspend fun rebuildKnownSites(repo: SentinelRepository, lockouts: List<LockoutEntry>) {
         runCatching {
             val sightings = repo.getKnownFixedSightings()
-            latestKnownSites = KnownSiteIndex.build(sightings, lockouts)
+            latestKnownSites = KnownSiteIndex.build(sightings, lockouts, _rules.value)
         }.onFailure {
             Log.w(TAG, "Failed to rebuild KnownSiteIndex", it)
+        }
+        runCatching {
+            latestFixedRouters = FixedRouterLearner.learn(repo.getRouterSightings())
+        }.onFailure {
+            Log.w(TAG, "Failed to learn fixed routers", it)
+        }
+        runCatching {
+            val count = repo.suggestLockouts(lockouts, _hudState.value.settings.lockoutRadiusMeters).size
+            if (_hudState.value.lockoutSuggestionCount != count) {
+                _hudState.update { it.copy(lockoutSuggestionCount = count) }
+            }
+        }.onFailure {
+            Log.w(TAG, "Failed to count lockout suggestions", it)
         }
     }
 
@@ -198,6 +224,13 @@ object SentinelServiceController {
         updateSettings { it.copy(masterMuted = target) }
     }
 
+    private val _scanCounters = MutableStateFlow(ScanCounters())
+    val scanCounters: StateFlow<ScanCounters> = _scanCounters.asStateFlow()
+
+    internal fun updateScanCounters(counters: ScanCounters) {
+        _scanCounters.value = counters
+    }
+
     private val _appInForeground = MutableStateFlow(false)
     /** True while MainActivity is visible; the floating mini-HUD hides itself then. */
     val appInForeground: StateFlow<Boolean> = _appInForeground.asStateFlow()
@@ -210,6 +243,20 @@ object SentinelServiceController {
     fun muteThreatTemporarily(macOrId: String) {
         fusionEngine.muteThreatTemporarily(macOrId)
         refreshHudFromEngine()
+    }
+
+    /**
+     * "Not police (bus / fleet)": the router's SSID is added to the user's civilian list, so it
+     * never alerts again (removable in Settings), and the current track is dropped.
+     */
+    fun markSsidNotPolice(threat: DetectedThreat): Boolean {
+        if (threat.source != SignalSource.WIFI || threat.category != ThreatCategory.MOBILE_PATROL_ROUTER) return false
+        val ssid = threat.observedName?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val key = CivilianSsidFilter.normalizeUserSsid(ssid)
+        updateSettings { it.copy(civilianSsids = it.civilianSsids + key) }
+        fusionEngine.forgetTrack(threat.id)
+        refreshHudFromEngine()
+        return true
     }
 
     /** Tap once to mute for 5 minutes; tap again to unmute. */
@@ -321,7 +368,15 @@ object SentinelServiceController {
                 speedMph = state.speedMph,
                 headingDegrees = state.headingDegrees,
                 appVersion = version,
-                note = if (!state.isScanning) "Scanning was OFF: start scanning before capturing." else null
+                note = if (!state.isScanning) "Scanning was OFF: start scanning before capturing." else null,
+                screenOn = runCatching {
+                    (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive
+                }.getOrNull(),
+                bleScanning = state.bleActive,
+                bleFilteredMode = state.bleScreenOffFilteredMode,
+                wifiScanning = state.wifiActive,
+                wifiThrottled = state.wifiThrottledDetected,
+                wifiScanCount = scanCounters.value.wifiScans
             ),
             ruleMatcher = { r -> describeMatch(r, rules) }
         )
@@ -353,7 +408,9 @@ object SentinelServiceController {
                 timestampMs = record.tsMs
             )
         }
-        SignatureMatcher.matchDetailed(obs, rules)?.let { return "${it.rule.id} (${it.evidenceLabel})" }
+        SignatureMatcher.matchDetailed(obs, rules)?.let {
+            return "${it.rule.id} (${it.evidenceLabel})" + if (it.hudOnly) " hud-only-fleet" else ""
+        }
         // Explain silent drops of generic router OUIs so the capture is unambiguous.
         if (record is RawWifiRecord && CivilianSsidFilter.isCivilian(record.ssid)) {
             val wouldMatch = SignatureMatcher.matchDetailed(obs.copy(nameOrSsid = null), rules)
@@ -377,7 +434,13 @@ object SentinelServiceController {
         refreshHudFromEngine()
     }
 
+    /** Recent fixes: old Wi-Fi results are placed where the car was when they were received. */
+    val locationHistory = LocationHistory()
+
     internal fun onLocationUpdate(loc: LocationUpdate) {
+        locationHistory.record(
+            LocationHistory.Fix(loc.timestampMs, loc.latitude, loc.longitude, loc.speedMph, loc.bearingDegrees, loc.headingValid)
+        )
         _hudState.update { state ->
             state.copy(
                 speedMph = loc.speedMph,
@@ -619,7 +682,8 @@ object SentinelServiceController {
             headingValid = current.headingValid,
             knownSites = latestKnownSites,
             r8Alerts = latestR8Alerts,
-            aircraftAlerts = aircraftAlertsForDisplay(nowMs)
+            aircraftAlerts = aircraftAlertsForDisplay(nowMs),
+            fixedRouters = latestFixedRouters
         )
     }
 
@@ -865,7 +929,7 @@ class SentinelScanService : Service() {
             SentinelServiceController.onLocationUpdate(loc)
             // Only crowd filtering needs the road: no geocoder traffic while crowd alerts are off.
             if (SentinelServiceController.hudState.value.settings.crowdEnabled) {
-                resolver.onLocation(loc.latitude, loc.longitude)
+                resolver.onLocation(loc.latitude, loc.longitude, speedMph = loc.speedMph)
             }
         }
 
@@ -878,6 +942,13 @@ class SentinelScanService : Service() {
             )
         }
         syncOptionalEngines()
+
+        // A SABRE plugin restart deferred while Sentinel was in the background runs when it is opened.
+        jobs += serviceScope.launch {
+            SentinelServiceController.appInForeground.collect { fg ->
+                if (fg) sabreClient?.onHostForeground()
+            }
+        }
 
         jobs += serviceScope.launch {
             resolver.currentRoad.collect { road ->
@@ -901,25 +972,29 @@ class SentinelScanService : Service() {
         jobs += serviceScope.launch {
             for (obs in observationChannel) {
                 val state = SentinelServiceController.hudState.value
-                // Only stamp the fix onto the RF sample when it was taken within a few seconds of the
-                // observation itself (Wi-Fi scan results can be up to 45 s old on arrival).
+                // Where the car was when the packet was received (Wi-Fi scan results can be up to
+                // 45 s old on arrival). Without history, only stamp the current fix onto the RF
+                // sample when it was taken within a few seconds of the observation itself.
+                val past = SentinelServiceController.locationHistory.positionAt(obs.timestampMs)
                 val fixTs = state.locationTimestampMs
-                val rfPositionFresh = fixTs != null &&
-                    kotlin.math.abs(obs.timestampMs - fixTs) <= RF_SAMPLE_POSITION_MAX_SKEW_MS
+                val rfPositionFresh = past != null || (fixTs != null &&
+                    kotlin.math.abs(obs.timestampMs - fixTs) <= RF_SAMPLE_POSITION_MAX_SKEW_MS)
                 val outcome = SentinelServiceController.fusionEngine.ingest(
                     observation = obs,
                     settings = state.settings,
                     rules = SentinelServiceController.latestRules,
-                    currentLat = state.currentLatitude,
-                    currentLng = state.currentLongitude,
-                    speedMph = state.speedMph,
-                    headingDegrees = state.headingDegrees,
-                    headingValid = state.headingValid,
+                    currentLat = past?.lat ?: state.currentLatitude,
+                    currentLng = past?.lng ?: state.currentLongitude,
+                    speedMph = past?.speedMph ?: state.speedMph,
+                    headingDegrees = past?.headingDeg ?: state.headingDegrees,
+                    headingValid = past?.headingValid ?: state.headingValid,
                     rfPositionFresh = rfPositionFresh,
                     nowMs = System.currentTimeMillis()
                 )
                 if (state.settings.driveLogEnabled) logDriveObservation(obs, state)
-                if (outcome == ObservationOutcome.NEW_THREAT) refreshRequests.trySend(Unit)
+                if (outcome == ObservationOutcome.NEW_THREAT || outcome == ObservationOutcome.REACQUIRED) {
+                    refreshRequests.trySend(Unit)
+                }
             }
         }
 
@@ -953,8 +1028,6 @@ class SentinelScanService : Service() {
                         bleActive = bleScanner.isScanning.value,
                         wifiActive = wifiScanner.isScanning.value,
                         wifiThrottledDetected = wifiScanner.wifiThrottledDetected.value,
-                        blePacketsCount = bleScanner.packetCount,
-                        wifiScansCount = wifiScanner.scanCount.value,
                         locationServicesEnabled = locationTracker.locationEnabled.value,
                         bleScreenOffFilteredMode = bleScanner.filteredMode.value,
                         activeThreats = snapshot.activeThreats,
@@ -964,6 +1037,10 @@ class SentinelScanService : Service() {
                         quietRideActive = snapshot.quietRideActive
                     )
                 }
+                SentinelServiceController.updateScanCounters(
+                    ScanCounters(blePackets = bleScanner.packetCount, wifiScans = wifiScanner.scanCount.value)
+                )
+                recordSessionMinute(now)
 
                 audioEngine.onTopThreatUpdate(snapshot.topThreat, current.settings, snapshot.quietRideActive, now)
                 audioEngine.onActiveThreatIds(
@@ -1051,7 +1128,49 @@ class SentinelScanService : Service() {
                 reprojectAircraft(System.currentTimeMillis())
                 SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
             }
-            waitForAdsbWake(result.nextPollDelayMs)
+            waitForAdsbWake(AdsbAircraftClient.nextDelayMs(result))
+        }
+    }
+
+    private val sessionMeter = SessionMinuteMeter()
+
+    /** Writes one compact session_stats row per minute of scanning (see [SessionMinuteMeter]). */
+    private fun recordSessionMinute(nowMs: Long) {
+        val hud = SentinelServiceController.hudState.value
+        val road = roadResolver
+        val minute = sessionMeter.tick(
+            nowMs,
+            SessionMinuteMeter.Totals(
+                blePackets = SentinelServiceController.scanCounters.value.blePackets,
+                wifiScans = SentinelServiceController.scanCounters.value.wifiScans,
+                geocodeOk = road?.lookupsOk ?: 0,
+                geocodeFailed = road?.lookupsFailed ?: 0
+            )
+        ) ?: return
+        val screenOn = runCatching { (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive }.getOrNull()
+        val stat = SessionStatEntity(
+            minuteStartMs = minute.startMs,
+            screenOn = screenOn,
+            bleMode = when {
+                !hud.bleActive -> "off"
+                hud.bleScreenOffFilteredMode -> "screen-off-filtered"
+                else -> "unfiltered"
+            },
+            blePackets = minute.delta.blePackets,
+            wifiScans = minute.delta.wifiScans,
+            wifiThrottled = hud.wifiThrottledDetected,
+            sabreState = hud.crowdState.name,
+            sabreStatus = hud.crowdStatus.take(80),
+            adsbStatus = hud.adsbStatus.take(40),
+            geocodeOk = minute.delta.geocodeOk,
+            geocodeFailed = minute.delta.geocodeFailed,
+            roadKnown = hud.currentRoadName != null,
+            activeThreats = hud.activeThreats.size,
+            speedMph = hud.speedMph
+        )
+        val repo = runCatching { com.sentinelr8.SentinelApp.repository }.getOrNull() ?: return
+        ioScope.launch {
+            runCatching { repo.logSessionStat(stat) }.onFailure { Log.w(TAG, "Failed to log session minute", it) }
         }
     }
 
@@ -1109,7 +1228,8 @@ class SentinelScanService : Service() {
         val client = SabreCrowdClient(
             transport = transport,
             hostPackage = packageName,
-            log = { Log.i(SABRE_TAG, it) }
+            log = { Log.i(SABRE_TAG, it) },
+            isHostInForeground = { SentinelServiceController.appInForeground.value }
         )
         runCatching { transport.register(client.responseActions, client::onBroadcast) }
             .onFailure { Log.w(SABRE_TAG, "Could not register SABRE reply receiver", it) }
@@ -1162,7 +1282,8 @@ class SentinelScanService : Service() {
                 radiusMiles = state.settings.crowdRadiusMiles,
                 headingValid = state.headingValid,
                 currentRoadName = state.currentRoadName,
-                sameRoadOnly = state.settings.crowdSameRoadOnly
+                sameRoadOnly = state.settings.crowdSameRoadOnly,
+                speedMph = state.speedMph
             )
             if (!scanningStarted || sabreClient !== client) break
             SentinelServiceController.latestCrowdAlerts = result.alerts
@@ -1200,7 +1321,8 @@ class SentinelScanService : Service() {
             radiusMiles = state.settings.crowdRadiusMiles,
             currentRoadName = state.currentRoadName,
             sameRoadOnly = state.settings.crowdSameRoadOnly,
-            nowMs = nowMs
+            nowMs = nowMs,
+            speedMph = state.speedMph
         )
     }
 
@@ -1273,7 +1395,8 @@ class SentinelScanService : Service() {
         if (records.isEmpty()) return
         val repo = runCatching { com.sentinelr8.SentinelApp.repository }.getOrNull() ?: return
         val hasFixedSiteCandidate = records.any {
-            it.category == ThreatCategory.FIXED_ALPR || it.category == ThreatCategory.CUSTOM
+            it.category == ThreatCategory.FIXED_ALPR || it.category == ThreatCategory.CUSTOM ||
+                it.category == ThreatCategory.MOBILE_PATROL_ROUTER
         }
         ioScope.launch {
             for (r in records) {

@@ -118,4 +118,30 @@ class MigrationTest {
             }
         }
     }
+
+    @Test
+    fun migration2To3ProducesTheV3SchemaAndKeepsSightings() {
+        val v2 = createFrom(schema(2))
+        v2.createStatement().use { st ->
+            st.execute(
+                "INSERT INTO sightings (macOrId,label,vendor,category,confidence,source,peakRssi,latitude,longitude,speedMph,timestampMs,ruleId) " +
+                    "VALUES ('AA','L','V','MOBILE_PATROL_ROUTER','MEDIUM','WIFI',-70,10.0,20.0,30.0,123,'cradlepoint_router')"
+            )
+        }
+        v2.createStatement().use { st -> SentinelDatabase.MIGRATION_2_3_STATEMENTS.forEach { st.execute(it) } }
+
+        val expected = describe(createFrom(schema(3))).filterKeys { it != "room_master_table" }
+        val actual = describe(v2).filterKeys { it != "room_master_table" }
+        assertEquals(expected, actual)
+
+        v2.createStatement().use { st ->
+            st.executeQuery("SELECT ruleId, directionClass, passed FROM sightings").use { rs ->
+                rs.next()
+                assertEquals("cradlepoint_router", rs.getString(1))
+                assertEquals(null, rs.getString(2))
+                assertEquals(null, rs.getObject(3))
+            }
+        }
+    }
 }
+

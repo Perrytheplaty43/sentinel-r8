@@ -267,14 +267,26 @@ class ThreatFusionEngineTest {
         assertEquals(1, snap1.activeThreats.size)
         assertTrue("Quiet ride should be active at 8 MPH < 15 MPH", snap1.quietRideActive)
 
-        // At 13.5s (12.5s after lastSeenMs=1000) -> expired
-        val snapExpired = engine.evaluate(
+        // Heard at 8 MPH -> 20 s timeout, even after we pull away at 25 MPH (field regression:
+        // accelerating from a light used to mass-expire BLE tracks at the 12 s highway timeout).
+        val stillThere = engine.evaluate(
             settings = defaultSettings,
             lockouts = emptyList(),
             currentLat = null,
             currentLng = null,
             speedMph = 25f,
             nowMs = 13_500L
+        )
+        assertEquals(1, stillThere.activeThreats.size)
+
+        // At 21.5s (20.5s after lastSeenMs=1000) -> expired
+        val snapExpired = engine.evaluate(
+            settings = defaultSettings,
+            lockouts = emptyList(),
+            currentLat = null,
+            currentLng = null,
+            speedMph = 25f,
+            nowMs = 21_500L
         )
         assertTrue(snapExpired.activeThreats.isEmpty())
         assertNull(snapExpired.topThreat)
@@ -611,4 +623,177 @@ class ThreatFusionEngineTest {
         val both = engine.evaluate(defaultSettings, emptyList(), 47.6, -122.2, 60f, crowdAlerts = listOf(offRoute, onRoute), nowMs = now)
         assertEquals("CROWD:waze:2", both.topThreat?.id)
     }
+
+    @Test
+    fun fleetNamedRouterIsListedButNeverTopUnlessPatrolBleCorroborates() {
+        val rules = com.sentinelr8.domain.signatures.DefaultSignatureCatalog.defaultRules
+        val engine = ThreatFusionEngine()
+        // Field SSID "ABCFD" (fire apparatus) on a Cradlepoint OUI.
+        engine.ingest(
+            RawSignalObservation(macOrId = "00:30:44:00:00:01", nameOrSsid = "ABCFD", rssi = -70,
+                source = SignalSource.WIFI, timestampMs = 1_000L),
+            defaultSettings, rules, 10.0, 20.0, speedMph = 30f
+        )
+        val alone = engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 30f, nowMs = 1_500L)
+        val router = alone.activeThreats.single()
+        assertTrue("Listed for the HUD", router.hudOnly)
+        assertEquals(ConfidenceLevel.LOW, router.confidence)
+        assertNull("Never the alerting top threat", alone.topThreat)
+
+        // An Axon BLE unit (company 0x034D) heard within the co-occurrence window lifts it.
+        engine.ingest(
+            RawSignalObservation(macOrId = "00:25:DF:00:00:02", nameOrSsid = null, rssi = -75,
+                source = SignalSource.BLE, manufacturerIds = listOf(0x034D), timestampMs = 2_000L),
+            defaultSettings, rules, 10.0, 20.0, speedMph = 30f
+        )
+        val withAxon = engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 30f, nowMs = 2_500L)
+        val lifted = withAxon.activeThreats.first { it.source == SignalSource.WIFI }
+        assertFalse(lifted.hudOnly)
+        assertEquals(ConfidenceLevel.MEDIUM, lifted.confidence)
+    }
+
+    private fun wifi(mac: String, rssi: Int, ts: Long, ssid: String? = "R920-a1b") =
+        RawSignalObservation(macOrId = mac, nameOrSsid = ssid, rssi = rssi, source = SignalSource.WIFI, timestampMs = ts)
+
+    @Test
+    fun radiosOfOneRouterAreOneTrackButNeighbouringUnitsAreNot() {
+        // Field regression: one dual-band router (BSSIDs ..:34 / ..:35) alerted and logged twice.
+        val engine = ThreatFusionEngine()
+        assertEquals(ObservationOutcome.NEW_THREAT,
+            engine.ingest(wifi("00:30:44:00:A1:34", -70, 1_000), defaultSettings, testRules, 10.0, 20.0, 30f))
+        assertEquals(ObservationOutcome.UPDATED,
+            engine.ingest(wifi("00:30:44:00:A1:35", -78, 1_200, "R920-a1b-5g"), defaultSettings, testRules, 10.0, 20.0, 30f))
+        // Same vendor block, different unit (last octet high nibble differs).
+        assertEquals(ObservationOutcome.NEW_THREAT,
+            engine.ingest(wifi("00:30:44:00:A1:F4", -80, 1_300), defaultSettings, testRules, 10.0, 20.0, 30f))
+        val snap = engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 30f, nowMs = 1_500L)
+        assertEquals(2, snap.activeThreats.size)
+        val merged = snap.activeThreats.first { it.macOrId == "00:30:44:00:A1:34" }
+        assertEquals(2, merged.radioCount)
+        assertEquals("Primary radio's SSID kept", "R920-a1b", merged.observedName)
+    }
+
+    @Test
+    fun siblingRadioJoinsTheRssiSeriesAtTheLearnedOffset() {
+        val engine = ThreatFusionEngine()
+        // The 5 GHz radio runs ~8 dB below the 2.4 GHz one; interleaved it must not look like a sawtooth.
+        var ts = 1_000L
+        repeat(4) {
+            engine.ingest(wifi("00:30:44:00:A1:34", -70, ts), defaultSettings, testRules, 10.0, 20.0, 0f)
+            engine.ingest(wifi("00:30:44:00:A1:35", -78, ts + 500, "R920-a1b-5g"), defaultSettings, testRules, 10.0, 20.0, 0f)
+            ts += 4_000
+        }
+        val t = engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 0f, nowMs = ts).activeThreats.single()
+        assertEquals(-70, t.rawRssi)
+        assertEquals(-70.0, t.smoothedRssi, 1.0)
+        assertEquals(-70, t.peakRssi)
+    }
+
+    @Test
+    fun aTrackHeardAgainWithinTheGraceIsResumedNotRecreated() {
+        val engine = ThreatFusionEngine()
+        engine.ingest(wifi("00:30:44:00:A1:34", -70, 1_000), defaultSettings, testRules, 10.0, 20.0, 30f)
+        // Moving-router timeout (25 s at speed) passes: dropped from the list.
+        assertTrue(engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 30f, nowMs = 40_000L).activeThreats.isEmpty())
+        val outcome = engine.ingest(wifi("00:30:44:00:A1:34", -66, 45_000), defaultSettings, testRules, 10.0, 20.0, 30f, nowMs = 45_000L)
+        assertEquals(ObservationOutcome.REACQUIRED, outcome)
+        val t = engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 30f, nowMs = 45_500L).activeThreats.single()
+        assertEquals("Same encounter: first seen is kept", 1_000L, t.firstSeenMs)
+        assertEquals("WIFI:00:30:44:00:A1:34", t.id)
+
+        // Past the grace it is a new track.
+        engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 30f, nowMs = 45_500L + 25_001L + ThreatFusionEngine.DORMANT_GRACE_MS + 1)
+        val later = 45_500L + 25_001L + ThreatFusionEngine.DORMANT_GRACE_MS + 2
+        assertEquals(ObservationOutcome.NEW_THREAT,
+            engine.ingest(wifi("00:30:44:00:A1:34", -66, later), defaultSettings, testRules, 10.0, 20.0, 30f, nowMs = later))
+    }
+
+    @Test
+    fun singleWeakBlePacketIsHudOnlyUntilASecondPacketConfirmsIt() {
+        // Field regression (Dec 17): one Axon packet at -93 dBm from a passing truck voiced a HIGH alert.
+        val engine = ThreatFusionEngine()
+        fun axon(rssi: Int, ts: Long) = RawSignalObservation(macOrId = "AA:BB:CC:00:00:01", nameOrSsid = "Axon-Body-4",
+            rssi = rssi, source = SignalSource.BLE, timestampMs = ts)
+        engine.ingest(axon(-93, 1_000), defaultSettings, testRules, 10.0, 20.0, 30f)
+        val one = engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 30f, nowMs = 1_100L)
+        assertTrue(one.activeThreats.single().hudOnly)
+        assertNull(one.topThreat)
+
+        engine.ingest(axon(-92, 3_000), defaultSettings, testRules, 10.0, 20.0, 30f)
+        val two = engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 30f, nowMs = 3_100L)
+        assertFalse(two.activeThreats.single().hudOnly)
+        assertNotNull(two.topThreat)
+
+        // A strong first packet alerts at once.
+        val e2 = ThreatFusionEngine()
+        e2.ingest(axon(-80, 1_000), defaultSettings, testRules, 10.0, 20.0, 30f)
+        assertNotNull(e2.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 30f, nowMs = 1_100L).topThreat)
+    }
+
+    @Test
+    fun weakBlePacketsTooFarApartStayUnconfirmed() {
+        val engine = ThreatFusionEngine()
+        fun axon(ts: Long) = RawSignalObservation(macOrId = "AA:BB:CC:00:00:01", nameOrSsid = "Axon-Body-4",
+            rssi = -94, source = SignalSource.BLE, timestampMs = ts)
+        engine.ingest(axon(1_000), defaultSettings, testRules, 10.0, 20.0, 5f)
+        engine.ingest(axon(9_000), defaultSettings, testRules, 10.0, 20.0, 5f)
+        assertTrue(engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 5f, nowMs = 9_100L).activeThreats.single().hudOnly)
+    }
+
+    @Test
+    fun peakSpeedIsTheSpeedWhenThePeakArrived() {
+        val engine = ThreatFusionEngine()
+        engine.ingest(wifi("00:30:44:00:A1:34", -80, 1_000), defaultSettings, testRules, 10.0, 20.0, 55f)
+        engine.ingest(wifi("00:30:44:00:A1:34", -60, 3_000), defaultSettings, testRules, 10.0, 20.0, 48f)
+        engine.ingest(wifi("00:30:44:00:A1:34", -75, 5_000), defaultSettings, testRules, 10.0, 20.0, 10f)
+        val t = engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 10f, nowMs = 5_100L).activeThreats.single()
+        assertEquals(48f, t.peakSpeedMph!!, 0.01f)
+    }
+
+    @Test
+    fun anSsidMarkedNotPoliceNeverAlertsAgainAndTheTrackIsDropped() {
+        // Field regression (Dec 17): charter/commuter bus routers alerted as patrol routers.
+        val rules = com.sentinelr8.domain.signatures.DefaultSignatureCatalog.defaultRules
+        val engine = ThreatFusionEngine()
+        val obs = RawSignalObservation(macOrId = "00:30:44:00:00:61", nameOrSsid = "R920-c3d", rssi = -70,
+            source = SignalSource.WIFI, timestampMs = 1_000L)
+        engine.ingest(obs, defaultSettings, rules, 10.0, 20.0, 30f)
+        val before = engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 30f, nowMs = 1_100L).activeThreats.single()
+        engine.forgetTrack(before.id)
+        assertTrue(engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 30f, nowMs = 1_200L).activeThreats.isEmpty())
+
+        val muted = defaultSettings.copy(civilianSsids = setOf(com.sentinelr8.domain.signatures.CivilianSsidFilter.normalizeUserSsid(" r920-C3D ")))
+        assertEquals(ObservationOutcome.IGNORED, engine.ingest(obs.copy(timestampMs = 2_000L), muted, rules, 10.0, 20.0, 30f))
+        assertEquals("Other names still alert", ObservationOutcome.NEW_THREAT,
+            engine.ingest(obs.copy(macOrId = "00:30:44:00:00:F1", nameOrSsid = null, timestampMs = 2_000L), muted, rules, 10.0, 20.0, 30f))
+    }
+
+    @Test
+    fun fireEmsRoutersAreFlaggedAndVoicedOnlyWhenEnabled() {
+        val rules = com.sentinelr8.domain.signatures.DefaultSignatureCatalog.defaultRules
+        val obs = RawSignalObservation(macOrId = "00:30:44:00:00:71", nameOrSsid = "ABCFD", rssi = -70,
+            source = SignalSource.WIFI, timestampMs = 1_000L)
+        val engine = ThreatFusionEngine()
+        engine.ingest(obs, defaultSettings, rules, 10.0, 20.0, 30f)
+        val off = engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 30f, nowMs = 1_100L).activeThreats.single()
+        assertTrue(off.emergencyServices)
+        assertTrue(off.hudOnly)
+        val on = engine.evaluate(defaultSettings.copy(voiceEmergencyRouters = true), emptyList(), 10.0, 20.0, 30f, nowMs = 1_200L)
+            .activeThreats.single()
+        assertFalse(on.hudOnly)
+    }
+
+    @Test
+    fun aLearnedFixedRouterIsSilentNearItsSpotOnly() {
+        val engine = ThreatFusionEngine()
+        val spots = listOf(FixedRouterSpot(FixedRouterLearner.deviceKey("00:30:44:00:A1:34"), 10.0, 20.0, 3))
+        engine.ingest(wifi("00:30:44:00:A1:34", -70, 1_000), defaultSettings, testRules, 10.0, 20.0, 0f)
+        val here = engine.evaluate(defaultSettings, emptyList(), 10.0, 20.0, 0f, nowMs = 1_100L, fixedRouters = spots)
+        assertTrue(here.activeThreats.single().likelyFixed)
+        assertNull(here.topThreat)
+        val elsewhere = engine.evaluate(defaultSettings, emptyList(), 10.1, 20.0, 0f, nowMs = 1_200L, fixedRouters = spots)
+        assertFalse(elsewhere.activeThreats.single().likelyFixed)
+        assertNotNull(elsewhere.topThreat)
+    }
 }
+

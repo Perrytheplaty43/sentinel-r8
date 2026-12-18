@@ -143,14 +143,18 @@ class SentinelAudioEngine(
             policy.markAnnounced(threat, nowMs)
             lastGlobalVoiceMs = nowMs
             nextBeepAtMs = nowMs + geigerIntervalForBars(threat.signalBars)
-            val chime = pcmFor(threat.category, shortPulse = false)
+            // A faint, steady router-only hit gets a soft chirp; it is voiced once it is stronger
+            // (+2 bars re-announces) or approaching.
+            val voice = AlertPolicy.voiceAllowed(threat)
+            val chime = pcmFor(threat.category, shortPulse = !voice)
             session?.enqueue(chime)
-            if (settings.audioMode == AudioMode.VOICE_AND_TONES && ttsReady) {
+            if (voice && settings.audioMode == AudioMode.VOICE_AND_TONES && ttsReady) {
                 speaking = true
                 speakingSinceMs = SystemClock.elapsedRealtime()
                 val phrase = buildSpokenCallout(threat)
                 val chimeMs = chime.size * 1000L / SAMPLE_RATE
-                mainHandler.postDelayed({ speak(phrase) }, chimeMs + 60L)
+                val flush = AlertPolicy.isPriorityCallout(threat)
+                mainHandler.postDelayed({ speak(phrase, flush) }, chimeMs + 60L)
             }
             return
         }
@@ -184,7 +188,7 @@ class SentinelAudioEngine(
             speakingSinceMs = SystemClock.elapsedRealtime()
             val phrase = buildLostCallout(lost)
             val pulseMs = pulse.size * 1000L / SAMPLE_RATE
-            mainHandler.postDelayed({ speak(phrase) }, pulseMs + 60L)
+            mainHandler.postDelayed({ speak(phrase, flush = false) }, pulseMs + 60L)
         }
     }
 
@@ -212,7 +216,7 @@ class SentinelAudioEngine(
     private fun isAudible(threat: DetectedThreat, settings: SentinelSettings, quietRideActive: Boolean): Boolean {
         if (settings.masterMuted || settings.audioMode == AudioMode.VISUAL_ONLY) return false
         if (settings.alertVolume <= 0.01f) return false
-        if (threat.isLockedOut || threat.isMuted || AlertPolicy.isRouteSuppressed(threat)) return false
+        if (threat.isLockedOut || threat.isMuted || threat.hudOnly || AlertPolicy.isRouteSuppressed(threat)) return false
         // The physical Uniden R8 in the car is already alerting; never double-beep or echo it on the phone.
         if (threat.source == SignalSource.UNIDEN_R8) return false
         if (quietRideActive && threat.confidence != ConfidenceLevel.HIGH) return false
@@ -251,7 +255,11 @@ class SentinelAudioEngine(
 
     // ---------------------------------------------------------------- speech
 
-    private fun speak(phrase: String) {
+    /**
+     * [flush] interrupts whatever is being said (priority escalations only); otherwise the phrase
+     * is queued, so a callout is never cut off mid-sentence by a less important one.
+     */
+    private fun speak(phrase: String, flush: Boolean) {
         if (released || !ttsReady || !speaking) {
             onSpeechFinished()
             return
@@ -261,7 +269,8 @@ class SentinelAudioEngine(
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, alertVolume.coerceIn(0f, 1f))
         }
         val result = try {
-            tts?.speak(phrase, TextToSpeech.QUEUE_FLUSH, params, UUID.randomUUID().toString())
+            val mode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            tts?.speak(phrase, mode, params, UUID.randomUUID().toString())
         } catch (t: Throwable) {
             Log.w(TAG, "TTS speak failed", t)
             TextToSpeech.ERROR

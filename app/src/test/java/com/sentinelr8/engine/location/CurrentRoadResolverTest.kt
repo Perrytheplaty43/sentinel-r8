@@ -112,4 +112,92 @@ class CurrentRoadResolverTest {
         r.onLocation(lat, lng, nowMs = 15_000L)
         runCurrent()
     }
+
+    // Neutral synthetic position and road names for the Dec 16-17 regressions below.
+    private val nLat = 10.0
+    private val nLng = 20.0
+
+    @Test
+    fun aHighwayAmongSeveralGeocoderResultsWinsOverTheNearestOverpassStreet() {
+        // Field regression: on a freeway the single nearest result was the street on the overpass.
+        val candidates = listOf("Main St" to "100", "Frontage Rd" to null, null to "I-80")
+        assertEquals("I-80", CurrentRoadResolver.pickRoadName(candidates))
+        assertEquals("Main St", CurrentRoadResolver.pickRoadName(listOf("Main St" to "100", "Oak Ave" to "7")))
+        assertNull(CurrentRoadResolver.pickRoadName(emptyList()))
+    }
+
+    @Test
+    fun aChangeOfRoadNeedsTwoLookupsToAgree() = runTest {
+        val fake = FakeLookup()
+        val r = resolver(fake)
+        suspend fun answer(road: String?, atMs: Long, step: Int) {
+            fake.next = CompletableDeferred()
+            r.onLocation(nLat + step * 300 * dLat, nLng, nowMs = atMs)
+            runCurrent()
+            fake.next.complete(Result.success(road))
+            runCurrent()
+        }
+        answer("I-80", 0L, 0)
+        assertEquals("First answer is taken at once", "I-80", r.currentRoad.value)
+        answer("Main St", 10_000L, 1)
+        assertEquals("One overpass answer does not switch roads", "I-80", r.currentRoad.value)
+        answer("I-80", 20_000L, 2)
+        assertEquals("I-80", r.currentRoad.value)
+        answer("Main St", 30_000L, 3)
+        answer("Main St", 40_000L, 4)
+        assertEquals("Two in a row do", "Main St", r.currentRoad.value)
+    }
+
+    @Test
+    fun theHighwayIsReadFromTheAddressLineWhenOtherFieldsNameLocalStreets() {
+        // Field regression: on interstates the road under the speed readout jumped between local
+        // streets; the Geocoder named the interstate only in the formatted address line.
+        val candidates = listOf(
+            RoadCandidate("Main St", "120", "120 Main St, Springfield, ST 00000"),
+            RoadCandidate(null, null, "I-80, Springfield, ST 00000")
+        )
+        assertEquals("I-80", CurrentRoadResolver.pickRoadNameFrom(candidates))
+    }
+
+    @Test
+    fun atFreewaySpeedTheInterstateIsKeptAgainstAlternatingLocalStreets() = runTest {
+        val fake = FakeLookup()
+        val r = resolver(fake)
+        var step = 0
+        suspend fun answer(road: String?, speed: Float) {
+            step++
+            fake.next = CompletableDeferred()
+            r.onLocation(nLat + step * 300 * dLat, nLng, nowMs = step * 10_000L, speedMph = speed)
+            runCurrent()
+            fake.next.complete(Result.success(road))
+            runCurrent()
+        }
+        answer("Oak Ave", 65f)
+        assertNull("At speed, a first local answer is not flashed", r.currentRoad.value)
+        answer("I-80", 65f)
+        assertEquals("I-80", r.currentRoad.value)
+        for (local in listOf("Main St", "Oak Ave", "Main St", "Elm St", "Main St", "Main St")) {
+            answer(local, 65f)
+            assertEquals("Stray answers never replace the interstate", "I-80", r.currentRoad.value)
+            answer("I-80", 65f)
+        }
+        // Really exited: three agreeing answers.
+        answer("Main St", 50f)
+        answer("Main St", 50f)
+        assertEquals("I-80", r.currentRoad.value)
+        answer("Main St", 50f)
+        assertEquals("Main St", r.currentRoad.value)
+    }
+
+    @Test
+    fun agreementRules() {
+        assertEquals(1, RoadAgreement.lookupsNeeded(null, "Main St", 20f))
+        assertEquals(2, RoadAgreement.lookupsNeeded(null, "Main St", 60f))
+        assertEquals(1, RoadAgreement.lookupsNeeded(null, "I-80", 60f))
+        assertEquals(3, RoadAgreement.lookupsNeeded("I-80", "Main St", 60f))
+        assertEquals(3, RoadAgreement.lookupsNeeded("I-80", null, 60f))
+        assertEquals(2, RoadAgreement.lookupsNeeded("I-80", "I-90", 60f))
+        assertEquals(2, RoadAgreement.lookupsNeeded("I-80", "Main St", 30f))
+    }
 }
+

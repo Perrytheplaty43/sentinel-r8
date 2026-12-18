@@ -61,7 +61,8 @@ object CrowdAlertProjector {
         radiusMiles: Double,
         nowMs: Long,
         currentRoadName: String? = null,
-        sameRoadOnly: Boolean = true
+        sameRoadOnly: Boolean = true,
+        speedMph: Float = 0f
     ): List<DetectedThreat> {
         val maxDistanceMeters = radiusMiles.coerceIn(MIN_RADIUS_MILES, MAX_RADIUS_MILES) * METERS_PER_MILE
         val results = mutableListOf<DetectedThreat>()
@@ -120,7 +121,8 @@ object CrowdAlertProjector {
                 headingValid = headingValid,
                 alertHeadingDegrees = alert.headingDegrees,
                 currentRoadName = currentRoadName,
-                alertStreet = alert.street
+                alertStreet = alert.street,
+                speedMph = speedMph
             ) == RouteRelevance.OFF_ROUTE_MUTED
 
             results.add(
@@ -178,9 +180,10 @@ object CrowdAlertProjector {
         headingValid: Boolean,
         alertHeadingDegrees: Double?,
         currentRoadName: String?,
-        alertStreet: String?
+        alertStreet: String?,
+        speedMph: Float = 0f
     ): RouteRelevance {
-        val roadMatch = RoadNameNormalizer.compareRoads(currentRoadName, alertStreet, vehicleHeadingDegrees, headingValid)
+        val roadMatch = RoadNameNormalizer.compareRoads(currentRoadName, alertStreet, vehicleHeadingDegrees, headingValid, speedMph)
 
         if (!headingValid || relativeBearing == null) {
             return if (roadMatch == RoadMatchResult.DIFFERENT_ROAD && distMeters > STOPPED_DIFFERENT_ROAD_M) {
@@ -222,6 +225,12 @@ object CrowdAlertProjector {
         }
         // Reports are placed by hand (~100 m error): right next to the car the bearing says little.
         if (distMeters <= DIFFERENT_ROAD_MIN_M) return RouteRelevance.ON_ROUTE
+        // Far reports: a curving freeway puts the road ahead well off the car's heading, so past
+        // [CORRIDOR_CONE_MAX_M] only a wide cone applies (re-checked every tick as it gets closer).
+        if (distMeters > CORRIDOR_CONE_MAX_M) {
+            val off = relativeBearing > FAR_CONE_HALF_DEG && relativeBearing < 360.0 - FAR_CONE_HALF_DEG
+            return if (off) RouteRelevance.OFF_ROUTE_MUTED else RouteRelevance.ON_ROUTE
+        }
         if (relativeBearing > CORRIDOR_CONE_HALF_DEG && relativeBearing < 360.0 - CORRIDOR_CONE_HALF_DEG) {
             return RouteRelevance.OFF_ROUTE_MUTED
         }
@@ -261,6 +270,9 @@ object CrowdAlertProjector {
     const val CORRIDOR_BASE_HALF_WIDTH_M = 90.0
     const val CORRIDOR_WIDENING_PER_M = 0.16
     const val CORRIDOR_MAX_HALF_WIDTH_M = 320.0
+    /** The narrow cone and lateral corridor apply only this close; beyond, [FAR_CONE_HALF_DEG]. */
+    const val CORRIDOR_CONE_MAX_M = 1_500.0
+    const val FAR_CONE_HALF_DEG = 75.0
 
     private fun distanceToSignalBars(distanceMeters: Double, maxDistanceMeters: Double): Int {
         val ratio = (1.0 - (distanceMeters / maxDistanceMeters)).coerceIn(0.0, 1.0)

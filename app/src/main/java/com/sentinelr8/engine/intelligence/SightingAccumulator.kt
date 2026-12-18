@@ -13,17 +13,41 @@ import com.sentinelr8.domain.model.ThreatCategory
  * over-the-air name, the matched rule and the match evidence.
  */
 class SightingAccumulator(
-    private val windowMs: Long = 60_000L
+    private val windowMs: Long = 60_000L,
+    private val rememberMs: Long = 120_000L
 ) {
     private class Pending(
         var windowStartMs: Long,
         var threat: DetectedThreat,
         var bestPeak: Int,
         var speedAtPeak: Float,
-        var dirty: Boolean = true
+        /** Content of the last record written for this encounter; null until the first one. */
+        var lastWrittenKey: RecordKey? = null
+    )
+
+    /**
+     * What makes a record worth writing. A window checkpoint or end-of-encounter record identical
+     * to the previous one is skipped: field data had every 60 s checkpoint followed by an identical
+     * end row, so one pass counted twice (and qualified as a known fixed site on its own).
+     */
+    private data class RecordKey(
+        val peakRssi: Int,
+        val latitude: Double?,
+        val longitude: Double?,
+        val observedName: String?,
+        val ruleId: String?,
+        val matchEvidence: String?,
+        val confidence: com.sentinelr8.domain.model.ConfidenceLevel,
+        val label: String
     )
 
     private val pending = LinkedHashMap<String, Pending>()
+
+    /**
+     * Last record written per threat id, kept [rememberMs] after its encounter ends: a track that
+     * drops out and comes straight back (same peak, same place) must not log the same row again.
+     */
+    private val recentlyWritten = LinkedHashMap<String, Pair<RecordKey, Long>>()
 
     fun onTick(
         threats: List<DetectedThreat>,
@@ -40,19 +64,22 @@ class SightingAccumulator(
             activeIds += t.id
             val p = pending[t.id]
             if (p == null) {
-                pending[t.id] = Pending(windowStartMs = nowMs, threat = t, bestPeak = t.peakRssi, speedAtPeak = speedMph)
+                val remembered = recentlyWritten[t.id]?.takeIf { nowMs - it.second <= rememberMs }?.first
+                pending[t.id] = Pending(
+                    windowStartMs = nowMs, threat = t, bestPeak = t.peakRssi,
+                    speedAtPeak = t.peakSpeedMph ?: speedMph, lastWrittenKey = remembered
+                )
                 continue
             }
             if (t.peakRssi > p.bestPeak) {
                 p.bestPeak = t.peakRssi
-                p.speedAtPeak = speedMph
+                // The engine knows our speed when the peak packet arrived; the tick only knows now.
+                p.speedAtPeak = t.peakSpeedMph ?: speedMph
             }
             p.threat = t
-            p.dirty = true
             if (nowMs - p.windowStartMs >= windowMs) {
-                out += toRecord(p, nowMs, currentLat, currentLng)
                 p.windowStartMs = nowMs
-                p.dirty = false
+                emitIfChanged(p, nowMs, currentLat, currentLng)?.let { out += it }
             }
         }
 
@@ -60,18 +87,39 @@ class SightingAccumulator(
         while (it.hasNext()) {
             val (id, p) = it.next()
             if (id !in activeIds) {
-                if (p.dirty) out += toRecord(p, nowMs, currentLat, currentLng)
+                emitIfChanged(p, nowMs, currentLat, currentLng)?.let { out += it }
+                p.lastWrittenKey?.let { key -> recentlyWritten[id] = key to nowMs }
                 it.remove()
             }
         }
+        val memIt = recentlyWritten.values.iterator()
+        while (memIt.hasNext()) if (nowMs - memIt.next().second > rememberMs) memIt.remove()
         return out
     }
 
     /** Flushes every open encounter (scanning stopped). */
     fun flushAll(nowMs: Long, currentLat: Double?, currentLng: Double?): List<SightingRecord> {
-        val out = pending.values.filter { it.dirty }.map { toRecord(it, nowMs, currentLat, currentLng) }
+        val out = pending.values.mapNotNull { emitIfChanged(it, nowMs, currentLat, currentLng) }
         pending.clear()
+        recentlyWritten.clear()
         return out
+    }
+
+    private fun emitIfChanged(p: Pending, nowMs: Long, currentLat: Double?, currentLng: Double?): SightingRecord? {
+        val record = toRecord(p, nowMs, currentLat, currentLng)
+        val key = RecordKey(
+            peakRssi = record.peakRssi,
+            latitude = record.latitude,
+            longitude = record.longitude,
+            observedName = record.observedName,
+            ruleId = record.ruleId,
+            matchEvidence = record.matchEvidence,
+            confidence = record.confidence,
+            label = record.label
+        )
+        if (key == p.lastWrittenKey) return null
+        p.lastWrittenKey = key
+        return record
     }
 
     private fun isLoggable(t: DetectedThreat): Boolean =
@@ -100,7 +148,9 @@ class SightingAccumulator(
             timestampMs = nowMs,
             observedName = t.observedName,
             ruleId = t.ruleId,
-            matchEvidence = t.matchEvidence
+            matchEvidence = t.matchEvidence,
+            directionClass = t.direction.relative.name.takeIf { t.source == SignalSource.BLE || t.source == SignalSource.WIFI },
+            passed = t.passed.takeIf { t.source == SignalSource.BLE || t.source == SignalSource.WIFI }
         )
     }
 }

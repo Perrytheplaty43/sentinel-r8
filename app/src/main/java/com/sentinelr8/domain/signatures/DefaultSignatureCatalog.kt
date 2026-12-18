@@ -162,8 +162,9 @@ object DefaultSignatureCatalog {
             category = ThreatCategory.MOBILE_PATROL_ROUTER,
             baseConfidence = ConfidenceLevel.MEDIUM,
             ouiPrefixes = listOf("00:30:44", "00:E0:1C"),
-            // Cradlepoint default SSIDs are "<model>-<last 3 MAC hex>", e.g. IBR900-a1b, R1900-5G-c3d.
-            ssidOrNameRegex = "(?i)^(cradlepoint.*|cp[-_][0-9a-f]{4,}|(ibr[0-9]{3,4}[a-z]?|r[0-9]{3,4}|e[0-9]{3}|s700|aer[0-9]{4}|cba[0-9]{3,4})(-[0-9a-z]+)*-[0-9a-f]{3})$",
+            // Cradlepoint default SSIDs are "<model>-<last 3 MAC hex>", e.g. IBR900-a1b, R1900-5G-c3d,
+            // and the 5 GHz radio appends "-5g" (e.g. "R920-a1b-5g").
+            ssidOrNameRegex = "(?i)^(cradlepoint.*|cp[-_][0-9a-f]{4,}|(ibr[0-9]{3,4}[a-z]?|r[0-9]{3,4}|e[0-9]{3}|s700|aer[0-9]{4}|cba[0-9]{3,4})(-[0-9a-z]+)*-[0-9a-f]{3}(-5g)?)$",
             allowedSources = setOf(SignalSource.WIFI),
             spokenLabel = "Patrol router"
         ),
@@ -307,7 +308,12 @@ data class MatchResult(
     val evidence: MatchEvidence,
     val evidenceLabel: String,
     /** Rule confidence after the name-only downgrade (built-in rules only). */
-    val effectiveConfidence: ConfidenceLevel
+    val effectiveConfidence: ConfidenceLevel,
+    /**
+     * Shown on the HUD but never voiced or made the top alert: a generic fleet / fire / EMS router
+     * identified by its SSID (see [CivilianSsidFilter.classify]). [rule] then carries a fleet label.
+     */
+    val hudOnly: Boolean = false
 )
 
 object SignatureMatcher {
@@ -323,6 +329,7 @@ object SignatureMatcher {
     private const val CACHE_SIZE = 4096
     private val lock = Any()
     private var compiledFor: List<SignatureRule>? = null
+    private var civilianFor: Set<String> = emptySet()
     private var compiled: List<CompiledRule> = emptyList()
     private val resultCache = object : LinkedHashMap<String, Any>(CACHE_SIZE, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>?): Boolean =
@@ -344,11 +351,24 @@ object SignatureMatcher {
         return true
     }
 
+    /** Drops cached match results (memory pressure); they are rebuilt on demand. */
+    fun trimCache() {
+        synchronized(lock) { resultCache.clear() }
+    }
+
     /** Back-compatible convenience: returns only the winning rule. */
     fun match(observation: RawSignalObservation, rules: List<SignatureRule>): SignatureRule? =
         matchDetailed(observation, rules)?.rule
 
-    fun matchDetailed(observation: RawSignalObservation, rules: List<SignatureRule>): MatchResult? {
+    /**
+     * @param userCivilianSsids SSIDs the user marked "not police" (bus / fleet): a generic-router
+     * hit with one of these names is dropped, like a built-in civilian name.
+     */
+    fun matchDetailed(
+        observation: RawSignalObservation,
+        rules: List<SignatureRule>,
+        userCivilianSsids: Set<String> = emptySet()
+    ): MatchResult? {
         if (rules.isEmpty() ||
             observation.source == SignalSource.CROWD ||
             observation.source == SignalSource.LOCAL_MAP ||
@@ -358,6 +378,10 @@ object SignatureMatcher {
 
         val key = cacheKey(observation)
         synchronized(lock) {
+            if (civilianFor != userCivilianSsids) {
+                civilianFor = userCivilianSsids
+                resultCache.clear()
+            }
             if (compiledFor !== rules) {
                 compiled = rules.map { compile(it) }
                 compiledFor = rules
@@ -367,7 +391,7 @@ object SignatureMatcher {
             if (cached != null) {
                 return if (cached === NO_MATCH) null else cached as MatchResult
             }
-            val result = computeMatch(observation, compiled)
+            val result = computeMatch(observation, compiled, userCivilianSsids)
             resultCache[key] = result ?: NO_MATCH
             return result
         }
@@ -409,7 +433,11 @@ object SignatureMatcher {
         regex = rule.ssidOrNameRegex?.takeIf { it.isNotBlank() }?.let { runCatching { Regex(it) }.getOrNull() }
     )
 
-    private fun computeMatch(observation: RawSignalObservation, rules: List<CompiledRule>): MatchResult? {
+    private fun computeMatch(
+        observation: RawSignalObservation,
+        rules: List<CompiledRule>,
+        userCivilianSsids: Set<String> = emptySet()
+    ): MatchResult? {
         val normalizedMac = if (observation.isRandomAddress) "" else normalizeHex(observation.macOrId)
         val trimmedName = observation.nameOrSsid?.trim().orEmpty()
         val expandedObsUuids = observation.serviceUuids.map { expandBleUuid(it.trim().uppercase(Locale.US)) }
@@ -421,7 +449,7 @@ object SignatureMatcher {
             if (!isSourceCompatible(observation.source, rule.category)) continue
             if (observation.source !in rule.allowedSources) continue
 
-            val candidate = bestEvidence(compiledRule, observation, normalizedMac, trimmedName, expandedObsUuids)
+            val candidate = bestEvidence(compiledRule, observation, normalizedMac, trimmedName, expandedObsUuids, userCivilianSsids)
                 ?: continue
             if (best == null || isHigherPriority(candidate, best)) {
                 best = candidate
@@ -435,7 +463,8 @@ object SignatureMatcher {
         observation: RawSignalObservation,
         normalizedMac: String,
         trimmedName: String,
-        expandedObsUuids: List<String>
+        expandedObsUuids: List<String>,
+        userCivilianSsids: Set<String> = emptySet()
     ): MatchResult? {
         val rule = compiledRule.rule
         var evidence: MatchEvidence? = null
@@ -486,13 +515,31 @@ object SignatureMatcher {
         }
 
         val found = evidence ?: return null
-        // A generic router OUI broadcasting a civilian SSID (bus, store POS, kiosk...) is not a patrol car.
+        // A generic router OUI is classified by its SSID: civilian names are dropped, other configured
+        // names (fleet, fire, EMS) are kept HUD-only, hidden / police / factory names alert as usual.
         if (!rule.isCustom &&
             CivilianSsidFilter.isGenericRouterRule(rule.id) &&
-            found != MatchEvidence.NAME &&
-            CivilianSsidFilter.isCivilian(trimmedName)
+            found != MatchEvidence.NAME
         ) {
-            return null
+            val isDefaultModel = trimmedName.isNotEmpty() && compiledRule.regex?.containsMatchIn(trimmedName) == true
+            when (CivilianSsidFilter.classify(trimmedName, isDefaultModel, userCivilianSsids)) {
+                RouterSsidClass.CIVILIAN -> return null
+                RouterSsidClass.EMERGENCY_SERVICES -> return MatchResult(
+                    rule = rule.copy(label = EMERGENCY_ROUTER_LABEL, spokenLabel = "Fire or EMS router"),
+                    evidence = found,
+                    evidenceLabel = label,
+                    effectiveConfidence = ConfidenceLevel.LOW,
+                    hudOnly = true
+                )
+                RouterSsidClass.OTHER_NAMED -> return MatchResult(
+                    rule = rule.copy(label = fleetLabel(rule.label), spokenLabel = "Fleet router"),
+                    evidence = found,
+                    evidenceLabel = label,
+                    effectiveConfidence = ConfidenceLevel.LOW,
+                    hudOnly = true
+                )
+                RouterSsidClass.HIDDEN, RouterSsidClass.POLICE, RouterSsidClass.DEFAULT_MODEL -> Unit
+            }
         }
         val effective = if (found == MatchEvidence.NAME && !rule.isCustom) {
             downgrade(rule.baseConfidence)
@@ -501,6 +548,12 @@ object SignatureMatcher {
         }
         return MatchResult(rule, found, label, effective)
     }
+
+    const val EMERGENCY_ROUTER_LABEL = "Fire / EMS Vehicle Router"
+
+    /** "Peplink Mobile Router" -> "Peplink Fleet Router"; other labels get a "(fleet)" suffix. */
+    fun fleetLabel(label: String): String =
+        if (label.contains("Mobile Router")) label.replace("Mobile Router", "Fleet Router") else "$label (fleet)"
 
     private fun downgrade(level: ConfidenceLevel): ConfidenceLevel = when (level) {
         ConfidenceLevel.HIGH -> ConfidenceLevel.MEDIUM

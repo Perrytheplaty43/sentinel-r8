@@ -254,7 +254,14 @@ private fun SentinelRootApp(
                             else -> Unit
                         }
                     },
-                    onTriggerTestAlert = { SentinelServiceController.triggerTestAlert() }
+                    onTriggerTestAlert = { SentinelServiceController.triggerTestAlert() },
+                    onMarkNotPolice = { threat ->
+                        if (SentinelServiceController.markSsidNotPolice(threat)) {
+                            android.widget.Toast.makeText(
+                                context, "\"${threat.observedName}\" won't alert again (undo in Settings)", android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
                 )
 
                 SentinelTab.MAP -> RadarMapScreen(hudState = hudState)

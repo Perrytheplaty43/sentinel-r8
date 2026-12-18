@@ -31,7 +31,13 @@ data class FusionSnapshot(
 )
 
 /** What a single observation did to the tracked set (used to decide whether to refresh the HUD now). */
-enum class ObservationOutcome { IGNORED, UPDATED, NEW_THREAT }
+enum class ObservationOutcome {
+    IGNORED,
+    UPDATED,
+    NEW_THREAT,
+    /** A track that had gone quiet was heard again within its grace period: same encounter. */
+    REACQUIRED
+}
 
 /**
  * Pure Kotlin threat fusion: time-based EWMA smoothing, regression-slope approach trend with
@@ -70,8 +76,28 @@ class ThreatFusionEngine(
         var lastSampleRssi: Int,
         var lastTxPowerDbm: Int? = null,
         var frequencyMhz: Int? = null,
-        val directionStabilizer: DirectionStabilizer = DirectionStabilizer()
+        val directionStabilizer: DirectionStabilizer = DirectionStabilizer(),
+        var hudOnly: Boolean = false,
+        /** Our speed at the track's last sample: drives its expiry (see [staleTimeoutMs]). */
+        var lastSpeedMph: Float = 0f,
+        var peakSpeedMph: Float = 0f,
+        /** BLE: false until a second packet (or one >= [WEAK_BLE_CONFIRM_DBM]) confirms it. */
+        var confirmed: Boolean = true,
+        /** Radios of this device (Wi-Fi BSSID family), keyed by MAC; [macOrId] is the primary. */
+        val members: LinkedHashMap<String, Member> = LinkedHashMap()
     )
+
+    private class Member(var lastTs: Long, var lastRssi: Int, var offsetDb: Double?)
+
+    private fun TrackedEntry.memberMacs(): Collection<String> =
+        if (members.isEmpty()) listOf(macOrId) else members.keys
+
+    /**
+     * Timeout at our speed when the track was last heard, not our speed now: pulling away from a
+     * light no longer mass-expires every BLE track heard while stopped.
+     */
+    private fun entryStaleTimeoutMs(entry: TrackedEntry): Long =
+        staleTimeoutMs(entry.source, entry.lastSpeedMph, entry.rule.category)
 
     private data class SimulatedEntry(
         val threat: DetectedThreat,
@@ -79,9 +105,18 @@ class ThreatFusionEngine(
     )
 
     private val tracked = LinkedHashMap<String, TrackedEntry>()
+    /** Tracks past their stale timeout, kept for [DORMANT_GRACE_MS] so a re-acquisition resumes them. */
+    private val dormant = LinkedHashMap<String, TrackedEntry>()
     private val simulated = LinkedHashMap<String, SimulatedEntry>()
     private val mutedUntilMs = HashMap<String, Long>()
     private val rttSamples = HashMap<String, RttVelocitySample>()
+
+    /** Drops a track (and its dormant copy) at once, e.g. after the user marked it "not police". */
+    @Synchronized
+    fun forgetTrack(threatId: String) {
+        tracked.values.removeAll { it.id == threatId }
+        dormant.values.removeAll { it.id == threatId }
+    }
 
     @Synchronized
     fun ingestRttVelocity(bssid: String, sample: RttVelocitySample) {
@@ -115,44 +150,44 @@ class ThreatFusionEngine(
         nowMs: Long? = null
     ): ObservationOutcome {
         val normalizedMac = observation.macOrId.uppercase(Locale.US)
-        val key = "${observation.source.name}:$normalizedMac"
-        val existing = tracked[key]
+        val key = trackKey(observation.source, normalizedMac)
+        var existing = tracked[key]
+        // A track that went quiet recently is revived rather than re-created, so one pass behind a
+        // bus or patrol car stays one encounter (one alert, one log row).
+        val dormantEntry = if (existing == null) dormant[key] else null
         val ts = observation.timestampMs
 
         // Edge hysteresis: new signals need the threshold, existing ones may dip a few dB below it.
-        val threshold = if (existing == null) {
+        val threshold = if (existing == null && dormantEntry == null) {
             settings.minRssiThreshold
         } else {
             settings.minRssiThreshold - edgeHysteresisDb
         }
         if (observation.rssi < threshold) return ObservationOutcome.IGNORED
 
-        val match = SignatureMatcher.matchDetailed(observation, rules) ?: return ObservationOutcome.IGNORED
+        val match = SignatureMatcher.matchDetailed(observation, rules, settings.civilianSsids) ?: return ObservationOutcome.IGNORED
         if (existing == null && nowMs != null &&
             nowMs - ts > staleTimeoutMs(observation.source, speedMph, match.rule.category)
         ) {
             return ObservationOutcome.IGNORED
         }
         val name = observation.nameOrSsid?.trim()?.takeIf { it.isNotEmpty() }
-        val rfSample = RfSample(
-            tsMs = ts,
-            rssi = observation.rssi,
-            lat = currentLat.takeIf { rfPositionFresh },
-            lng = currentLng.takeIf { rfPositionFresh },
-            speedMps = speedMph * MPH_TO_MPS,
-            headingDeg = headingDegrees,
-            headingValid = headingValid && rfPositionFresh,
-            frequencyMhz = observation.frequencyMhz,
-            txPowerDbm = observation.txPowerDbm
-        )
+
+        var revived = false
+        if (existing == null && dormantEntry != null) {
+            dormant.remove(key)
+            tracked[key] = dormantEntry
+            existing = dormantEntry
+            revived = true
+        }
 
         if (existing == null) {
             val samples = ArrayDeque<Pair<Long, Int>>()
             samples.addLast(ts to observation.rssi)
             val rfDeque = ArrayDeque<RfSample>()
-            rfDeque.addLast(rfSample)
-            tracked[key] = TrackedEntry(
-                id = key,
+            rfDeque.addLast(rfSample(observation, observation.rssi, currentLat, currentLng, speedMph, headingDegrees, headingValid, rfPositionFresh))
+            val entry = TrackedEntry(
+                id = "${observation.source.name}:$normalizedMac",
                 macOrId = normalizedMac,
                 rule = match.rule,
                 confidence = match.effectiveConfidence,
@@ -174,26 +209,40 @@ class ThreatFusionEngine(
                 lastSampleTs = ts,
                 lastSampleRssi = observation.rssi,
                 lastTxPowerDbm = observation.txPowerDbm,
-                frequencyMhz = observation.frequencyMhz
+                frequencyMhz = observation.frequencyMhz,
+                hudOnly = match.hudOnly,
+                lastSpeedMph = speedMph,
+                peakSpeedMph = speedMph,
+                confirmed = isSelfConfirming(observation)
             )
+            entry.members[normalizedMac] = Member(lastTs = ts, lastRssi = observation.rssi, offsetDb = 0.0)
+            tracked[key] = entry
             return ObservationOutcome.NEW_THREAT
         }
 
-        // Drop exact duplicates (same cached Wi-Fi scan result re-delivered) and out-of-order samples.
-        if (ts == existing.lastSampleTs && observation.rssi == existing.lastSampleRssi) {
-            return ObservationOutcome.IGNORED
+        // Per radio: drop exact duplicates (the same cached Wi-Fi result re-delivered) and samples
+        // older than that radio's last one. Radios of one AP report with their own timestamps.
+        val member = existing.members[normalizedMac]
+        if (member != null) {
+            if (ts == member.lastTs && observation.rssi == member.lastRssi) return ObservationOutcome.IGNORED
+            if (ts < member.lastTs) return ObservationOutcome.IGNORED
         }
-        if (ts < existing.lastSeenMs) return ObservationOutcome.IGNORED
+        val m = member ?: Member(lastTs = ts, lastRssi = observation.rssi, offsetDb = null)
+            .also { existing.members[normalizedMac] = it }
+        updateMemberOffsets(existing, normalizedMac, m, ts, observation.rssi)
+        m.lastTs = ts
+        m.lastRssi = observation.rssi
 
-        val dtMs = (ts - existing.lastSeenMs).toDouble()
-        val alpha = (1.0 - exp(-dtMs / ewmaTauMs)).coerceIn(MIN_EWMA_ALPHA, 1.0)
-        existing.rawRssi = observation.rssi
-        existing.smoothedRssi = alpha * observation.rssi + (1.0 - alpha) * existing.smoothedRssi
-        existing.lastSeenMs = ts
-        existing.lastSampleTs = ts
-        existing.lastSampleRssi = observation.rssi
+        // Always: liveness, peak, name, evidence.
+        if (ts > existing.lastSeenMs) existing.lastSeenMs = ts
+        existing.lastSpeedMph = speedMph
+        if (!existing.confirmed && existing.source == SignalSource.BLE &&
+            (isSelfConfirming(observation) || ts - existing.lastSampleTs in 0..BLE_CONFIRM_WINDOW_MS)
+        ) {
+            existing.confirmed = true
+        }
         if (observation.txPowerDbm != null) existing.lastTxPowerDbm = observation.txPowerDbm
-        if (observation.frequencyMhz != null) existing.frequencyMhz = observation.frequencyMhz
+        if (observation.frequencyMhz != null && normalizedMac == existing.macOrId) existing.frequencyMhz = observation.frequencyMhz
         if (currentLat != null && currentLng != null) {
             existing.latitude = currentLat
             existing.longitude = currentLng
@@ -202,8 +251,9 @@ class ThreatFusionEngine(
             existing.peakRssi = observation.rssi
             existing.peakLatitude = currentLat ?: existing.peakLatitude
             existing.peakLongitude = currentLng ?: existing.peakLongitude
+            existing.peakSpeedMph = speedMph
         }
-        if (name != null) existing.observedName = name
+        if (name != null && (normalizedMac == existing.macOrId || existing.observedName == null)) existing.observedName = name
 
         // Keep the strongest evidence seen during the encounter.
         if (match.evidence.strength >= existing.evidence.strength) {
@@ -211,9 +261,27 @@ class ThreatFusionEngine(
             existing.confidence = match.effectiveConfidence
             existing.evidence = match.evidence
             existing.evidenceLabel = match.evidenceLabel
+            existing.hudOnly = match.hudOnly
         }
 
-        existing.samples.addLast(ts to observation.rssi)
+        // A sibling radio joins the RSSI series only once its level offset to the primary radio is
+        // known (from near-simultaneous samples); until then it only keeps the track alive. Mixing
+        // a 5 GHz radio 8 dB below the 2.4 GHz one raw would look like a sawtooth to the estimators.
+        val offset = m.offsetDb ?: return if (revived) ObservationOutcome.REACQUIRED else ObservationOutcome.UPDATED
+        val rssi = (observation.rssi + offset).roundToInt()
+        if (ts < existing.lastSampleTs) {
+            return if (revived) ObservationOutcome.REACQUIRED else ObservationOutcome.UPDATED
+        }
+
+        val dtMs = (ts - existing.lastSampleTs).toDouble()
+        val alpha = (1.0 - exp(-dtMs / ewmaTauMs)).coerceIn(MIN_EWMA_ALPHA, 1.0)
+        existing.rawRssi = rssi
+        existing.smoothedRssi = alpha * rssi + (1.0 - alpha) * existing.smoothedRssi
+        existing.lastSampleTs = ts
+        existing.lastSampleRssi = rssi
+        val rfSample = rfSample(observation, rssi, currentLat, currentLng, speedMph, headingDegrees, headingValid, rfPositionFresh)
+
+        existing.samples.addLast(ts to rssi)
         val horizon = ts - maxTrendWindowMs(existing.source)
         while (existing.samples.size > 1 &&
             (existing.samples.first().first < horizon || existing.samples.size > MAX_TREND_SAMPLES)
@@ -228,7 +296,57 @@ class ThreatFusionEngine(
         ) {
             existing.rfSamples.removeFirst()
         }
-        return ObservationOutcome.UPDATED
+        return if (revived) ObservationOutcome.REACQUIRED else ObservationOutcome.UPDATED
+    }
+
+    private fun rfSample(
+        observation: RawSignalObservation,
+        rssi: Int,
+        currentLat: Double?,
+        currentLng: Double?,
+        speedMph: Float,
+        headingDegrees: Float,
+        headingValid: Boolean,
+        rfPositionFresh: Boolean
+    ) = RfSample(
+        tsMs = observation.timestampMs,
+        rssi = rssi,
+        lat = currentLat.takeIf { rfPositionFresh },
+        lng = currentLng.takeIf { rfPositionFresh },
+        speedMps = speedMph * MPH_TO_MPS,
+        headingDeg = headingDegrees,
+        headingValid = headingValid && rfPositionFresh,
+        frequencyMhz = observation.frequencyMhz,
+        txPowerDbm = observation.txPowerDbm
+    )
+
+    /**
+     * Learns each sibling radio's level offset to the primary radio from samples taken within
+     * [MEMBER_PAIR_WINDOW_MS] of each other (EWMA), so all radios feed one consistent RSSI series.
+     */
+    private fun updateMemberOffsets(entry: TrackedEntry, mac: String, m: Member, ts: Long, rssi: Int) {
+        val primary = entry.members[entry.macOrId] ?: return
+        if (mac == entry.macOrId) {
+            for ((otherMac, other) in entry.members) {
+                if (otherMac == mac || abs(ts - other.lastTs) > MEMBER_PAIR_WINDOW_MS) continue
+                other.offsetDb = blend(other.offsetDb, (rssi - other.lastRssi).toDouble())
+            }
+        } else if (abs(ts - primary.lastTs) <= MEMBER_PAIR_WINDOW_MS) {
+            m.offsetDb = blend(m.offsetDb, (primary.lastRssi - rssi).toDouble())
+        }
+    }
+
+    private fun blend(old: Double?, sample: Double): Double =
+        if (old == null) sample else (1.0 - MEMBER_OFFSET_ALPHA) * old + MEMBER_OFFSET_ALPHA * sample
+
+    /** A BLE packet strong enough to alert on its own; weaker ones need a second packet. */
+    private fun isSelfConfirming(observation: RawSignalObservation): Boolean =
+        observation.source != SignalSource.BLE || observation.rssi >= WEAK_BLE_CONFIRM_DBM
+
+    /** Wi-Fi radios of one access point share a track; everything else is tracked per address. */
+    private fun trackKey(source: SignalSource, mac: String): String {
+        val family = if (source == SignalSource.WIFI) BssidFamily.familyKey(mac) else null
+        return "${source.name}:${family ?: mac}"
     }
 
     @Synchronized
@@ -295,15 +413,24 @@ class ThreatFusionEngine(
         knownSites: List<KnownSite> = emptyList(),
         r8Alerts: List<DetectedThreat> = emptyList(),
         /** ADS-B police aircraft (never locked out: they move, so a GPS lockout means nothing). */
-        aircraftAlerts: List<DetectedThreat> = emptyList()
+        aircraftAlerts: List<DetectedThreat> = emptyList(),
+        /** Routers learned as mounted at a spot ([FixedRouterLearner]): silent near that spot. */
+        fixedRouters: List<FixedRouterSpot> = emptyList()
     ): FusionSnapshot {
         val iterator = tracked.entries.iterator()
         while (iterator.hasNext()) {
-            val entry = iterator.next().value
-            if (nowMs - entry.lastSeenMs > staleTimeoutMs(entry.source, speedMph, entry.rule.category)) {
+            val (key, entry) = iterator.next()
+            if (nowMs - entry.lastSeenMs > entryStaleTimeoutMs(entry)) {
                 iterator.remove()
+                dormant[key] = entry
             }
         }
+        val dormantIter = dormant.values.iterator()
+        while (dormantIter.hasNext()) {
+            val entry = dormantIter.next()
+            if (nowMs - entry.lastSeenMs > entryStaleTimeoutMs(entry) + DORMANT_GRACE_MS) dormantIter.remove()
+        }
+        while (dormant.size > MAX_DORMANT) dormant.remove(dormant.keys.first())
 
         val simIter = simulated.entries.iterator()
         while (simIter.hasNext()) {
@@ -329,13 +456,18 @@ class ThreatFusionEngine(
         val coFusedSiteMacs = HashSet<String>()
 
         val rfThreats = entries.map { entry ->
-            val boosted = when {
+            val routerCorroborated = entry.rule.category == ThreatCategory.MOBILE_PATROL_ROUTER &&
+                highPatrolBle.any { ble ->
+                    ble.macOrId != entry.macOrId &&
+                        abs(entry.lastSeenMs - ble.lastSeenMs) <= coOccurrenceWindowMs
+                }
+            val isEmergency = entry.rule.label == SignatureMatcher.EMERGENCY_ROUTER_LABEL
+            val likelyFixed = entry.source == SignalSource.WIFI &&
                 entry.rule.category == ThreatCategory.MOBILE_PATROL_ROUTER &&
-                    entry.confidence != ConfidenceLevel.HIGH &&
-                    highPatrolBle.any { ble ->
-                        ble.macOrId != entry.macOrId &&
-                            abs(entry.lastSeenMs - ble.lastSeenMs) <= coOccurrenceWindowMs
-                    } -> upgrade(entry.confidence)
+                !routerCorroborated &&
+                FixedRouterLearner.isNearLearnedSpot(fixedRouters, entry.macOrId, currentLat, currentLng)
+            val boosted = when {
+                routerCorroborated && entry.confidence != ConfidenceLevel.HIGH -> upgrade(entry.confidence)
 
                 // Corroboration must come from a different rule AND a different radio address,
                 // so one dual-radio unit or a row of identical cameras cannot boost itself.
@@ -354,7 +486,7 @@ class ThreatFusionEngine(
             entry.trend = computeTrend(entry, speedMph)
 
             // Co-fuse live RF track with KnownSite if MAC matches within 250 m.
-            val matchedSite = knownSiteByMac[entry.macOrId]
+            val matchedSite = entry.memberMacs().firstNotNullOfOrNull { knownSiteByMac[it] }
             val coFusedDistance = if (matchedSite != null && currentLat != null && currentLng != null) {
                 GeoMath.distanceMeters(currentLat, currentLng, matchedSite.latitude, matchedSite.longitude)
                     .takeIf { it <= KNOWN_SITE_COFUSION_RADIUS_M }
@@ -403,7 +535,7 @@ class ThreatFusionEngine(
                 // Wi-Fi results can arrive out of order (cached scan ages); the estimators need time order.
                 val rfList = entry.rfSamples.sortedBy { it.tsMs }
                 // RTT is keyed by Wi-Fi BSSID; never let a BLE track borrow a same-MAC RTT sample.
-                val rttSample = if (entry.source == SignalSource.WIFI) rttSamples[entry.macOrId] else null
+                val rttSample = if (entry.source == SignalSource.WIFI) entry.memberMacs().firstNotNullOfOrNull { rttSamples[it] } else null
                 val rawDirection = RfDirectionEstimator.estimateDirection(
                     samples = rfList,
                     category = entry.rule.category,
@@ -454,7 +586,7 @@ class ThreatFusionEngine(
                 longitude = outLng,
                 distanceMeters = outDistM,
                 bearingDegrees = outBearingDeg,
-                isLockedOut = isThreatLockedOut(entry.macOrId, lockouts, currentLat, currentLng),
+                isLockedOut = entry.memberMacs().any { isThreatLockedOut(it, lockouts, currentLat, currentLng) },
                 isMuted = isTemporarilyMuted(entry.macOrId, nowMs),
                 subtype = null,
                 peakRssi = entry.peakRssi,
@@ -467,7 +599,15 @@ class ThreatFusionEngine(
                 direction = directionEst,
                 distanceEstimate = distanceEst,
                 silentForMs = (nowMs - entry.lastSeenMs).coerceAtLeast(0L),
-                passed = isPassed(entry.rfSamples, entry.source, speedMph, gpsFresh)
+                passed = isPassed(entry.rfSamples, entry.source, speedMph, gpsFresh),
+                // A fleet-named router next to an Axon / patrol BLE unit is probably the patrol car.
+                // A weak single BLE packet stays on the HUD until a second one confirms it.
+                hudOnly = (entry.hudOnly && !routerCorroborated && !(isEmergency && settings.voiceEmergencyRouters)) ||
+                    !entry.confirmed || likelyFixed,
+                likelyFixed = likelyFixed,
+                emergencyServices = isEmergency,
+                peakSpeedMph = entry.peakSpeedMph,
+                radioCount = entry.members.size
             )
         }
 
@@ -522,7 +662,9 @@ class ThreatFusionEngine(
         }
 
         val allCandidates = (combinedActive + normalizedCrowd + normalizedAircraft)
-            .filter { !it.isLockedOut && !it.isMuted && it.routeRelevance != RouteRelevance.OFF_ROUTE_MUTED }
+            .filter {
+                !it.isLockedOut && !it.isMuted && !it.hudOnly && it.routeRelevance != RouteRelevance.OFF_ROUTE_MUTED
+            }
             .sortedWith(THREAT_PRIORITY_COMPARATOR)
 
         val quietRideActive = settings.quietRideEnabled && gpsFresh && speedMph < settings.quietRideMph
@@ -568,6 +710,7 @@ class ThreatFusionEngine(
     @Synchronized
     fun clear() {
         tracked.clear()
+        dormant.clear()
         simulated.clear()
         mutedUntilMs.clear()
         rttSamples.clear()
@@ -658,6 +801,15 @@ class ThreatFusionEngine(
          */
         const val AIRCRAFT_MAX_SCORE = 30.0
         private const val RTT_RETENTION_MS = 10_000L
+        /** A quiet track is kept this long past its stale timeout so a re-acquisition resumes it. */
+        const val DORMANT_GRACE_MS = 90_000L
+        private const val MAX_DORMANT = 256
+        /** Radios of one AP sampled within this window are compared to learn their level offset. */
+        private const val MEMBER_PAIR_WINDOW_MS = 5_000L
+        private const val MEMBER_OFFSET_ALPHA = 0.3
+        /** BLE packets below this need a second packet within [BLE_CONFIRM_WINDOW_MS] to alert. */
+        const val WEAK_BLE_CONFIRM_DBM = -90
+        const val BLE_CONFIRM_WINDOW_MS = 5_000L
         private const val MPH_TO_MPS = 0.44704f
         private const val MIN_EWMA_ALPHA = 0.05
         private const val MAX_TREND_SAMPLES = 400

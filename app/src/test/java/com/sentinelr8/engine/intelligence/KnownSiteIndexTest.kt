@@ -224,4 +224,27 @@ class KnownSiteIndexTest {
         // Uniden R8 ranks at the top
         assertEquals("R8:KA_34.7", snap.topThreat?.id)
     }
+
+    @Test
+    fun ghostSitesFromRetiredRulesOrLegacyRowsAreNotProjected() {
+        // Field regression (Dec 14 rows): an OUI later dropped from the Flock rule kept projecting a
+        // "Flock camera" site. Synthetic coordinates and MACs.
+        val rules = com.sentinelr8.domain.signatures.DefaultSignatureCatalog.defaultRules
+        val t = 1_700_000_000_000L
+        fun row(mac: String, ruleId: String?, evidence: String?, lat: Double) =
+            sighting(mac, ThreatCategory.FIXED_ALPR, -70, lat, 20.0, t).copy(ruleId = ruleId, matchEvidence = evidence)
+
+        val records = listOf(
+            row("9C:53:22:00:00:01", "flock_safety_alpr", "OUI 9C:53:22", 10.000),   // OUI no longer in the rule
+            row("B4:1E:52:00:00:02", null, null, 10.010),                             // legacy row, no rule id
+            row("B4:1E:52:00:00:03", "no_such_rule", "OUI B4:1E:52", 10.020),         // rule removed
+            row("B4:1E:52:00:00:04", "flock_safety_alpr", "OUI B4:1E:52", 10.030),    // still valid
+            row("00:00:00:00:00:05", "flock_safety_alpr", "UUID E8CCBB38", 10.040)    // non-OUI evidence, valid rule
+        )
+        val macs = KnownSiteIndex.build(records, emptyList(), rules).map { it.macOrId }.toSet()
+        assertEquals(setOf("B4:1E:52:00:00:04", "00:00:00:00:00:05"), macs)
+
+        val disabled = rules.map { if (it.id == "flock_safety_alpr") it.copy(enabled = false) else it }
+        assertTrue(KnownSiteIndex.build(records, emptyList(), disabled).isEmpty())
+    }
 }

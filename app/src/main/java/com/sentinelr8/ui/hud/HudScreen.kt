@@ -51,6 +51,8 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
@@ -62,6 +64,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import com.sentinelr8.service.SentinelServiceController
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -122,7 +126,8 @@ fun HudScreen(
     onMuteThreat: (String) -> Unit,
     onLockoutThreat: (DetectedThreat) -> Unit,
     onTriggerTestAlert: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMarkNotPolice: (DetectedThreat) -> Unit = {}
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -208,7 +213,8 @@ fun HudScreen(
                     onMuteThreat = onMuteThreat,
                     onLockoutThreat = onLockoutThreat,
                     reducedMotion = reducedMotion,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onMarkNotPolice = onMarkNotPolice
                 )
             }
         }
@@ -269,7 +275,8 @@ fun HudScreen(
                 onMuteThreat = onMuteThreat,
                 onLockoutThreat = onLockoutThreat,
                 reducedMotion = reducedMotion,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onMarkNotPolice = onMarkNotPolice
             )
         }
     }
@@ -791,6 +798,21 @@ private fun TrendBadge(trend: ApproachTrend) {
     )
 }
 
+/**
+ * Packet / scan counters change every second; they live in their own flow so only these pills
+ * recompose, not the whole HUD.
+ */
+@Composable
+private fun LiveHeartbeatPill(label: String, ble: Boolean, active: Boolean, modifier: Modifier = Modifier) {
+    val counters by SentinelServiceController.scanCounters.collectAsState()
+    HeartbeatPill(
+        label = label,
+        count = if (ble) counters.blePackets else counters.wifiScans,
+        active = active,
+        modifier = modifier
+    )
+}
+
 @Composable
 private fun TacticalRadarCanvas(
     isScanning: Boolean,
@@ -800,25 +822,39 @@ private fun TacticalRadarCanvas(
     reducedMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "radarSweep")
-    val sweepAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sweepAngle"
-    )
-    val blipPulse by infiniteTransition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 700, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "blipPulse"
-    )
+    // The sweep and blip pulse only run while scanning with motion allowed: an idle radar must
+    // not request a frame 60 times a second.
+    val animate = isScanning && !reducedMotion
+    val staticSweep = remember { mutableFloatStateOf(0f) }
+    val staticPulse = remember { mutableFloatStateOf(1f) }
+    val sweepState: State<Float>
+    val pulseState: State<Float>
+    if (animate) {
+        val infiniteTransition = rememberInfiniteTransition(label = "radarSweep")
+        sweepState = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "sweepAngle"
+        )
+        pulseState = infiniteTransition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 700, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "blipPulse"
+        )
+    } else {
+        sweepState = staticSweep
+        pulseState = staticPulse
+    }
+    val sweepAngle by sweepState
+    val blipPulse by pulseState
 
     Box(
         modifier = modifier
@@ -1249,15 +1285,15 @@ private fun SpeedAndHeartbeatColumn(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                HeartbeatPill(
+                LiveHeartbeatPill(
                     label = "BLE",
-                    count = hudState.blePacketsCount,
+                    ble = true,
                     active = hudState.bleActive,
                     modifier = Modifier.weight(1f)
                 )
-                HeartbeatPill(
+                LiveHeartbeatPill(
                     label = "WIFI",
-                    count = hudState.wifiScansCount,
+                    ble = false,
                     active = hudState.wifiActive,
                     modifier = Modifier.weight(1f)
                 )
@@ -1352,15 +1388,15 @@ private fun TelemetryAndControlsStrip(
                     )
                 }
             }
-            HeartbeatPill(
+            LiveHeartbeatPill(
                 label = "BLE",
-                count = hudState.blePacketsCount,
+                ble = true,
                 active = hudState.bleActive,
                 modifier = Modifier.weight(1f)
             )
-            HeartbeatPill(
+            LiveHeartbeatPill(
                 label = "WIFI",
-                count = hudState.wifiScansCount,
+                ble = false,
                 active = hudState.wifiActive,
                 modifier = Modifier.weight(1f)
             )
@@ -1729,7 +1765,8 @@ private fun ActiveThreatsFeed(
     onMuteThreat: (String) -> Unit,
     onLockoutThreat: (DetectedThreat) -> Unit,
     reducedMotion: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMarkNotPolice: (DetectedThreat) -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -1788,7 +1825,8 @@ private fun ActiveThreatsFeed(
                         threat = threat,
                         onMute = { onMuteThreat(threat.macOrId) },
                         onLockout = { onLockoutThreat(threat) },
-                        reducedMotion = reducedMotion
+                        reducedMotion = reducedMotion,
+                        onMarkNotPolice = { onMarkNotPolice(threat) }
                     )
                 }
             }
@@ -1801,7 +1839,8 @@ private fun ThreatFeedCard(
     threat: DetectedThreat,
     onMute: () -> Unit,
     onLockout: () -> Unit,
-    reducedMotion: Boolean = false
+    reducedMotion: Boolean = false,
+    onMarkNotPolice: () -> Unit = {}
 ) {
     val accent = threat.category.accentColor()
     val dimmed = threat.isLockedOut || threat.isMuted
@@ -1853,7 +1892,7 @@ private fun ThreatFeedCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = when (threat.source) {
+                        imageVector = if (threat.emergencyServices) Icons.Rounded.LocalHospital else when (threat.source) {
                             SignalSource.BLE -> Icons.AutoMirrored.Rounded.BluetoothSearching
                             SignalSource.WIFI -> Icons.Rounded.Wifi
                             SignalSource.CROWD -> Icons.Rounded.LocalPolice
@@ -1885,8 +1924,16 @@ private fun ThreatFeedCard(
                     }
                 }
 
-                if (threat.passed || threat.isStale) {
+                val fixedHint = threat.likelyFixed && !threat.isLockedOut
+                if (threat.passed || threat.isStale || fixedHint || threat.emergencyServices) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (threat.emergencyServices) {
+                            StatusBadge("FIRE / EMS", SentinelColors.PitchBlack, SentinelColors.TextSecondary)
+                        }
+                        if (fixedHint) {
+                            // Seen at this spot on separate occasions: offer the lockout button.
+                            StatusBadge("LIKELY FIXED • LOCK OUT?", SentinelColors.PitchBlack, SentinelColors.FixedAlprCyan)
+                        }
                         if (threat.passed) {
                             StatusBadge("PASSED", SentinelColors.PitchBlack, SentinelColors.TextSecondary)
                         }
@@ -1981,6 +2028,22 @@ private fun ThreatFeedCard(
                         modifier = Modifier.size(18.dp)
                     )
                 }
+                if (threat.source == SignalSource.WIFI &&
+                    threat.category == ThreatCategory.MOBILE_PATROL_ROUTER &&
+                    !threat.observedName.isNullOrBlank()
+                ) {
+                    IconButton(
+                        onClick = onMarkNotPolice,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DirectionsBus,
+                            contentDescription = "Not police (bus or fleet): never alert on this network name",
+                            tint = SentinelColors.TextMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
                 if (threat.source != SignalSource.CROWD && !isAircraft) {
                     IconButton(
                         onClick = onLockout,
@@ -2012,6 +2075,9 @@ private fun HudNotices(hudState: SentinelHudState, context: Context) {
             add(Triple("BATTERY OPTIMIZED • SCANS MAY STOP • TAP: SET SENTINEL TO \"UNRESTRICTED\"", Icons.Rounded.BatteryAlert) {
                 launchSettings(context, Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             })
+        }
+        if (hudState.lockoutSuggestionCount > 0) {
+            add(Triple("${hudState.lockoutSuggestionCount} LOCKOUT SUGGESTION(S) • SEE LOGS TAB", Icons.Rounded.Block) {})
         }
         if (hudState.pendingLockoutCount > 0) {
             add(Triple("${hudState.pendingLockoutCount} LOCKOUT(S) WAITING FOR A GPS FIX", Icons.Rounded.Block) {})

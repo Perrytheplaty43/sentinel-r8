@@ -34,6 +34,8 @@ object RoadNameNormalizer {
 
     /** Car heading within this many degrees of a highway's signed direction: same direction. */
     const val SAME_DIR_TOLERANCE_DEG = 65.0
+    /** At or above this speed the car is assumed to be able to be on a freeway (see [compareRoads]). */
+    const val FREEWAY_SPEED_MPH = 45f
 
     private val DIRECTION_TOKENS: Map<String, Char> = mapOf(
         "N" to 'N', "NB" to 'N', "NORTH" to 'N', "NORTHBOUND" to 'N',
@@ -173,7 +175,13 @@ object RoadNameNormalizer {
         currentRoad: String?,
         alertStreet: String?,
         vehicleHeadingDeg: Float,
-        headingValid: Boolean
+        headingValid: Boolean,
+        /**
+         * Our speed. At freeway speed a local street name for the car's road is more likely the
+         * geocoder picking an overpass than the truth, so a local road vs an interstate report is
+         * UNKNOWN (geometry decides) instead of DIFFERENT_ROAD (muted).
+         */
+        speedMph: Float = 0f
     ): RoadMatchResult {
         val current = normalizeAll(currentRoad)
         val alert = normalizeAll(alertStreet)
@@ -191,7 +199,10 @@ object RoadNameNormalizer {
                 alert.all { it.roadClass == RoadClass.LOCAL } ||
                 alert.any { it.roadClass == RoadClass.US_HIGHWAY || it.roadClass == RoadClass.STATE_ROUTE } &&
                 current.all { it.roadClass == RoadClass.LOCAL }
-            return if (ambiguous) RoadMatchResult.UNKNOWN else RoadMatchResult.DIFFERENT_ROAD
+            val freewayGuess = speedMph >= FREEWAY_SPEED_MPH &&
+                current.all { it.roadClass == RoadClass.LOCAL } &&
+                alert.any { it.roadClass == RoadClass.INTERSTATE }
+            return if (ambiguous || freewayGuess) RoadMatchResult.UNKNOWN else RoadMatchResult.DIFFERENT_ROAD
         }
 
         val (c, a) = match

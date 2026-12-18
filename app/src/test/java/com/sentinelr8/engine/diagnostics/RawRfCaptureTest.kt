@@ -114,4 +114,20 @@ class RawRfCaptureTest {
         assertTrue(throttle.allow("B", 500))
         assertTrue(throttle.allow("A", 1_000))
     }
+
+    @Test
+    fun headerExplainsAnEmptyScreenOffCapture() {
+        // Field regression: three Dec 16-17 captures had 0 BLE packets and nothing said why.
+        val text = RawRfCaptureFormatter.format(
+            records = emptyList(),
+            context = CaptureContext(
+                capturedAtMs = 3_000L, windowMs = 15_000L, latitude = null, longitude = null,
+                speedMph = 0f, headingDegrees = 0f, appVersion = "1.0.0",
+                screenOn = false, bleScanning = true, bleFilteredMode = true,
+                wifiScanning = true, wifiThrottled = false, wifiScanCount = 42L
+            )
+        )
+        assertTrue(text, text.contains("# scanner screen=off ble=on ble_mode=screen-off-filtered ble_packets_per_s=0.0 wifi=on wifi_throttled=off wifi_scans_total=42"))
+    }
 }
+

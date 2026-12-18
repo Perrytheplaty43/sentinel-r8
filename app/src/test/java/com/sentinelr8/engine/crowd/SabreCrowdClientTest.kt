@@ -22,7 +22,7 @@ class SabreCrowdClientTest {
     private val lat = 37.7749
     private val lng = -122.4194
 
-    private fun setup(configure: FakeSabrePlugin.() -> Unit = {}): Pair<FakeSabrePlugin, SabreCrowdClient> {
+    private fun setup(foreground: () -> Boolean = { true }, configure: FakeSabrePlugin.() -> Unit = {}): Pair<FakeSabrePlugin, SabreCrowdClient> {
         val plugin = FakeSabrePlugin().apply(configure)
         var n = 0
         val client = SabreCrowdClient(
@@ -31,7 +31,8 @@ class SabreCrowdClientTest {
             responseActionPrefix = "com.sentinelr8.sabre.test",
             handshakeTimeoutMs = 1_000,
             fetchTimeoutMs = 1_000,
-            requestIdFactory = { "req-${++n}" }
+            requestIdFactory = { "req-${++n}" },
+            isHostInForeground = foreground
         )
         plugin.client = client
         return plugin to client
@@ -225,4 +226,24 @@ class SabreCrowdClientTest {
         client.shutdown()
         assertTrue(client.reproject(lat, lng, 0f, true, 3.0, null, true, nowMs = 2_000L).isEmpty())
     }
+
+    @Test
+    fun alternativeStartupNeverPopsOverOtherAppsAndRunsWhenSentinelIsOpened() = runTest {
+        // Field regression: the plugin's startup activity opened over the navigation app while driving.
+        var foreground = false
+        val (plugin, client) = setup(foreground = { foreground }) { fetchReplies = null }
+        var last: CrowdPollResult? = null
+        repeat(SabreCrowdClient.ALT_STARTUP_AFTER_FAILURES) { i ->
+            last = client.poll(lat, lng, 0f, 3.0, headingValid = true, nowMs = i * 15_000L)
+        }
+        assertTrue(plugin.altStartups.isEmpty())
+        assertTrue(client.startupPending)
+        assertTrue(last!!.status.contains("open Sentinel"))
+
+        foreground = true
+        client.onHostForeground(nowMs = 40_000L)
+        assertEquals(listOf("app.sabre.wzsabre.AltStartupActivity"), plugin.altStartups)
+        assertTrue(!client.startupPending)
+    }
 }
+

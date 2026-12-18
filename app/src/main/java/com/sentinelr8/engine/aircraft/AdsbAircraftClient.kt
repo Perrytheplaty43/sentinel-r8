@@ -309,6 +309,16 @@ class AdsbAircraftClient(
         const val DEFAULT_USER_AGENT = "SentinelR8/1.0 (Android)"
 
         const val POLL_INTERVAL_MS = 30_000L
+        /** While a police aircraft is in range: poll this often, so an orbit or hover shows quickly. */
+        const val ACTIVE_POLL_INTERVAL_MS = 15_000L
+
+        /** The delay before the next poll: shorter while a police aircraft is being tracked. */
+        fun nextDelayMs(result: AdsbPollResult): Long =
+            if (result.ok && result.matched.isNotEmpty()) {
+                minOf(result.nextPollDelayMs, ACTIVE_POLL_INTERVAL_MS)
+            } else {
+                result.nextPollDelayMs
+            }
         const val MIN_RETRY_MS = 15_000L
         const val MAX_BACKOFF_MS = 10 * 60_000L
         const val MAX_SEEN_SEC = 60.0

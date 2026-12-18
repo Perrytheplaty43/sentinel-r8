@@ -81,9 +81,10 @@ class PassingAndLostCalloutTest {
         val t = router()
         p.markAnnounced(t, 0)
         assertTrue(p.takeLost(setOf(t.id), 1_000).isEmpty())
-        val lost = p.takeLost(emptySet(), 30_000)
+        assertTrue("Wi-Fi: not yet, 30 s of silence", p.takeLost(emptySet(), 30_000).isEmpty())
+        val lost = p.takeLost(emptySet(), 46_000)
         assertEquals(listOf(t.id), lost.map { it.id })
-        assertTrue("Only once", p.takeLost(emptySet(), 31_000).isEmpty())
+        assertTrue("Only once", p.takeLost(emptySet(), 47_000).isEmpty())
     }
 
     @Test
@@ -91,8 +92,8 @@ class PassingAndLostCalloutTest {
         val p = AlertPolicy()
         val t = router()
         p.markAnnounced(t, 0)
-        p.takeLost(emptySet(), 30_000)
-        assertTrue("Vanished then came back -> announce again", p.shouldAnnounce(t, 35_000))
+        assertEquals(1, p.takeLost(emptySet(), 50_000).size)
+        assertTrue("Vanished then came back -> announce again", p.shouldAnnounce(t, 55_000))
     }
 
     @Test
@@ -106,4 +107,63 @@ class PassingAndLostCalloutTest {
         p2.shouldAnnounce(router(), 0) // seen but never announced
         assertTrue(p2.takeLost(emptySet(), 10_000).isEmpty())
     }
+
+    @Test
+    fun briefDropoutIsNeitherLostNorReannounced() {
+        // Field regression (Dec 17): a bus router flickered off the list between sparse Wi-Fi scans
+        // and was announced, "lost", and announced again four times in two minutes.
+        val p = AlertPolicy()
+        val t = router()
+        p.markAnnounced(t, 0)
+        var now = 0L
+        repeat(4) {
+            now += 30_000 // 30 s off the list (stale-expired by the engine)
+            assertTrue(p.takeLost(emptySet(), now).isEmpty())
+            now += 1_000
+            assertFalse("Same encounter, no re-announce", p.shouldAnnounce(t, now))
+        }
+    }
+
+    @Test
+    fun silenceCountsTimeAlreadySilentWhileListedAndBleIsQuicker() {
+        val p = AlertPolicy()
+        val wifi = router().copy(silentForMs = 25_000) // already 25 s silent when last listed
+        p.markAnnounced(wifi, 0)
+        assertTrue(p.takeLost(emptySet(), 15_000).isEmpty())
+        assertEquals(1, p.takeLost(emptySet(), 21_000).size)
+
+        val p2 = AlertPolicy()
+        val ble = router(id = "BLE:AA", source = SignalSource.BLE, category = ThreatCategory.MOBILE_PATROL_BLE)
+        p2.markAnnounced(ble, 0)
+        assertTrue(p2.takeLost(emptySet(), 10_000).isEmpty())
+        assertEquals(1, p2.takeLost(emptySet(), 16_000).size)
+    }
+
+    @Test
+    fun faintSteadyMediumRouterChirpsButStrongOrApproachingSpeaks() {
+        val faint = router().copy(smoothedRssi = -90.0)
+        assertFalse(AlertPolicy.voiceAllowed(faint))
+        assertTrue(AlertPolicy.voiceAllowed(faint.copy(trend = ApproachTrend.APPROACHING)))
+        assertTrue(AlertPolicy.voiceAllowed(router().copy(smoothedRssi = -80.0)))
+        assertTrue("HIGH always speaks", AlertPolicy.voiceAllowed(router(conf = ConfidenceLevel.HIGH).copy(smoothedRssi = -95.0)))
+    }
+
+    @Test
+    fun onlyHighPatrolCalloutsInterruptSpeech() {
+        assertTrue(AlertPolicy.isPriorityCallout(router(conf = ConfidenceLevel.HIGH)))
+        assertFalse(AlertPolicy.isPriorityCallout(router()))
+        assertFalse(AlertPolicy.isPriorityCallout(router(conf = ConfidenceLevel.HIGH, category = ThreatCategory.FIXED_ALPR)))
+    }
+
+    @Test
+    fun aListedButNotTopTrackCountsAsHeardForSignalLost() {
+        val p = AlertPolicy()
+        val t = router()
+        p.markAnnounced(t, 0)
+        // Another threat is top for a minute; this one stays on the active list.
+        for (now in 1_000L..60_000L step 1_000L) assertTrue(p.takeLost(setOf(t.id), now).isEmpty())
+        assertTrue("Only 10 s off the list", p.takeLost(emptySet(), 70_000).isEmpty())
+        assertEquals(1, p.takeLost(emptySet(), 106_000).size)
+    }
 }
+

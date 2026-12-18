@@ -160,4 +160,17 @@ class RoadNameNormalizerTest {
         assertEquals(180.0, RoadNameNormalizer.angularDifference(0.0, 180.0), 1e-9)
         assertEquals(90.0, RoadNameNormalizer.angularDifference(-45.0, 45.0), 1e-9)
     }
+
+    @Test
+    fun atFreewaySpeedALocalRoadVsAnInterstateReportIsUnknownNotDifferent() {
+        // Field regression: the geocoder named the overpass street while the car was on the
+        // interstate, and a police report on the interstate was muted as "different road".
+        assertEquals(RoadMatchResult.UNKNOWN,
+            RoadNameNormalizer.compareRoads("Main St", "I-80 E", 90f, true, speedMph = 62f))
+        assertEquals("Slow: really on the local road", RoadMatchResult.DIFFERENT_ROAD,
+            RoadNameNormalizer.compareRoads("Main St", "I-80 E", 90f, true, speedMph = 30f))
+        assertEquals("Two interstates still differ", RoadMatchResult.DIFFERENT_ROAD,
+            RoadNameNormalizer.compareRoads("I-70", "I-80 E", 90f, true, speedMph = 62f))
+    }
 }
+

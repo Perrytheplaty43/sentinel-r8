@@ -246,7 +246,20 @@ data class DetectedThreat(
     /** Aircraft only: circling (>= 180 degrees of turn within 3 minutes, low and slow). */
     val isOrbiting: Boolean = false,
     /** Aircraft only: course over ground in degrees true, when the feed reports one. */
-    val trackDegrees: Double? = null
+    val trackDegrees: Double? = null,
+    /**
+     * Listed on the HUD and logged, but never voiced and never the top alert: a generic fleet /
+     * fire / EMS router identified by its SSID, with no patrol BLE corroborating it.
+     */
+    val hudOnly: Boolean = false,
+    /** Our speed when [peakRssi] was received (RF tracks), for the sighting log. */
+    val peakSpeedMph: Float? = null,
+    /** Radios of this device merged into the track (a dual-band router is 2). */
+    val radioCount: Int = 1,
+    /** A router learned as mounted near here (seen at this spot on separate occasions): the HUD offers a lockout. */
+    val likelyFixed: Boolean = false,
+    /** A fire apparatus / ambulance router (by its SSID): own icon, voiced only when enabled. */
+    val emergencyServices: Boolean = false
 ) {
     /** RF track not heard for a while: the HUD fades it and shows "last heard Ns". */
     val isStale: Boolean get() = silentForMs >= STALE_DISPLAY_MS
@@ -283,7 +296,11 @@ data class SightingRecord(
     val timestampMs: Long = System.currentTimeMillis(),
     val observedName: String? = null,
     val ruleId: String? = null,
-    val matchEvidence: String? = null
+    val matchEvidence: String? = null,
+    /** Relative direction class when logged (AHEAD, BESIDE, ...). */
+    val directionClass: String? = null,
+    /** A pass (peak then drop) had been detected when logged. */
+    val passed: Boolean? = null
 )
 
 @Serializable
@@ -326,7 +343,11 @@ data class SentinelSettings(
     val overlayMode: OverlayMode = OverlayMode.ALERTS_ONLY,
     /** Last dragged position of the mini-HUD, in screen pixels. */
     val overlayX: Int = 24,
-    val overlayY: Int = 220
+    val overlayY: Int = 220,
+    /** Voice fire / EMS vehicle routers (by default they are listed on the HUD only). */
+    val voiceEmergencyRouters: Boolean = false,
+    /** Router SSIDs the user marked "not police" (bus / fleet), stored normalized. Never alert. */
+    val civilianSsids: Set<String> = emptySet()
 ) {
     companion object {
         val ADSB_RADIUS_RANGE = 5.0..25.0
@@ -334,13 +355,14 @@ data class SentinelSettings(
     }
 }
 
+/** Live scanner counters, kept out of [SentinelHudState] so they don't recompose the whole HUD every second. */
+data class ScanCounters(val blePackets: Long = 0, val wifiScans: Long = 0)
+
 data class SentinelHudState(
     val isScanning: Boolean = false,
     val bleActive: Boolean = false,
     val wifiActive: Boolean = false,
     val wifiThrottledDetected: Boolean = false,
-    val blePacketsCount: Long = 0,
-    val wifiScansCount: Long = 0,
     val speedMph: Float = 0f,
     val headingDegrees: Float = 0f,
     /** False when heading is meaningless (stopped / crawling or no bearing yet). */
@@ -355,6 +377,8 @@ data class SentinelHudState(
     val batteryUnrestricted: Boolean = true,
     /** Lockout requested while no GPS fix was available; it is saved at the next fix. */
     val pendingLockoutCount: Int = 0,
+    /** Lockout suggestions waiting in the Logs tab (repeat stationary sightings). */
+    val lockoutSuggestionCount: Int = 0,
     val quietRideActive: Boolean = false,
     val activeThreats: List<DetectedThreat> = emptyList(),
     val crowdAlerts: List<DetectedThreat> = emptyList(),

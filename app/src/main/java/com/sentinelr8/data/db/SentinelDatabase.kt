@@ -47,8 +47,54 @@ data class SightingEntity(
     val timestampMs: Long,
     val observedName: String? = null,
     val ruleId: String? = null,
-    val matchEvidence: String? = null
+    val matchEvidence: String? = null,
+    /** Relative direction class when logged (AHEAD, BESIDE, ...), for reviewing direction accuracy. */
+    val directionClass: String? = null,
+    /** Whether a pass (peak then drop) had been detected when logged. */
+    val passed: Boolean? = null
 )
+
+/**
+ * One row per minute of scanning: what the scanners, SABRE, ADS-B and the road lookup were doing.
+ * Kept for [SessionStatDao.RETENTION_MS] so a drive can be reviewed even with the drive log off.
+ */
+@Entity(
+    tableName = "session_stats",
+    indices = [Index(value = ["minuteStartMs"])]
+)
+data class SessionStatEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val minuteStartMs: Long,
+    val screenOn: Boolean?,
+    val bleMode: String,
+    val blePackets: Long,
+    val wifiScans: Long,
+    val wifiThrottled: Boolean,
+    val sabreState: String,
+    val sabreStatus: String,
+    val adsbStatus: String,
+    val geocodeOk: Int,
+    val geocodeFailed: Int,
+    val roadKnown: Boolean,
+    val activeThreats: Int,
+    val speedMph: Float
+)
+
+@Dao
+interface SessionStatDao {
+    @Insert
+    suspend fun insert(entity: SessionStatEntity): Long
+
+    @Query("DELETE FROM session_stats WHERE minuteStartMs < :beforeMs")
+    suspend fun deleteOlderThan(beforeMs: Long)
+
+    @Query("SELECT * FROM session_stats ORDER BY minuteStartMs DESC LIMIT :limit")
+    suspend fun latest(limit: Int): List<SessionStatEntity>
+
+    companion object {
+        const val RETENTION_MS = 14L * 24 * 60 * 60_000L
+    }
+}
 
 /** User-created signatures only. Built-in rules are never copied here (see [RuleOverrideEntity]). */
 @Entity(tableName = "custom_signatures")
@@ -103,6 +149,9 @@ interface SightingDao {
     @Query("SELECT * FROM sightings WHERE latitude IS NOT NULL AND longitude IS NOT NULL AND category IN ('FIXED_ALPR','CUSTOM') ORDER BY timestampMs DESC LIMIT 2000")
     suspend fun getGeolocatedFixedCandidates(): List<SightingEntity>
 
+    @Query("SELECT * FROM sightings WHERE latitude IS NOT NULL AND longitude IS NOT NULL AND category = 'MOBILE_PATROL_ROUTER' AND source = 'WIFI' ORDER BY timestampMs DESC LIMIT 3000")
+    suspend fun getGeolocatedRouterSightings(): List<SightingEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: SightingEntity): Long
 
@@ -139,9 +188,10 @@ interface RuleOverrideDao {
         LockoutEntity::class,
         SightingEntity::class,
         CustomSignatureEntity::class,
-        RuleOverrideEntity::class
+        RuleOverrideEntity::class,
+        SessionStatEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class SentinelDatabase : RoomDatabase() {
@@ -149,6 +199,7 @@ abstract class SentinelDatabase : RoomDatabase() {
     abstract fun sightingDao(): SightingDao
     abstract fun customSignatureDao(): CustomSignatureDao
     abstract fun ruleOverrideDao(): RuleOverrideDao
+    abstract fun sessionStatDao(): SessionStatDao
 
     companion object {
         @Volatile
@@ -167,6 +218,26 @@ abstract class SentinelDatabase : RoomDatabase() {
                 migrationStatements(DefaultSignatureCatalog.defaultRuleIds).forEach { db.execSQL(it) }
             }
         }
+
+        /** v2 -> v3: sightings gain directionClass / passed; new session_stats table. */
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_2_3_STATEMENTS.forEach { db.execSQL(it) }
+            }
+        }
+
+        /** Exposed for the JVM migration test. Must match Room's createSql in schemas/3.json. */
+        val MIGRATION_2_3_STATEMENTS = listOf(
+            "ALTER TABLE `sightings` ADD COLUMN `directionClass` TEXT",
+            "ALTER TABLE `sightings` ADD COLUMN `passed` INTEGER",
+            "CREATE TABLE IF NOT EXISTS `session_stats` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`minuteStartMs` INTEGER NOT NULL, `screenOn` INTEGER, `bleMode` TEXT NOT NULL, " +
+                "`blePackets` INTEGER NOT NULL, `wifiScans` INTEGER NOT NULL, `wifiThrottled` INTEGER NOT NULL, " +
+                "`sabreState` TEXT NOT NULL, `sabreStatus` TEXT NOT NULL, `adsbStatus` TEXT NOT NULL, " +
+                "`geocodeOk` INTEGER NOT NULL, `geocodeFailed` INTEGER NOT NULL, `roadKnown` INTEGER NOT NULL, " +
+                "`activeThreats` INTEGER NOT NULL, `speedMph` REAL NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS `index_session_stats_minuteStartMs` ON `session_stats` (`minuteStartMs`)"
+        )
 
         /** Exposed for the JVM migration test. */
         fun migrationStatements(builtInRuleIds: Collection<String>): List<String> {
@@ -190,7 +261,7 @@ abstract class SentinelDatabase : RoomDatabase() {
                     SentinelDatabase::class.java,
                     "sentinel_r8.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

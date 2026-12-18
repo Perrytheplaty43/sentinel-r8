@@ -95,7 +95,16 @@ data class CaptureContext(
     val speedMph: Float,
     val headingDegrees: Float,
     val appVersion: String,
-    val note: String? = null
+    val note: String? = null,
+    /** Scanner state, so an empty capture explains itself (null: unknown). */
+    val screenOn: Boolean? = null,
+    val bleScanning: Boolean? = null,
+    /** BLE ran in screen-off filtered mode (only filter-matching packets are delivered). */
+    val bleFilteredMode: Boolean? = null,
+    val wifiScanning: Boolean? = null,
+    val wifiThrottled: Boolean? = null,
+    /** Wi-Fi scans completed since scanning started. */
+    val wifiScanCount: Long? = null
 )
 
 /** Pure formatter for raw RF capture files (CSV with a commented summary header). */
@@ -131,6 +140,16 @@ object RawRfCaptureFormatter {
 
         val ble = records.filterIsInstance<RawBleRecord>()
         val wifi = records.filterIsInstance<RawWifiRecord>()
+        val windowS = (context.windowMs / 1000.0).coerceAtLeast(1.0)
+        fun flag(v: Boolean?) = when (v) { null -> "?"; true -> "on"; false -> "off" }
+        sb.append("# scanner screen=").append(flag(context.screenOn))
+            .append(" ble=").append(flag(context.bleScanning))
+            .append(" ble_mode=").append(when (context.bleFilteredMode) { null -> "?"; true -> "screen-off-filtered"; false -> "unfiltered" })
+            .append(String.format(Locale.US, " ble_packets_per_s=%.1f", ble.size / windowS))
+            .append(" wifi=").append(flag(context.wifiScanning))
+            .append(" wifi_throttled=").append(flag(context.wifiThrottled))
+            .append(" wifi_scans_total=").append(context.wifiScanCount?.toString() ?: "?")
+            .append('\n')
         sb.append("# records=").append(records.size)
             .append(" ble_packets=").append(ble.size)
             .append(" ble_devices=").append(ble.map { it.address }.distinct().size)

@@ -97,6 +97,17 @@ class SentinelRepository(context: Context) {
         database.sightingDao().getGeolocatedFixedCandidates().map { it.toDomain() }
     }
 
+    /** Writes one per-minute session row and drops rows past the retention window. */
+    suspend fun logSessionStat(stat: com.sentinelr8.data.db.SessionStatEntity) = withContext(Dispatchers.IO) {
+        val dao = database.sessionStatDao()
+        dao.insert(stat)
+        dao.deleteOlderThan(stat.minuteStartMs - com.sentinelr8.data.db.SessionStatDao.RETENTION_MS)
+    }
+
+    suspend fun getRouterSightings(): List<SightingRecord> = withContext(Dispatchers.IO) {
+        database.sightingDao().getGeolocatedRouterSightings().map { it.toDomain() }
+    }
+
     suspend fun saveCustomSignature(rule: SignatureRule) {
         require(rule.id !in DefaultSignatureCatalog.defaultRuleIds) {
             "Built-in rules are toggled with setBuiltInRuleEnabled, not copied"
@@ -170,6 +181,14 @@ class SentinelRepository(context: Context) {
      *      untouched -92 is moved to -98. A value the user picked deliberately (anything else) stays.
      */
     private fun migrateLegacyPrefs() {
+        // The Waze source was removed: carry its radius over once, then drop both dead keys.
+        if (prefs.contains(LEGACY_KEY_WAZE_RADIUS_MILES) || prefs.contains(LEGACY_KEY_WAZE_ENABLED)) {
+            val editor = prefs.edit()
+            if (!prefs.contains(KEY_CROWD_RADIUS_MILES) && prefs.contains(LEGACY_KEY_WAZE_RADIUS_MILES)) {
+                editor.putFloat(KEY_CROWD_RADIUS_MILES, prefs.getFloat(LEGACY_KEY_WAZE_RADIUS_MILES, 3.0f))
+            }
+            editor.remove(LEGACY_KEY_WAZE_RADIUS_MILES).remove(LEGACY_KEY_WAZE_ENABLED).apply()
+        }
         val version = prefs.getInt(KEY_SETTINGS_VERSION, 1)
         if (version >= CURRENT_SETTINGS_VERSION) return
         val stored = if (prefs.contains(KEY_MIN_RSSI_THRESHOLD)) prefs.getInt(KEY_MIN_RSSI_THRESHOLD, -98) else null
@@ -189,10 +208,7 @@ class SentinelRepository(context: Context) {
             quietRideMph = prefs.getInt(KEY_QUIET_RIDE_MPH, 15),
             // A new key: the old Waze toggle meant a different (now removed) source, so SABRE starts on.
             crowdEnabled = prefs.getBoolean(KEY_CROWD_ENABLED, true),
-            crowdRadiusMiles = prefs.getFloat(
-                KEY_CROWD_RADIUS_MILES,
-                prefs.getFloat(LEGACY_KEY_WAZE_RADIUS_MILES, 3.0f)
-            ).toDouble(),
+            crowdRadiusMiles = prefs.getFloat(KEY_CROWD_RADIUS_MILES, 3.0f).toDouble(),
             minRssiThreshold = prefs.getInt(KEY_MIN_RSSI_THRESHOLD, -98),
             lockoutRadiusMeters = prefs.getFloat(KEY_LOCKOUT_RADIUS_METERS, 150.0f).toDouble(),
             masterMuted = prefs.getBoolean(KEY_MASTER_MUTED, false),
@@ -210,7 +226,9 @@ class SentinelRepository(context: Context) {
             overlayMode = runCatching { OverlayMode.valueOf(prefs.getString(KEY_OVERLAY_MODE, null).orEmpty()) }
                 .getOrDefault(OverlayMode.ALERTS_ONLY),
             overlayX = prefs.getInt(KEY_OVERLAY_X, 24),
-            overlayY = prefs.getInt(KEY_OVERLAY_Y, 220)
+            overlayY = prefs.getInt(KEY_OVERLAY_Y, 220),
+            voiceEmergencyRouters = prefs.getBoolean(KEY_VOICE_EMERGENCY_ROUTERS, false),
+            civilianSsids = prefs.getStringSet(KEY_CIVILIAN_SSIDS, null)?.toSet().orEmpty()
         )
     }
 
@@ -237,6 +255,8 @@ class SentinelRepository(context: Context) {
             .putString(KEY_OVERLAY_MODE, settings.overlayMode.name)
             .putInt(KEY_OVERLAY_X, settings.overlayX)
             .putInt(KEY_OVERLAY_Y, settings.overlayY)
+            .putBoolean(KEY_VOICE_EMERGENCY_ROUTERS, settings.voiceEmergencyRouters)
+            .putStringSet(KEY_CIVILIAN_SSIDS, settings.civilianSsids.toSet())
             .apply()
         val key = settings.adsbApiKey.trim()
         if (key != secretPrefs.getString(KEY_ADSB_API_KEY, "").orEmpty()) {
@@ -280,7 +300,9 @@ class SentinelRepository(context: Context) {
         timestampMs = timestampMs,
         observedName = observedName,
         ruleId = ruleId,
-        matchEvidence = matchEvidence
+        matchEvidence = matchEvidence,
+        directionClass = directionClass,
+        passed = passed
     )
 
     private fun SightingRecord.toEntity() = SightingEntity(
@@ -298,7 +320,9 @@ class SentinelRepository(context: Context) {
         timestampMs = timestampMs,
         observedName = observedName,
         ruleId = ruleId,
-        matchEvidence = matchEvidence
+        matchEvidence = matchEvidence,
+        directionClass = directionClass,
+        passed = passed
     )
 
     private fun CustomSignatureEntity.toDomain() = SignatureRule(
@@ -344,6 +368,9 @@ class SentinelRepository(context: Context) {
         private const val KEY_CROWD_ENABLED = "crowd_sabre_enabled"
         private const val KEY_CROWD_RADIUS_MILES = "crowd_radius_miles"
         private const val LEGACY_KEY_WAZE_RADIUS_MILES = "waze_radius_miles"
+        private const val LEGACY_KEY_WAZE_ENABLED = "waze_enabled"
+        private const val KEY_VOICE_EMERGENCY_ROUTERS = "voice_emergency_routers"
+        private const val KEY_CIVILIAN_SSIDS = "civilian_ssids"
         /** Sightings stored before crowd alerts moved to SABRE carry this source name. */
         private const val LEGACY_SOURCE_WAZE = "WAZE"
         private const val KEY_MIN_RSSI_THRESHOLD = "min_rssi_threshold"

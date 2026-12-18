@@ -476,6 +476,9 @@ class BleThreatScanner(
         /** Hardware filter slots are limited; beyond this the stack may refuse the scan. */
         private const val MAX_SCREEN_OFF_FILTERS = 32
 
+        /** Flags, incomplete/complete 16-bit UUIDs, short/complete name, 16-bit service data, manufacturer data. */
+        private val CATCH_ALL_AD_TYPES = intArrayOf(0x01, 0x02, 0x03, 0x08, 0x09, 0x16, 0xFF)
+
         /** Allocation-free case-insensitive ASCII search (avoids a String per packet). */
         fun containsAsciiIgnoreCase(haystack: ByteArray, upperNeedle: ByteArray): Boolean {
             if (upperNeedle.isEmpty() || haystack.size < upperNeedle.size) return false
@@ -491,11 +494,26 @@ class BleThreatScanner(
         }
 
         /**
-         * Screen-off filters: one per manufacturer ID and per service UUID (advertised and as
-         * service data) from enabled BLE-capable rules. Name/OUI-only rules cannot be expressed as
-         * hardware filters, so they only fire while the screen is on.
+         * Screen-off filters. Android stops unfiltered BLE scans while the screen is off, so the
+         * screen-off scan must carry filters.
+         *
+         * Android 13+: catch-all filters on common AD types (flags, manufacturer data, names,
+         * 16-bit UUIDs, service data) pass practically every advertisement, so name and OUI rules
+         * and the RF capture keep working with the phone in a pocket. Field data (Dec 16-17): half
+         * the RF captures taken with the screen off held zero BLE packets.
+         *
+         * Older versions: one filter per manufacturer ID and per service UUID from enabled
+         * BLE-capable rules; name/OUI-only rules then only fire while the screen is on.
          */
         fun buildScreenOffFilters(rules: List<SignatureRule>): List<ScanFilter> {
+            val filters = mutableListOf<ScanFilter>()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                for (type in CATCH_ALL_AD_TYPES) {
+                    filters += ScanFilter.Builder()
+                        .setAdvertisingDataTypeWithData(type, ByteArray(0), ByteArray(0))
+                        .build()
+                }
+            }
             val mfgIds = LinkedHashSet<Int>()
             val uuids = LinkedHashSet<UUID>()
             for (rule in rules) {
@@ -511,7 +529,6 @@ class BleThreatScanner(
                     runCatching { UUID.fromString(expanded) }.getOrNull()?.let { uuids += it }
                 }
             }
-            val filters = mutableListOf<ScanFilter>()
             for (id in mfgIds) {
                 filters += ScanFilter.Builder().setManufacturerData(id, ByteArray(0)).build()
             }

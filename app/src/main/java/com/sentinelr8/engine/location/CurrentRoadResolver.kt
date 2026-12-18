@@ -28,6 +28,29 @@ fun interface RoadLookup {
     suspend fun lookup(latitude: Double, longitude: Double): Result<String?>
 }
 
+/** One reverse-geocoded result, as far as the road name goes. */
+data class RoadCandidate(val thoroughfare: String?, val featureName: String?, val addressLine: String?)
+
+/**
+ * How many lookups in a row must agree before the displayed road changes (pure Kotlin).
+ *  - Below freeway speed the first road is shown at once, and a change needs 2 agreeing lookups.
+ *  - At freeway speed even the first road needs 2 (no flashing a cross street on the way in),
+ *    and leaving a numbered highway for a local street (or no road) needs 3: on an interstate the
+ *    Geocoder keeps answering with overpass and frontage streets.
+ */
+object RoadAgreement {
+    fun lookupsNeeded(current: String?, candidate: String?, speedMph: Float): Int {
+        val fast = speedMph >= RoadNameNormalizer.FREEWAY_SPEED_MPH
+        val currentIsHighway = current != null && RoadNameNormalizer.normalize(current)?.isHighway == true
+        val candidateIsHighway = candidate != null && RoadNameNormalizer.normalize(candidate)?.isHighway == true
+        return when {
+            current == null -> if (fast && !candidateIsHighway) 2 else 1
+            fast && currentIsHighway && !candidateIsHighway -> 3
+            else -> 2
+        }
+    }
+}
+
 /**
  * When to ask the geocoder again, and when the last answer is too old to use. Pure Kotlin.
  */
@@ -91,6 +114,12 @@ class CurrentRoadResolver(
     private val _currentRoad = MutableStateFlow<String?>(null)
     val currentRoad: StateFlow<String?> = _currentRoad.asStateFlow()
 
+    /** Lookups that answered / failed since start (for the per-minute session log). */
+    @Volatile var lookupsOk: Int = 0
+        private set
+    @Volatile var lookupsFailed: Int = 0
+        private set
+
     private val lock = Any()
     private var inFlight = false
     private var lastQueryMs: Long? = null
@@ -102,9 +131,19 @@ class CurrentRoadResolver(
     private var resolvedLng = 0.0
     private var lastLat: Double? = null
     private var lastLng: Double? = null
+    /** A different road seen [pendingCount] times in a row; replaces [currentRoad] once enough agree. */
+    private var pendingRoad: String? = null
+    private var hasPending = false
+    private var pendingCount = 0
 
     /** Called on every location fix. Cheap; never waits for the geocoder. */
-    fun onLocation(latitude: Double, longitude: Double, nowMs: Long = System.currentTimeMillis()) {
+    fun onLocation(
+        latitude: Double,
+        longitude: Double,
+        nowMs: Long = System.currentTimeMillis(),
+        /** Our speed: at freeway speed a highway is kept against stray local-street answers. */
+        speedMph: Float = 0f
+    ) {
         val launch = synchronized(lock) {
             lastLat = latitude
             lastLng = longitude
@@ -129,7 +168,7 @@ class CurrentRoadResolver(
                 } catch (t: Throwable) {
                     Result.failure(t)
                 }
-                onResult(result, latitude, longitude, nowMs)
+                onResult(result, latitude, longitude, nowMs, speedMph)
             }
         }
     }
@@ -147,21 +186,40 @@ class CurrentRoadResolver(
             lastQueryFailed = false
             lastLat = null
             lastLng = null
+            hasPending = false
+            pendingRoad = null
+            pendingCount = 0
             _currentRoad.value = null
         }
     }
 
-    private fun onResult(result: Result<String?>, lat: Double, lng: Double, queriedAtMs: Long) {
+    private fun onResult(result: Result<String?>, lat: Double, lng: Double, queriedAtMs: Long, speedMph: Float = 0f) {
         synchronized(lock) {
             inFlight = false
+            if (result.isSuccess) lookupsOk++ else lookupsFailed++
             if (result.isSuccess) {
                 lastQueryFailed = false
-                resolvedAtMs = queriedAtMs
-                resolvedLat = lat
-                resolvedLng = lng
                 val road = result.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-                if (road != _currentRoad.value) log("road: ${road ?: "none"}")
-                _currentRoad.value = road
+                val current = _currentRoad.value
+                // A single answer on a freeway is often the overpass or frontage street (field:
+                // the road under the speed readout jumped between local streets on interstates).
+                val agreeing = if (hasPending && pendingRoad == road) pendingCount + 1 else 1
+                val needed = RoadAgreement.lookupsNeeded(current, road, speedMph)
+                if (road == current || agreeing >= needed) {
+                    if (road != current) log("road: ${road ?: "none"}")
+                    _currentRoad.value = road
+                    hasPending = false
+                    pendingRoad = null
+                    pendingCount = 0
+                    resolvedAtMs = queriedAtMs
+                    resolvedLat = lat
+                    resolvedLng = lng
+                } else {
+                    log("road candidate: ${road ?: "none"} ($agreeing/$needed, keeping $current)")
+                    hasPending = true
+                    pendingRoad = road
+                    pendingCount = agreeing
+                }
             } else {
                 lastQueryFailed = true
                 log("road lookup failed: ${result.exceptionOrNull()?.message}")
@@ -194,6 +252,32 @@ class CurrentRoadResolver(
             if (feature != null && RoadNameNormalizer.normalize(feature)?.isHighway == true) return feature
             return thoroughfare?.trim()?.takeIf { it.isNotEmpty() }
         }
+
+        /**
+         * The road from several reverse-geocoded candidates (thoroughfare to feature name), nearest
+         * first. A numbered highway among them wins: the nearest result on a freeway is often the
+         * street on the overpass or beside the freeway. Otherwise the nearest one's road.
+         */
+        fun pickRoadName(candidates: List<Pair<String?, String?>>): String? =
+            pickRoadNameFrom(candidates.map { (t, f) -> RoadCandidate(t, f, null) })
+
+        /**
+         * As [pickRoadName], also reading the first part of each formatted address line
+         * ("I-5, Springfield, ST 00000"): for freeway positions the Geocoder often names the highway
+         * only there, with thoroughfare and feature name empty or set to a nearby street.
+         */
+        fun pickRoadNameFrom(candidates: List<RoadCandidate>): String? {
+            for (c in candidates) {
+                val firstPart = c.addressLine?.substringBefore(',')
+                for (name in listOf(c.featureName, c.thoroughfare, firstPart)) {
+                    val n = name?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+                    if (RoadNameNormalizer.normalize(n)?.isHighway == true) return n
+                }
+            }
+            return candidates.firstNotNullOfOrNull { pickRoadName(it.thoroughfare, it.featureName) }
+        }
+
+        const val MAX_RESULTS = 5
     }
 }
 
@@ -210,13 +294,15 @@ class AndroidGeocoderRoadLookup(private val context: Context) : RoadLookup {
                 withContext(Dispatchers.IO) {
                     runCatching {
                         @Suppress("DEPRECATION")
-                        geocoder.getFromLocation(latitude, longitude, 1).orEmpty()
+                        geocoder.getFromLocation(latitude, longitude, CurrentRoadResolver.MAX_RESULTS).orEmpty()
                     }
                 }
             }
         } ?: return Result.failure(IllegalStateException("geocoder timeout"))
         return addresses.map { list ->
-            list.firstOrNull()?.let { CurrentRoadResolver.pickRoadName(it.thoroughfare, it.featureName) }
+            CurrentRoadResolver.pickRoadNameFrom(
+                list.map { RoadCandidate(it.thoroughfare, it.featureName, runCatching { it.getAddressLine(0) }.getOrNull()) }
+            )
         }
     }
 
@@ -224,7 +310,7 @@ class AndroidGeocoderRoadLookup(private val context: Context) : RoadLookup {
     private suspend fun geocodeAsync(geocoder: Geocoder, lat: Double, lng: Double): Result<List<Address>> =
         suspendCancellableCoroutine { cont ->
             try {
-                geocoder.getFromLocation(lat, lng, 1, object : Geocoder.GeocodeListener {
+                geocoder.getFromLocation(lat, lng, CurrentRoadResolver.MAX_RESULTS, object : Geocoder.GeocodeListener {
                     override fun onGeocode(addresses: MutableList<Address>) {
                         if (cont.isActive) cont.resume(Result.success(addresses))
                     }

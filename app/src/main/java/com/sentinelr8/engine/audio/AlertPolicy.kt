@@ -20,8 +20,11 @@ import com.sentinelr8.domain.model.ThreatCategory
  *  - "Passing": announced once per encounter when a MEDIUM+ patrol track either moves AHEAD ->
  *    BESIDE (HIGH only, needs a direction) or shows an RSSI peak-then-drop ([DetectedThreat.passed]),
  *    which works for sparse Wi-Fi routers that never get a direction.
- *  - "Signal lost": [takeLost] reports an announced RF patrol track once when it leaves the active
- *    list; a later re-acquisition starts a new encounter and is announced again.
+ *  - "Signal lost": [takeLost] reports an announced RF patrol track once it has been silent for
+ *    [wifiLostSilenceMs] (Wi-Fi) / [bleLostSilenceMs] (BLE). A track that drops off the list and
+ *    comes back sooner continues the same encounter, silently: in the field, sparse Wi-Fi scans made
+ *    one bus "lost" and re-announced four times in two minutes. After "lost", a re-acquisition
+ *    starts a new encounter and is announced again.
  *  - Police aircraft (ADS-B, keyed by ICAO hex): at most one callout per [aircraftCooldownMs],
  *    then only on escalation; early only when it starts circling or first comes inside 3 miles.
  *    No Geiger beeps beyond [AIRCRAFT_BEEP_MAX_M].
@@ -32,7 +35,9 @@ class AlertPolicy(
     private val steadyBeepCutoffMs: Long = 30_000L,
     private val passingTransitionMinMs: Long = 4_000L,
     private val maxTracked: Int = 256,
-    private val aircraftCooldownMs: Long = 60_000L
+    private val aircraftCooldownMs: Long = 60_000L,
+    private val wifiLostSilenceMs: Long = 45_000L,
+    private val bleLostSilenceMs: Long = 15_000L
 ) {
     private class Encounter(
         var lastSeenMs: Long,
@@ -144,19 +149,33 @@ class AlertPolicy(
     }
 
     /**
-     * Announced live-RF patrol tracks (BLE / Wi-Fi) that are no longer in [activeIds]. Each is
-     * returned once; the caller plays one "signal lost" cue.
+     * Announced live-RF patrol tracks (BLE / Wi-Fi) that are no longer in [activeIds] and have now
+     * been silent long enough (radio silence = time off the list + how long it was already silent
+     * when last listed). Each is returned once; the caller plays one "signal lost" cue.
      */
     @Synchronized
     fun takeLost(activeIds: Set<String>, nowMs: Long): List<DetectedThreat> {
         val out = mutableListOf<DetectedThreat>()
         for ((id, e) in encounters) {
-            if (!e.announced || e.lostAnnounced || id in activeIds) continue
+            if (id in activeIds) {
+                // Still listed (maybe not the top threat, so shouldAnnounce never touched it).
+                if (!e.lostAnnounced) e.lastSeenMs = nowMs
+                continue
+            }
+            if (!e.announced || e.lostAnnounced) continue
             val t = e.lastThreat ?: continue
             if (t.source != SignalSource.BLE && t.source != SignalSource.WIFI) continue
             if (!isPatrolCategory(t.category) && t.category != ThreatCategory.CUSTOM) continue
+            val offListMs = nowMs - e.lastSeenMs
+            if (offListMs > encounterGapMs) {
+                e.lostAnnounced = true // long gone: the encounter ended quietly
+                continue
+            }
+            val silenceMs = offListMs + t.silentForMs
+            val needMs = if (t.source == SignalSource.WIFI) wifiLostSilenceMs else bleLostSilenceMs
+            if (silenceMs < needMs) continue
             e.lostAnnounced = true
-            if (nowMs - e.lastSeenMs <= encounterGapMs) out += t
+            out += t
         }
         return out
     }
@@ -170,6 +189,28 @@ class AlertPolicy(
         const val AIRCRAFT_BEEP_MAX_M = 4_800.0
         /** After the cooldown, an aircraft is re-announced if it came a mile closer (or confidence rose). */
         const val AIRCRAFT_REANNOUNCE_CLOSER_M = 1_609.0
+
+        /** A MEDIUM router-only Wi-Fi hit is voiced only at or above this level (or approaching). */
+        const val ROUTER_VOICE_MIN_RSSI = -85.0
+
+        /**
+         * Whether the announcement is spoken, or only gets a soft chirp. A MEDIUM router seen only
+         * by Wi-Fi is faint and steady most of the time (parked fleet vans, buses two lanes over):
+         * it speaks at [ROUTER_VOICE_MIN_RSSI] or stronger, or when approaching.
+         */
+        fun voiceAllowed(threat: DetectedThreat): Boolean {
+            if (threat.category != ThreatCategory.MOBILE_PATROL_ROUTER ||
+                threat.confidence != ConfidenceLevel.MEDIUM ||
+                threat.source != SignalSource.WIFI
+            ) return true
+            return threat.smoothedRssi >= ROUTER_VOICE_MIN_RSSI || threat.trend == ApproachTrend.APPROACHING
+        }
+
+        /** Interrupts current speech: only a HIGH-confidence patrol unit. */
+        fun isPriorityCallout(threat: DetectedThreat): Boolean =
+            threat.confidence == ConfidenceLevel.HIGH &&
+                (threat.category == ThreatCategory.MOBILE_PATROL_BLE ||
+                    threat.category == ThreatCategory.MOBILE_PATROL_ROUTER)
 
         /** Crowd reports off the car's road / direction never speak or beep (shown dimmed only). */
         fun isRouteSuppressed(threat: DetectedThreat): Boolean =
@@ -191,6 +232,7 @@ class AlertPolicy(
             existing
         }
         e.lastSeenMs = nowMs
+        if (e.announced) e.lastThreat = threat
         if (threat.signalBars > e.maxBars) {
             e.maxBars = threat.signalBars
             e.lastEscalationMs = nowMs

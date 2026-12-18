@@ -403,7 +403,10 @@ private fun SightingsList(
                             val evidence = listOfNotNull(
                                 item.observedName?.takeIf { it.isNotBlank() }?.let { "\"$it\"" },
                                 item.matchEvidence?.let { "matched $it" },
-                                item.confidence.name
+                                item.confidence.name,
+                                // Logged before rule ids were recorded: its label may come from an
+                                // older catalog, and it no longer feeds known sites.
+                                if (item.ruleId == null) "legacy row (old rules)" else null
                             ).joinToString(" • ")
                             Text(
                                 text = evidence,
