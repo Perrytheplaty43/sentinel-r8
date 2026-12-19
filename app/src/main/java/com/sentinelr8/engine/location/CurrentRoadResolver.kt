@@ -73,14 +73,27 @@ class RoadQueryPolicy(
         lastQueryMs: Long?,
         lastQueryLat: Double?,
         lastQueryLng: Double?,
-        lastQueryFailed: Boolean
+        lastQueryFailed: Boolean,
+        /** Our speed: the distance trigger stretches at highway speed (see [requeryDistanceFor]). */
+        speedMph: Float = 0f
     ): Boolean {
         if (lastQueryMs == null || lastQueryLat == null || lastQueryLng == null) return true
         val moved = GeoMath.distanceMeters(lastQueryLat, lastQueryLng, lat, lng)
-        if (moved >= requeryDistanceM) return true
+        if (moved >= requeryDistanceFor(speedMph)) return true
         val elapsed = nowMs - lastQueryMs
         if (elapsed < requeryIntervalMs) return false
         return lastQueryFailed || moved >= minMoveForTimedRequeryM
+    }
+
+    /**
+     * Distance that triggers a new lookup. A fixed 250 m is one lookup every 8 s at 70 mph and
+     * every 6 s at 90; above about 55 mph it grows to [SPEED_SCALED_SECONDS] of travel, capped, so
+     * the rate levels off at six a minute however fast the car goes. Town speeds keep the base
+     * distance, and a road change still needs the same number of agreeing answers.
+     */
+    fun requeryDistanceFor(speedMph: Float): Double {
+        val metersPerSecond = speedMph.coerceAtLeast(0f) * 0.44704
+        return (metersPerSecond * SPEED_SCALED_SECONDS).coerceIn(requeryDistanceM, maxOf(requeryDistanceM, MAX_REQUERY_DISTANCE_M))
     }
 
     /** The last resolved road no longer describes where the car is. */
@@ -96,6 +109,8 @@ class RoadQueryPolicy(
         const val MIN_MOVE_FOR_TIMED_REQUERY_M = 30.0
         const val STALE_AFTER_MS = 90_000L
         const val STALE_AFTER_MOVED_M = 2_000.0
+        const val SPEED_SCALED_SECONDS = 10.0
+        const val MAX_REQUERY_DISTANCE_M = 450.0
     }
 }
 
@@ -149,7 +164,7 @@ class CurrentRoadResolver(
             lastLng = longitude
             expireLocked(nowMs)
             if (inFlight) return
-            if (!policy.shouldQuery(nowMs, latitude, longitude, lastQueryMs, lastQueryLat, lastQueryLng, lastQueryFailed)) {
+            if (!policy.shouldQuery(nowMs, latitude, longitude, lastQueryMs, lastQueryLat, lastQueryLng, lastQueryFailed, speedMph)) {
                 return
             }
             inFlight = true

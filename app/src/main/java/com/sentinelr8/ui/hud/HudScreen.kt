@@ -859,6 +859,20 @@ private fun TacticalRadarCanvas(
     val sweepAngle by sweepState
     val blipPulse by pulseState
 
+    // The sweep redraws this canvas at the display's refresh rate. Everything that does not
+    // change between frames is built once here instead of being allocated on every frame.
+    val ringDash = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
+    val sectorDash = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f) }
+    val sweepBrush = remember {
+        Brush.sweepGradient(
+            0.0f to Color.Transparent,
+            0.78f to Color.Transparent,
+            0.96f to SentinelColors.ArmedGreen.copy(alpha = 0.25f),
+            1.0f to SentinelColors.ArmedGreen.copy(alpha = 0.65f)
+        )
+    }
+    val visibleThreats = remember(threats) { threats.filterNot { it.isLockedOut } }
+
     Box(
         modifier = modifier
             .clip(CircleShape)
@@ -871,9 +885,8 @@ private fun TacticalRadarCanvas(
             val center = Offset(size.width / 2f, size.height / 2f)
 
             // 4 concentric proximity rings: IMMEDIATE (25%), NEAR (50%), MID (75%), FAR (100%)
-            val ringFractions = listOf(0.25f, 0.50f, 0.75f, 1.0f)
-            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
-            ringFractions.forEachIndexed { idx, frac ->
+            val dashEffect = ringDash
+            RADAR_RING_FRACTIONS.forEachIndexed { idx, frac ->
                 drawCircle(
                     color = if (idx == 0) SentinelColors.PatrolCrimson.copy(alpha = 0.35f)
                     else SentinelColors.FixedAlprCyan.copy(alpha = 0.18f),
@@ -901,12 +914,7 @@ private fun TacticalRadarCanvas(
             if (isScanning && !reducedMotion) {
                 rotate(degrees = sweepAngle, pivot = center) {
                     drawArc(
-                        brush = Brush.sweepGradient(
-                            0.0f to Color.Transparent,
-                            0.78f to Color.Transparent,
-                            0.96f to SentinelColors.ArmedGreen.copy(alpha = 0.25f),
-                            1.0f to SentinelColors.ArmedGreen.copy(alpha = 0.65f)
-                        ),
+                        brush = sweepBrush,
                         startAngle = 0f,
                         sweepAngle = 360f,
                         useCenter = true,
@@ -931,9 +939,8 @@ private fun TacticalRadarCanvas(
 
             // 4-Mode Honest Threat Rendering
             val pulseNow = if (reducedMotion) 1f else blipPulse
-            val sectorDash = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
-            val unknownDash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
-            threats.filterNot { it.isLockedOut }.forEach { threat ->
+            val unknownDash = ringDash
+            visibleThreats.forEach { threat ->
                 val ringNorm = (1f - ((threat.signalBars.coerceIn(1, 8) - 1) / 7f) * 0.78f).coerceIn(0.18f, 0.94f)
                 val ringRadius = radius * ringNorm
                 val color = threat.category.accentColor()
@@ -1828,7 +1835,8 @@ private fun ActiveThreatsFeed(
                 items(threats, key = { it.id }) { threat ->
                     ThreatFeedCard(
                         threat = threat,
-                        onMute = { onMuteThreat(threat.macOrId) },
+                        // Sentinel's mute key: the radio id, or band plus frequency for an R8 alert.
+                        onMute = { onMuteThreat(ThreatFusionEngine.muteKey(threat)) },
                         onLockout = { onLockoutThreat(threat) },
                         reducedMotion = reducedMotion,
                         onMarkNotPolice = { onMarkNotPolice(threat) },
@@ -2100,6 +2108,9 @@ private fun HudNotices(hudState: SentinelHudState, context: Context) {
                 launchSettings(context, Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             })
         }
+        if (hudState.isScanning && hudState.locationServicesEnabled && hudState.gpsStale) {
+            add(Triple("GPS SIGNAL LOST • SPEED, DIRECTION AND DISTANCES ARE FROM THE LAST FIX", Icons.Rounded.LocationOff) {})
+        }
         if (hudState.isScanning && !hudState.batteryUnrestricted) {
             add(Triple("BATTERY OPTIMIZED • SCANS MAY STOP • TAP: SET SENTINEL TO \"UNRESTRICTED\"", Icons.Rounded.BatteryAlert) {
                 launchSettings(context, Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
@@ -2167,6 +2178,9 @@ private fun launchSettings(context: Context, action: String) {
         runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 }
+
+/** Radar proximity rings: IMMEDIATE, NEAR, MID, FAR. */
+private val RADAR_RING_FRACTIONS = floatArrayOf(0.25f, 0.50f, 0.75f, 1.0f)
 
 @Composable
 fun StatusBadge(text: String, color: Color, bg: Color) {

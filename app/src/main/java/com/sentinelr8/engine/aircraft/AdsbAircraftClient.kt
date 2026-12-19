@@ -163,8 +163,13 @@ class UrlConnectionAdsbHttp(
  *
  *  - Primary: `https://api.adsb.lol/v2/point/{lat}/{lon}/{radiusNm}` (optional `x-api-key` header;
  *    keyless use is ~500 requests/day per IP, i.e. about 4 hours at one poll per 30 s).
- *  - On HTTP 429 / 5xx / network failure the primary is backed off (Retry-After, else exponential)
- *    and `https://api.airplanes.live/v2/point/...` is used meanwhile.
+ *  - On HTTP 429 / 5xx the primary is backed off (Retry-After, else exponential) and
+ *    `https://api.airplanes.live/v2/point/...` is used meanwhile. An endpoint that cannot be
+ *    reached while the other one answers is backed off the same way.
+ *  - When no endpoint can be reached at all the fault is the phone's own connection (Wi-Fi to
+ *    cellular handover, a dead spot): nothing is backed off and the poll is retried after a flat
+ *    [LOCAL_RETRY_MS]. Treating that like a rate limit kept aircraft detection off for up to ten
+ *    minutes after the signal came back.
  *  - The car's position is rounded to 0.01 degrees (~1 km) before it leaves the phone: the search
  *    circle is 5-25 nm, so this costs nothing and leaks less.
  *
@@ -174,7 +179,12 @@ class AdsbAircraftClient(
     private val http: AdsbHttp = UrlConnectionAdsbHttp(),
     private val primaryBaseUrl: String = PRIMARY_BASE_URL,
     private val fallbackBaseUrl: String? = FALLBACK_BASE_URL,
-    private val userAgent: String = DEFAULT_USER_AGENT
+    private val userAgent: String = DEFAULT_USER_AGENT,
+    /**
+     * Wall clock read when a reply arrives. Aircraft positions are dated from the reply, not from
+     * the start of a request that can take seconds. Null (tests): the poll's own `nowMs`.
+     */
+    private val clock: (() -> Long)? = null
 ) {
     private var primaryBackoffUntilMs = 0L
     private var primaryFailures = 0
@@ -204,6 +214,11 @@ class AdsbAircraftClient(
             return AdsbPollResult(STATUS_RATE_LIMITED, ok = false, matched = emptyList(), nextPollDelayMs = wait)
         }
 
+        // Endpoints that could not be reached at all in this poll. Whether that is their fault or
+        // the phone's is only known once another endpoint has (or has not) answered.
+        val unreachable = mutableListOf<Boolean>()
+        var anyReply = false
+
         for (primary in attempts) {
             val base = if (primary) primaryBaseUrl else fallbackBaseUrl!!
             val url = buildUrl(base, lat, lon, radiusNm)
@@ -214,14 +229,16 @@ class AdsbAircraftClient(
             val response = try {
                 http.get(url, headers)
             } catch (e: IOException) {
-                onFailure(primary, nowMs, null)
+                unreachable += primary
                 lastStatus = STATUS_OFFLINE
                 continue
             } catch (e: RuntimeException) {
-                onFailure(primary, nowMs, null)
+                unreachable += primary
                 lastStatus = STATUS_OFFLINE
                 continue
             }
+            anyReply = true
+            val receivedMs = clock?.invoke() ?: nowMs
             when {
                 response.code == 200 -> {
                     val parsed = runCatching { AdsbJsonParser.parse(response.body) }.getOrNull()
@@ -231,10 +248,12 @@ class AdsbAircraftClient(
                         continue
                     }
                     onSuccess(primary)
+                    // The network works, so an endpoint that did not answer is itself down.
+                    unreachable.forEach { onFailure(it, nowMs, null) }
                     val usable = filterUsable(parsed.aircraft, maxAltitudeFt)
                     val matched = usable.mapNotNull { ac ->
                         PoliceAircraftMatcher.match(ac, catalog, maxAltitudeFt)?.let { m ->
-                            MatchedAircraft(ac, m, nowMs - ((ac.seenPosSec ?: ac.seenSec ?: 0.0) * 1000.0).toLong())
+                            MatchedAircraft(ac, m, receivedMs - ((ac.seenPosSec ?: ac.seenSec ?: 0.0) * 1000.0).toLong())
                         }
                     }
                     return AdsbPollResult(
@@ -265,6 +284,11 @@ class AdsbAircraftClient(
                 }
             }
         }
+        if (!anyReply) {
+            // Nothing answered: the phone is offline or between networks. No backoff, flat retry.
+            return AdsbPollResult(STATUS_OFFLINE, ok = false, matched = emptyList(), nextPollDelayMs = LOCAL_RETRY_MS)
+        }
+        unreachable.forEach { onFailure(it, nowMs, null) }
         return AdsbPollResult(lastStatus, ok = false, matched = emptyList(), nextPollDelayMs = retryDelayMs(nowMs))
     }
 
@@ -320,6 +344,8 @@ class AdsbAircraftClient(
                 result.nextPollDelayMs
             }
         const val MIN_RETRY_MS = 15_000L
+        /** Retry after a poll in which no endpoint could be reached (the phone's own connection). */
+        const val LOCAL_RETRY_MS = 20_000L
         const val MAX_BACKOFF_MS = 10 * 60_000L
         const val MAX_SEEN_SEC = 60.0
         const val NM_PER_MILE = 0.868976

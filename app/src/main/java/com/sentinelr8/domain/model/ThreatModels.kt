@@ -389,6 +389,11 @@ data class SentinelHudState(
     val currentLongitude: Double? = null,
     /** Wall-clock time of the last accepted location fix, or null if none yet. */
     val locationTimestampMs: Long? = null,
+    /**
+     * There was a GPS fix but none for the last 10 s (tunnel, garage): speed, heading and
+     * distances on screen are from the last fix. False before the first fix.
+     */
+    val gpsStale: Boolean = false,
     /** System Location toggle state; BLE/Wi-Fi scans return nothing when it is off. */
     val locationServicesEnabled: Boolean = true,
     val bleScreenOffFilteredMode: Boolean = false,

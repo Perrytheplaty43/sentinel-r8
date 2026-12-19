@@ -47,6 +47,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,6 +119,10 @@ fun RadarMapScreen(
     var showCrowd by remember { mutableStateOf(true) }
     var showAir by remember { mutableStateOf(true) }
     var hasAutoCentered by remember { mutableStateOf(false) }
+    // Follow mode: the map keeps the car centred until the driver drags it; the recenter button
+    // turns it back on. Without it the car drove off the edge of the map within a minute.
+    var followCar by rememberSaveable { mutableStateOf(true) }
+    val lastFollowed = remember { arrayOfNulls<GeoPoint>(1) }
     var offlineStatus by remember { mutableStateOf<String?>(null) }
     var fallbackLocation by remember { mutableStateOf(resolveBestLastKnownLocation(context)) }
 
@@ -145,6 +150,30 @@ fun RadarMapScreen(
         }
     }
     val layers = remember(mapView) { MapLayers(context, mapView) }
+
+    DisposableEffect(mapView) {
+        val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        mapView.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = ev.x
+                    downY = ev.y
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    // A one-finger drag past the touch slop is a pan; taps and pinch-zoom keep following.
+                    if (ev.pointerCount == 1 &&
+                        (kotlin.math.abs(ev.x - downX) > slop || kotlin.math.abs(ev.y - downY) > slop)
+                    ) {
+                        followCar = false
+                    }
+                }
+            }
+            false
+        }
+        onDispose { mapView.setOnTouchListener(null) }
+    }
 
     LaunchedEffect(Unit) {
         if (hudState.currentLatitude == null) {
@@ -187,6 +216,14 @@ fun RadarMapScreen(
                     view.controller.setCenter(GeoPoint(effectiveLat, effectiveLon))
                     view.controller.setZoom(15.0)
                     hasAutoCentered = true
+                }
+                if (followCar && hasAutoCentered && effectiveLat != null && effectiveLon != null) {
+                    val prev = lastFollowed[0]
+                    if (prev == null || prev.latitude != effectiveLat || prev.longitude != effectiveLon) {
+                        val point = GeoPoint(effectiveLat, effectiveLon)
+                        lastFollowed[0] = point
+                        view.controller.setCenter(point)
+                    }
                 }
 
                 layers.render(
@@ -290,6 +327,8 @@ fun RadarMapScreen(
         // Recenter on car FAB
         FloatingActionButton(
             onClick = {
+                followCar = true
+                lastFollowed[0] = null
                 val lat = effectiveLat
                 val lon = effectiveLon
                 if (lat != null && lon != null) {
@@ -316,11 +355,11 @@ fun RadarMapScreen(
                 .size(48.dp),
             shape = CircleShape,
             containerColor = SentinelColors.ElevatedCard,
-            contentColor = SentinelColors.FixedAlprCyan
+            contentColor = if (followCar) SentinelColors.FixedAlprCyan else SentinelColors.TextMuted
         ) {
             Icon(
                 imageVector = Icons.Rounded.MyLocation,
-                contentDescription = "Recenter on vehicle"
+                contentDescription = if (followCar) "Following vehicle" else "Recenter and follow vehicle"
             )
         }
     }

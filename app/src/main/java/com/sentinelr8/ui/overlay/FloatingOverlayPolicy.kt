@@ -107,7 +107,8 @@ object FloatingOverlayPolicy {
             isMuted = threat.isMuted || masterMuted ||
                 (threat.source == SignalSource.UNIDEN_R8 && R8MuteCodes.isHardwareMuted(threat.r8MuteCode)),
             isAlert = true,
-            threatId = threat.macOrId
+            // The key Sentinel's mute uses: the radio id, or band plus frequency for an R8 alert.
+            threatId = com.sentinelr8.engine.intelligence.ThreatFusionEngine.muteKey(threat)
         )
     }
 

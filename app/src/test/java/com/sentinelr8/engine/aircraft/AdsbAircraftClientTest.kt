@@ -228,4 +228,63 @@ class AdsbAircraftClientTest {
         assertEquals(AdsbAircraftClient.MIN_RETRY_MS, AdsbAircraftClient.backoffMs(1, 1))
         assertEquals(AdsbAircraftClient.MAX_BACKOFF_MS, AdsbAircraftClient.backoffMs(1, 86_400))
     }
+
+    @Test
+    fun aLocalNetworkFailureIsNotTreatedAsARateLimit() {
+        // Field bug: a Wi-Fi to cellular handover made both endpoints throw, both were backed off
+        // exponentially, and aircraft detection stayed off for minutes after the signal returned.
+        var online = false
+        val http = FakeHttp { _, _ -> if (online) AdsbHttpResponse(200, liveJson) else throw IOException("no route to host") }
+        val c = client(http)
+        repeat(6) { i ->
+            val r = c.poll(47.61, -122.33, 15.0, 8000, "", catalog, i * AdsbAircraftClient.LOCAL_RETRY_MS)
+            assertFalse(r.ok)
+            assertEquals(AdsbAircraftClient.STATUS_OFFLINE, r.status)
+            assertEquals("Flat retry, never growing", AdsbAircraftClient.LOCAL_RETRY_MS, r.nextPollDelayMs)
+        }
+        assertEquals("Both endpoints are tried on every poll: nothing was backed off", 12, http.calls.size)
+
+        online = true
+        val back = c.poll(47.61, -122.33, 15.0, 8000, "", catalog, 6 * AdsbAircraftClient.LOCAL_RETRY_MS)
+        assertTrue("Works on the first poll after the connection returns", back.ok)
+        assertEquals(AdsbAircraftClient.STATUS_OK, back.status)
+    }
+
+    @Test
+    fun aRateLimitStillBacksOffUnlikeALocalFailure() {
+        val http = FakeHttp { _, _ -> AdsbHttpResponse(429, "", retryAfterSec = 300) }
+        val c = client(http)
+        val first = c.poll(47.61, -122.33, 15.0, 8000, "", catalog, 0L)
+        assertEquals(AdsbAircraftClient.STATUS_RATE_LIMITED, first.status)
+        assertTrue("The servers answered: honour their backoff", first.nextPollDelayMs > AdsbAircraftClient.LOCAL_RETRY_MS)
+        val calls = http.calls.size
+        c.poll(47.61, -122.33, 15.0, 8000, "", catalog, AdsbAircraftClient.LOCAL_RETRY_MS)
+        assertEquals("No request while backed off", calls, http.calls.size)
+    }
+
+    @Test
+    fun anEndpointThatIsDownWhileTheOtherAnswersIsBackedOff() {
+        val http = FakeHttp { url, _ ->
+            if (url.contains("adsb.lol")) throw IOException("connection refused") else AdsbHttpResponse(200, liveJson)
+        }
+        val c = client(http)
+        val first = c.poll(47.61, -122.33, 15.0, 8000, "", catalog, 0L)
+        assertTrue(first.ok)
+        assertEquals(AdsbAircraftClient.STATUS_OK_FALLBACK, first.status)
+        assertEquals(2, http.calls.size)
+        // The network works, so the primary itself is down: it is skipped on the next poll.
+        val second = c.poll(47.61, -122.33, 15.0, 8000, "", catalog, AdsbAircraftClient.POLL_INTERVAL_MS)
+        assertTrue(second.ok)
+        assertEquals(3, http.calls.size)
+        assertFalse(http.calls.last().first.contains("adsb.lol"))
+    }
+
+    @Test
+    fun positionsAreDatedFromWhenTheReplyArrived() {
+        val requestStarted = 1_797_470_891_500L
+        val replyArrived = requestStarted + 4_000L
+        val c = AdsbAircraftClient(http = FakeHttp { _, _ -> AdsbHttpResponse(200, liveJson) }, clock = { replyArrived })
+        val m = c.poll(47.61, -122.33, 15.0, 8000, "", catalog, requestStarted).matched.single()
+        assertEquals(replyArrived - 2_000L, m.positionTimeMs)
+    }
 }

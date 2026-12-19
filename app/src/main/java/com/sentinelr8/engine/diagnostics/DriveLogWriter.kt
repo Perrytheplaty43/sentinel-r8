@@ -109,46 +109,91 @@ class DriveLogThrottle(
 }
 
 /**
+ * Which drive logs to delete so the folder stays bounded (pure, unit tested). Nothing used to
+ * delete them: a log of every Wi-Fi result and BLE device grows without limit.
+ *
+ * Keeps the newest [keepFiles] daily files, then drops the oldest of those while the total is over
+ * [maxTotalBytes]. The newest file is never deleted.
+ */
+object DriveLogRetention {
+    const val KEEP_FILES = 14
+    const val MAX_TOTAL_BYTES = 200L * 1024 * 1024
+
+    /** @param files name to size in bytes. Names sort by date (`drive-yyyyMMdd.csv`). */
+    fun filesToDelete(
+        files: List<Pair<String, Long>>,
+        keepFiles: Int = KEEP_FILES,
+        maxTotalBytes: Long = MAX_TOTAL_BYTES
+    ): List<String> {
+        val newestFirst = files.sortedByDescending { it.first }
+        val keep = newestFirst.take(keepFiles.coerceAtLeast(1)).toMutableList()
+        val delete = newestFirst.drop(keepFiles.coerceAtLeast(1)).map { it.first }.toMutableList()
+        while (keep.size > 1 && keep.sumOf { it.second } > maxTotalBytes) {
+            delete += keep.removeAt(keep.size - 1).first
+        }
+        return delete
+    }
+}
+
+/**
  * Appends drive-log lines to files/drive_logs/drive-yyyyMMdd.csv on an IO coroutine. Lines are
- * queued (dropping the oldest if the disk falls behind) so the scan hot path never blocks.
+ * queued (dropping the oldest if the disk falls behind) so the scan hot path never blocks. Old
+ * logs are pruned at start ([DriveLogRetention]); on stop the queued tail is written out before
+ * the file is closed.
  */
 class DriveLogWriter(private val dir: File) {
     private val queue = Channel<String>(capacity = 8_192, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    private var job: Job? = null
+    @Volatile private var job: Job? = null
+    /** The writer that was stopped last; a new one waits for it to finish its tail. */
+    @Volatile private var previousJob: Job? = null
 
     val isRunning: Boolean get() = job?.isActive == true
 
+    @Synchronized
     fun start(scope: CoroutineScope) {
         if (isRunning) return
+        val previous = previousJob
         job = scope.launch(Dispatchers.IO) {
             var writer: BufferedWriter? = null
             var currentName: String? = null
+
+            fun write(line: String) {
+                val name = DriveLogFormat.fileNameFor(System.currentTimeMillis())
+                if (name != currentName) {
+                    writer?.close()
+                    dir.mkdirs()
+                    val file = File(dir, name)
+                    val isNew = !file.exists() || file.length() == 0L
+                    writer = BufferedWriter(FileWriter(file, true))
+                    if (isNew) {
+                        writer?.write(DriveLogFormat.HEADER)
+                        writer?.newLine()
+                    }
+                    currentName = name
+                }
+                writer?.write(line)
+                writer?.newLine()
+            }
+
             try {
+                previous?.join()
+                runCatching { prune() }.onFailure { Log.w(TAG, "Drive log prune failed", it) }
                 while (true) {
                     val line = withTimeoutOrNull(FLUSH_INTERVAL_MS) { queue.receive() }
                     if (line == null) {
                         writer?.flush()
                         continue
                     }
-                    val name = DriveLogFormat.fileNameFor(System.currentTimeMillis())
-                    if (name != currentName) {
-                        writer?.close()
-                        dir.mkdirs()
-                        val file = File(dir, name)
-                        val isNew = !file.exists() || file.length() == 0L
-                        writer = BufferedWriter(FileWriter(file, true))
-                        if (isNew) {
-                            writer.write(DriveLogFormat.HEADER)
-                            writer.newLine()
-                        }
-                        currentName = name
-                    }
-                    writer?.write(line)
-                    writer?.newLine()
+                    write(line)
                 }
             } catch (t: Throwable) {
                 if (t !is kotlinx.coroutines.CancellationException) Log.w(TAG, "Drive log writer stopped", t)
             } finally {
+                // Stopped: the last seconds of the drive are still queued. Plain file writes, so
+                // this runs to the end even though the coroutine is cancelled.
+                runCatching {
+                    while (true) write(queue.tryReceive().getOrNull() ?: break)
+                }
                 runCatching { writer?.flush() }
                 runCatching { writer?.close() }
             }
@@ -159,17 +204,39 @@ class DriveLogWriter(private val dir: File) {
         if (isRunning) queue.trySend(line)
     }
 
+    @Synchronized
     fun stop() {
-        job?.cancel()
+        val running = job ?: return
+        previousJob = running
         job = null
+        running.cancel()
+    }
+
+    /** Stops the writer, waits for it to close its file, and deletes every drive log. */
+    suspend fun deleteAll(): Int {
+        stop()
+        previousJob?.join()
+        return deleteAllIn(dir)
+    }
+
+    private fun prune() {
+        val files = logFiles(dir)
+        val doomed = DriveLogRetention.filesToDelete(files.map { it.name to it.length() }).toSet()
+        files.filter { it.name in doomed }.forEach { it.delete() }
     }
 
     /** Newest drive log file, if any. */
-    fun latestFile(): File? = dir.listFiles { f -> f.isFile && f.name.endsWith(".csv") }?.maxByOrNull { it.name }
+    fun latestFile(): File? = logFiles(dir).maxByOrNull { it.name }
 
     companion object {
         private const val TAG = "DriveLogWriter"
         private const val FLUSH_INTERVAL_MS = 2_000L
         const val DIR_NAME = "drive_logs"
+
+        fun logFiles(dir: File): List<File> =
+            dir.listFiles { f -> f.isFile && f.name.endsWith(".csv") }?.toList().orEmpty()
+
+        /** Deletes every drive log in [dir]; returns how many files were removed. */
+        fun deleteAllIn(dir: File): Int = logFiles(dir).count { it.delete() }
     }
 }

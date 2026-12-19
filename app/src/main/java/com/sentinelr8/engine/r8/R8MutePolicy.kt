@@ -135,6 +135,19 @@ object R8MutePolicy {
         return R8MuteDecision.Send(priority, key)
     }
 
+    /**
+     * Of several alerts that all want muting (every locked-out R8 alert), the index of the one the
+     * R8 is sounding now, its priority slot: the only one [decide] can accept. Falls back to the
+     * first when the frame is unknown or names none of them, so [decide] still gets to say why not.
+     * -1 for an empty list.
+     */
+    fun priorityTargetIndex(targets: List<R8MuteTarget>, frame: UnidenR8PacketParser.R8Frame?): Int {
+        if (targets.isEmpty()) return -1
+        val priority = frame?.takeIf { it.isValid && it.isSlotFormat }?.slots?.firstOrNull() ?: return 0
+        val i = targets.indexOfFirst { matches(priority, it) }
+        return if (i >= 0) i else 0
+    }
+
     fun matches(slot: UnidenR8PacketParser.R8Slot, target: R8MuteTarget): Boolean {
         if (!slot.band.equals(target.band, ignoreCase = true)) return false
         val a = slot.frequencyGhz

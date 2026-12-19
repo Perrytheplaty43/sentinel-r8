@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,7 +84,7 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
     val sightingCount by remember { SentinelApp.repository.observeSightingCount() }
         .collectAsState(initial = 0)
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showExportMenu by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
 

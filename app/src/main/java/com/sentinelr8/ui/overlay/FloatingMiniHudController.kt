@@ -52,7 +52,22 @@ class FloatingMiniHudController(context: Context) {
 
     val isAttached: Boolean get() = root != null
 
-    fun hasPermission(): Boolean = runCatching { Settings.canDrawOverlays(ctx) }.getOrDefault(false)
+    private var permissionCheckedAtMs = 0L
+    private var permissionGranted = false
+
+    /**
+     * Whether the overlay permission is granted. The check is a binder call and [update] runs on
+     * every HUD change (several a second during an alert), so the answer is reused for a few
+     * seconds; [fresh] asks again, as does a failed attach.
+     */
+    fun hasPermission(fresh: Boolean = false): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (fresh || permissionCheckedAtMs == 0L || now - permissionCheckedAtMs >= PERMISSION_RECHECK_MS) {
+            permissionGranted = runCatching { Settings.canDrawOverlays(ctx) }.getOrDefault(false)
+            permissionCheckedAtMs = now
+        }
+        return permissionGranted
+    }
 
     /** Shows, refreshes or hides the overlay for the current state. Main thread only. */
     fun update(hud: SentinelHudState, appInForeground: Boolean) {
@@ -87,7 +102,7 @@ class FloatingMiniHudController(context: Context) {
     }
 
     private fun attach(x: Int, y: Int): Boolean {
-        if (!hasPermission()) return false
+        if (!hasPermission(fresh = true)) return false
         val view = buildView()
         val (w, h) = dp(VIEW_W_DP) to dp(VIEW_H_DP)
         val (screenW, screenH) = screenSize()
@@ -110,6 +125,7 @@ class FloatingMiniHudController(context: Context) {
             true
         } catch (t: Throwable) {
             Log.w(TAG, "Overlay attach failed", t)
+            permissionCheckedAtMs = 0L
             barViews.clear()
             false
         }
@@ -236,7 +252,8 @@ class FloatingMiniHudController(context: Context) {
         val model = lastModel
         val id = model?.threatId
         if (model != null && model.isAlert && id != null) {
-            if (SentinelServiceController.hudState.value.topThreat?.takeIf { it.macOrId == id }?.isMuted == true) {
+            if (SentinelServiceController.hudState.value.topThreat
+                    ?.takeIf { com.sentinelr8.engine.intelligence.ThreatFusionEngine.muteKey(it) == id }?.isMuted == true) {
                 SentinelServiceController.toggleThreatMute(id)
             } else {
                 SentinelServiceController.muteThreatTemporarily(id)
@@ -249,7 +266,7 @@ class FloatingMiniHudController(context: Context) {
     /** Long press on MUTE for a router alert: "not police (bus / fleet)", same as the HUD bus button. */
     private fun onMuteLongPressed(): Boolean {
         val top = SentinelServiceController.hudState.value.topThreat ?: return false
-        if (top.macOrId != lastModel?.threatId) return false
+        if (com.sentinelr8.engine.intelligence.ThreatFusionEngine.muteKey(top) != lastModel?.threatId) return false
         if (!SentinelServiceController.markSsidNotPolice(top)) return false
         android.widget.Toast.makeText(ctx, "\"${top.observedName}\" won't alert again", android.widget.Toast.LENGTH_SHORT).show()
         return true
@@ -347,6 +364,7 @@ class FloatingMiniHudController(context: Context) {
 
     companion object {
         private const val TAG = "FloatingMiniHud"
+        private const val PERMISSION_RECHECK_MS = 5_000L
         const val VIEW_W_DP = 240
         const val VIEW_H_DP = 70
         private const val TEXT_PRIMARY = 0xFFF3F4F6.toInt()

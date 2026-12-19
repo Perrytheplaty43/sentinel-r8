@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -108,7 +109,8 @@ private fun SentinelRootApp(
 ) {
     val context = LocalContext.current
     val hudState by SentinelServiceController.hudState.collectAsStateWithLifecycle()
-    var selectedTab by remember { mutableStateOf(SentinelTab.HUD) }
+    // Saveable: rotating a dash-mounted phone must not throw the driver back to the HUD tab.
+    var selectedTab by rememberSaveable { mutableStateOf(SentinelTab.HUD) }
     var pendingStartAfterPermission by remember { mutableStateOf(false) }
     var permissionProblem by remember { mutableStateOf<String?>(null) }
 
@@ -163,8 +165,10 @@ private fun SentinelRootApp(
         }
     }
 
-    // Keep OLED screen awake while actively scanning on the HUD tab
-    val shouldKeepScreenOn = hudState.isScanning && selectedTab == SentinelTab.HUD
+    // Keep the screen awake while scanning on the two driving screens. With the screen off, BLE
+    // drops to its reduced filtered scan, so the Map tab timing out cost detection too.
+    val shouldKeepScreenOn = hudState.isScanning &&
+        (selectedTab == SentinelTab.HUD || selectedTab == SentinelTab.MAP)
     LaunchedEffect(shouldKeepScreenOn) {
         onKeepScreenOnChanged(shouldKeepScreenOn)
     }

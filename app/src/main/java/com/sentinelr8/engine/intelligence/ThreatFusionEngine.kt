@@ -27,6 +27,12 @@ data class FusionSnapshot(
     val activeThreats: List<DetectedThreat>,
     val topThreat: DetectedThreat?,
     val quietRideActive: Boolean,
+    /**
+     * The threat Sentinel's own audio follows: the best candidate that is not a Uniden R8 alert.
+     * The R8 beeps for itself, so while it alerts (often for minutes on a K-band false) the phone
+     * keeps announcing the next threat down instead of going silent. Equals [topThreat] otherwise.
+     */
+    val topAudibleThreat: DetectedThreat? = topThreat,
     /** ADS-B police aircraft with the user's temporary mute applied (kept apart from [activeThreats], like crowd reports). */
     val aircraftAlerts: List<DetectedThreat> = emptyList()
 )
@@ -634,7 +640,8 @@ class ThreatFusionEngine(
         val normalizedR8 = r8Alerts.map { alert ->
             alert.copy(
                 isLockedOut = isR8AlertLockedOut(alert, lockouts, currentLat, currentLng),
-                isMuted = isTemporarilyMuted(alert.macOrId, nowMs)
+                // Band plus frequency: muting one Ka alert leaves another Ka frequency live.
+                isMuted = isTemporarilyMuted(muteKey(alert), nowMs)
             )
         }
 
@@ -642,7 +649,7 @@ class ThreatFusionEngine(
             val t = sim.threat
             t.copy(
                 isLockedOut = isThreatLockedOut(t.macOrId, lockouts, currentLat, currentLng),
-                isMuted = isTemporarilyMuted(t.macOrId, nowMs)
+                isMuted = isTemporarilyMuted(muteKey(t), nowMs)
             )
         }
 
@@ -674,6 +681,7 @@ class ThreatFusionEngine(
             activeThreats = combinedActive,
             topThreat = allCandidates.firstOrNull(),
             quietRideActive = quietRideActive,
+            topAudibleThreat = allCandidates.firstOrNull { it.source != SignalSource.UNIDEN_R8 },
             aircraftAlerts = normalizedAircraft
         )
     }
@@ -964,6 +972,17 @@ class ThreatFusionEngine(
             if (scoreDiff != 0) return@Comparator scoreDiff
             b.smoothedRssi.compareTo(a.smoothedRssi)
         }
+
+        /**
+         * Key for Sentinel's own temporary mute. A radio is muted by its id; a Uniden R8 alert by
+         * band plus frequency (`R8:KA@34.700`), so one muted alert does not hide the whole band.
+         */
+        fun muteKey(t: DetectedThreat): String =
+            if (t.source == SignalSource.UNIDEN_R8) {
+                R8LockoutKey.forAlert(t.macOrId, t.r8FrequencyGhz)
+            } else {
+                t.macOrId
+            }
 
         /** HUD ordering: same priority, but locked-out / muted entries sink to the bottom. */
         val HUD_DISPLAY_COMPARATOR: Comparator<DetectedThreat> =

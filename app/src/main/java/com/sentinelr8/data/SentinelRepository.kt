@@ -93,6 +93,17 @@ class SentinelRepository(context: Context) {
         database.sightingDao().clearAll()
     }
 
+    /**
+     * Bounds the sightings table: drops rows older than 90 days that are also outside the newest
+     * 10,000 (see [com.sentinelr8.data.db.SightingDao.PRUNE_SQL]). Returns the rows deleted.
+     */
+    suspend fun pruneOldSightings(nowMs: Long = System.currentTimeMillis()): Int = withContext(Dispatchers.IO) {
+        database.sightingDao().pruneOld(
+            cutoffMs = nowMs - com.sentinelr8.data.db.SightingDao.RETENTION_MS,
+            keepRows = com.sentinelr8.data.db.SightingDao.RETENTION_MIN_ROWS
+        )
+    }
+
     suspend fun getKnownFixedSightings(): List<SightingRecord> = withContext(Dispatchers.IO) {
         database.sightingDao().getGeolocatedFixedCandidates().map { it.toDomain() }
     }
@@ -170,7 +181,29 @@ class SentinelRepository(context: Context) {
         dir.listFiles()?.forEach { it.delete() }
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val file = File(dir, "sentinel-sightings-$stamp.${if (asJson) "json" else "csv"}")
-        file.writeText(if (asJson) exportSightingsJson() else exportSightingsCsv())
+        // Page by page: the whole history never has to fit in memory as one String.
+        val dao = database.sightingDao()
+        file.bufferedWriter().use { out ->
+            out.write(if (asJson) "[" else CSV_HEADER + "\n")
+            var offset = 0
+            var first = true
+            while (true) {
+                val page = dao.getPage(EXPORT_PAGE_ROWS, offset).map { it.toDomain() }
+                if (page.isEmpty()) break
+                for (r in page) {
+                    if (asJson) {
+                        if (!first) out.write(",")
+                        out.write(json.encodeToString(r))
+                    } else {
+                        out.write(csvRow(r))
+                    }
+                    first = false
+                }
+                offset += page.size
+                if (page.size < EXPORT_PAGE_ROWS) break
+            }
+            if (asJson) out.write("]")
+        }
         file
     }
 
@@ -440,10 +473,21 @@ class SentinelRepository(context: Context) {
         private fun splitCsv(raw: String): List<String> =
             raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
+        const val CSV_HEADER =
+            "id,timestampMs,macOrId,label,vendor,category,confidence,source,peakRssi,latitude,longitude,speedMph,observedName,ruleId,matchEvidence"
+        private const val EXPORT_PAGE_ROWS = 2_000
+
         fun buildCsv(records: List<SightingRecord>): String {
             val sb = StringBuilder()
-            sb.appendLine("id,timestampMs,macOrId,label,vendor,category,confidence,source,peakRssi,latitude,longitude,speedMph,observedName,ruleId,matchEvidence")
-            for (r in records) {
+            sb.appendLine(CSV_HEADER)
+            for (r in records) sb.append(csvRow(r))
+            return sb.toString()
+        }
+
+        /** One CSV line for [r], newline included. */
+        fun csvRow(r: SightingRecord): String {
+            val sb = StringBuilder()
+            run {
                 sb.append(r.id).append(',')
                 sb.append(r.timestampMs).append(',')
                 sb.append(csvCell(r.macOrId)).append(',')

@@ -801,6 +801,29 @@ fun SettingsAndSignaturesScreen(
                         Text("CAPTURE RAW RF", style = SentinelTextStyles.PillLabel)
                     }
                 }
+                var driveLogBytes by remember { mutableStateOf(SentinelServiceController.driveLogBytes(context)) }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        enabled = driveLogBytes > 0L,
+                        onClick = {
+                            scope.launch {
+                                val removed = runCatching { SentinelServiceController.deleteDriveLogs(context) }.getOrDefault(0)
+                                driveLogBytes = SentinelServiceController.driveLogBytes(context)
+                                Toast.makeText(context, "Deleted $removed drive log file(s)", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    ) {
+                        Text("DELETE DRIVE LOGS", style = SentinelTextStyles.PillLabel)
+                    }
+                    Text(
+                        text = "${"%.1f".format(driveLogBytes / (1024.0 * 1024.0))} MB on this phone. Kept: newest 14 days, 200 MB at most.",
+                        style = SentinelTextStyles.TelemetryMonoSmall,
+                        color = SentinelColors.TextMuted
+                    )
+                }
                 Text(
                     text = "CAPTURE RAW RF saves the last 15 s of every BLE packet (MAC, name, UUIDs, manufacturer bytes) and Wi-Fi result (BSSID, SSID, frequency, vendor IEs). Tap it right after passing a patrol car.",
                     style = SentinelTextStyles.TelemetryMonoSmall,

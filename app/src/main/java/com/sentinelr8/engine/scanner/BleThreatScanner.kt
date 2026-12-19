@@ -61,7 +61,14 @@ class BleThreatScanner(
 
     private var scanner: BluetoothLeScanner? = null
     private var activeCallback: ScanCallback? = null
-    private var onObservation: ((RawSignalObservation) -> Unit)? = null
+    @Volatile private var onObservation: ((RawSignalObservation) -> Unit)? = null
+
+    /**
+     * Advertisements are parsed here, not on the main thread: in dense traffic the UUID strings,
+     * lists and raw-capture records built per packet competed with the HUD for the UI thread.
+     * Ordered and lossless, so the Raw RF Capture buffer still sees every packet.
+     */
+    private val parser = LosslessSerialWorker("SentinelBleParse")
 
     /** Optional raw-packet tap for the "Capture Nearby Raw RF" diagnostic (every packet, unfiltered). */
     @Volatile
@@ -72,7 +79,7 @@ class BleThreatScanner(
     private var retryAttempt = 0
     private var screenOffFilters: List<ScanFilter>? = null
     private var screenOn = true
-    private var canReadDeviceName = false
+    @Volatile private var canReadDeviceName = false
     private val recentStartsMs = ArrayDeque<Long>()
     private var btStateReceiver: BroadcastReceiver? = null
     private val startRunnable = Runnable { startNow() }
@@ -335,8 +342,17 @@ class BleThreatScanner(
         return builder.build()
     }
 
-    @SuppressLint("MissingPermission")
+    /** Main thread (scan callback): count the packet, stamp its arrival, hand it to the parser. */
     private fun emitResult(result: ScanResult) {
+        if (onObservation == null) return
+        packetCount++
+        val receivedMs = System.currentTimeMillis()
+        parser.submit { parseAndEmit(result, receivedMs) }
+    }
+
+    /** Parser thread. [receivedMs] is when the packet arrived, not when it was parsed. */
+    @SuppressLint("MissingPermission")
+    private fun parseAndEmit(result: ScanResult, receivedMs: Long) {
         val callback = onObservation ?: return
         val device = result.device ?: return
         val mac = device.address?.uppercase(Locale.US) ?: return
@@ -397,9 +413,10 @@ class BleThreatScanner(
             null
         }
 
-        packetCount++
         rawSink?.let { sink ->
-            runCatching { sink(buildRawRecord(result, mac, resolvedName, isRandom, txPowerDbm, phyType, serviceUuids)) }
+            runCatching {
+                sink(buildRawRecord(result, mac, resolvedName, isRandom, txPowerDbm, phyType, serviceUuids, receivedMs))
+            }
         }
         callback(
             RawSignalObservation(
@@ -410,7 +427,7 @@ class BleThreatScanner(
                 serviceUuids = serviceUuids,
                 manufacturerIds = manufacturerIds,
                 frequencyMhz = null,
-                timestampMs = System.currentTimeMillis(),
+                timestampMs = receivedMs,
                 isRandomAddress = isRandom,
                 txPowerDbm = txPowerDbm,
                 phyType = phyType,
@@ -426,7 +443,8 @@ class BleThreatScanner(
         isRandom: Boolean,
         txPowerDbm: Int?,
         phyType: Int?,
-        serviceUuids: List<String>
+        serviceUuids: List<String>,
+        receivedMs: Long
     ): RawBleRecord {
         val record = result.scanRecord
         val mfg = buildList {
@@ -438,7 +456,7 @@ class BleThreatScanner(
         }.orEmpty()
         val connectable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) result.isConnectable else null
         return RawBleRecord(
-            tsMs = System.currentTimeMillis(),
+            tsMs = receivedMs,
             address = mac,
             rssi = result.rssi,
             name = name,

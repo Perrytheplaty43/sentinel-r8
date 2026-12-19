@@ -329,13 +329,29 @@ object SignatureMatcher {
     private const val CACHE_SIZE = 4096
     private val lock = Any()
     private var compiledFor: List<SignatureRule>? = null
-    private var civilianFor: Set<String> = emptySet()
     private var compiled: List<CompiledRule> = emptyList()
-    private val resultCache = object : LinkedHashMap<String, Any>(CACHE_SIZE, 0.75f, true) {
+
+    private class ResultCache : LinkedHashMap<String, Any>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>?): Boolean =
             size > CACHE_SIZE
     }
+
+    /**
+     * Match results, one cache per "not police" SSID set. The set is part of the key: callers
+     * with different sets (the fusion engine with the driver's list, a diagnostic caller with none)
+     * used to share one cache that was cleared whenever the set changed, so on every packet.
+     */
+    private val resultCaches = object : LinkedHashMap<Set<String>, ResultCache>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Set<String>, ResultCache>?): Boolean =
+            size > MAX_CIVILIAN_SETS
+    }
+    private const val MAX_CIVILIAN_SETS = 2
     private val NO_MATCH = Any()
+
+    /** Test hook: how many times a result had to be computed instead of read from the cache. */
+    @Volatile
+    internal var cacheMisses: Long = 0L
+        private set
 
     fun isSourceCompatible(source: SignalSource, category: ThreatCategory): Boolean {
         if (source == SignalSource.CROWD || source == SignalSource.LOCAL_MAP || source == SignalSource.UNIDEN_R8 ||
@@ -353,7 +369,7 @@ object SignatureMatcher {
 
     /** Drops cached match results (memory pressure); they are rebuilt on demand. */
     fun trimCache() {
-        synchronized(lock) { resultCache.clear() }
+        synchronized(lock) { resultCaches.clear() }
     }
 
     /** Back-compatible convenience: returns only the winning rule. */
@@ -378,19 +394,17 @@ object SignatureMatcher {
 
         val key = cacheKey(observation)
         synchronized(lock) {
-            if (civilianFor != userCivilianSsids) {
-                civilianFor = userCivilianSsids
-                resultCache.clear()
-            }
             if (compiledFor !== rules) {
                 compiled = rules.map { compile(it) }
                 compiledFor = rules
-                resultCache.clear()
+                resultCaches.clear()
             }
+            val resultCache = resultCaches.getOrPut(userCivilianSsids) { ResultCache() }
             val cached = resultCache[key]
             if (cached != null) {
                 return if (cached === NO_MATCH) null else cached as MatchResult
             }
+            cacheMisses++
             val result = computeMatch(observation, compiled, userCivilianSsids)
             resultCache[key] = result ?: NO_MATCH
             return result

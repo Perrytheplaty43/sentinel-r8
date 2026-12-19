@@ -62,12 +62,16 @@ class SentinelAudioEngine(
     @Volatile private var nextBeepAtMs = 0L
     @Volatile private var viaCarAudio = true
     @Volatile private var alertVolume = 0.85f
-    private val speechHoldsFocus = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** Bumped whenever speech is stopped, so a callout scheduled before the stop is not spoken. */
+    @Volatile private var speechEpoch = 0
 
     private val focusHolders = AtomicInteger(0)
     private var activeFocusRequest: AudioFocusRequest? = null
     private var session: ToneSession? = null
     private var tts: TextToSpeech? = null
+
+    /** One focus reference for all scheduled / playing callouts, however many overlap. */
+    private val speechGate = SpeechFocusGate(acquireFocus = { acquireFocus() }, releaseFocus = { releaseFocus() })
 
     private val pcmCache = HashMap<Pair<ThreatCategory, Boolean>, ShortArray>()
 
@@ -91,12 +95,15 @@ class SentinelAudioEngine(
                     tts?.setAudioAttributes(attributesFor(viaCarAudio, speech = true))
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) = Unit
-                        override fun onDone(utteranceId: String?) = onSpeechFinished()
+                        override fun onDone(utteranceId: String?) = onUtteranceFinished(utteranceId)
 
                         @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) = onSpeechFinished()
+                        override fun onError(utteranceId: String?) = onUtteranceFinished(utteranceId)
 
-                        override fun onError(utteranceId: String?, errorCode: Int) = onSpeechFinished()
+                        override fun onError(utteranceId: String?, errorCode: Int) = onUtteranceFinished(utteranceId)
+
+                        override fun onStop(utteranceId: String?, interrupted: Boolean) =
+                            onUtteranceFinished(utteranceId)
                     })
                     ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
                         result != TextToSpeech.LANG_NOT_SUPPORTED
@@ -130,12 +137,17 @@ class SentinelAudioEngine(
             if (isInCall()) {
                 endSession()
                 stopSpeech()
+            } else if (settings.masterMuted && speaking) {
+                // Master Mute silences the sentence being spoken, not only the next one.
+                stopSpeech()
             }
             return
         }
         latest = threat
         if (speaking && SystemClock.elapsedRealtime() - speakingSinceMs > MAX_SPEECH_MS) {
-            onSpeechFinished()
+            // The speech engine never reported back: stop waiting for it.
+            speechGate.endAll()
+            markSpeechIdle()
         }
 
         if (policy.shouldAnnounce(threat, nowMs) && nowMs - lastGlobalVoiceMs >= GLOBAL_VOICE_SPACING_MS) {
@@ -149,12 +161,10 @@ class SentinelAudioEngine(
             val chime = pcmFor(threat.category, shortPulse = !voice)
             session?.enqueue(chime)
             if (voice && settings.audioMode == AudioMode.VOICE_AND_TONES && ttsReady) {
-                speaking = true
-                speakingSinceMs = SystemClock.elapsedRealtime()
                 val phrase = buildSpokenCallout(threat)
                 val chimeMs = chime.size * 1000L / SAMPLE_RATE
                 val flush = AlertPolicy.isPriorityCallout(threat)
-                mainHandler.postDelayed({ speak(phrase, flush) }, chimeMs + 60L)
+                scheduleSpeech(phrase, flush, chimeMs + 60L)
             }
             return
         }
@@ -184,12 +194,18 @@ class SentinelAudioEngine(
         val pulse = pcmFor(lost.category, shortPulse = true)
         session?.enqueue(pulse)
         if (settings.audioMode == AudioMode.VOICE_AND_TONES && ttsReady) {
-            speaking = true
-            speakingSinceMs = SystemClock.elapsedRealtime()
             val phrase = buildLostCallout(lost)
             val pulseMs = pulse.size * 1000L / SAMPLE_RATE
-            mainHandler.postDelayed({ speak(phrase, flush = false) }, pulseMs + 60L)
+            scheduleSpeech(phrase, flush = false, delayMs = pulseMs + 60L)
         }
+    }
+
+    /**
+     * The driver dismissed [threatId] (mute, lockout, "not police"): end its encounter so it is
+     * not announced as "signal lost" a few seconds later.
+     */
+    fun forgetThreat(threatId: String) {
+        policy.forget(threatId)
     }
 
     @Synchronized
@@ -206,6 +222,8 @@ class SentinelAudioEngine(
             Log.w(TAG, "Error shutting down TTS", t)
         }
         tts = null
+        speechEpoch++
+        speechGate.endAll()
         speaking = false
         while (focusHolders.get() > 0) releaseFocus()
         policy.clear()
@@ -259,40 +277,55 @@ class SentinelAudioEngine(
      * [flush] interrupts whatever is being said (priority escalations only); otherwise the phrase
      * is queued, so a callout is never cut off mid-sentence by a less important one.
      */
-    private fun speak(phrase: String, flush: Boolean) {
-        if (released || !ttsReady || !speaking) {
-            onSpeechFinished()
+    private fun scheduleSpeech(phrase: String, flush: Boolean, delayMs: Long) {
+        speaking = true
+        speakingSinceMs = SystemClock.elapsedRealtime()
+        speechGate.reserve()
+        val epoch = speechEpoch
+        mainHandler.postDelayed({ speak(phrase, flush, epoch) }, delayMs)
+    }
+
+    private fun speak(phrase: String, flush: Boolean, epoch: Int) {
+        if (released || !ttsReady || epoch != speechEpoch) {
+            if (speechGate.abandonReservation()) markSpeechIdle()
             return
         }
-        if (acquireFocus()) speechHoldsFocus.set(true)
+        val utteranceId = UUID.randomUUID().toString()
+        speechGate.begin(utteranceId, flush)
         val params = Bundle().apply {
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, alertVolume.coerceIn(0f, 1f))
         }
         val result = try {
             val mode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-            tts?.speak(phrase, mode, params, UUID.randomUUID().toString())
+            tts?.speak(phrase, mode, params, utteranceId)
         } catch (t: Throwable) {
             Log.w(TAG, "TTS speak failed", t)
             TextToSpeech.ERROR
         }
-        if (result != TextToSpeech.SUCCESS) onSpeechFinished()
+        if (result != TextToSpeech.SUCCESS) onUtteranceFinished(utteranceId)
     }
 
-    private fun onSpeechFinished() {
+    /** Speech-engine callback (binder thread): beeps resume once the last queued callout is done. */
+    private fun onUtteranceFinished(utteranceId: String?) {
+        if (speechGate.end(utteranceId ?: "")) markSpeechIdle()
+    }
+
+    private fun markSpeechIdle() {
         if (speaking) {
             speaking = false
             // Give the next Geiger pulse a little breathing room after the utterance.
             nextBeepAtMs = System.currentTimeMillis() + 600L
         }
-        if (speechHoldsFocus.getAndSet(false)) releaseFocus()
     }
 
     private fun stopSpeech() {
+        speechEpoch++
         try {
             tts?.stop()
         } catch (_: Throwable) {
         }
-        if (speaking) onSpeechFinished()
+        speechGate.endAll()
+        markSpeechIdle()
     }
 
     // ---------------------------------------------------------------- focus

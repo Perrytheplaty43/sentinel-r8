@@ -157,6 +157,28 @@ interface SightingDao {
 
     @Query("DELETE FROM sightings")
     suspend fun clearAll()
+
+    /** One page of the full history, newest first (exports are written page by page). */
+    @Query("SELECT * FROM sightings ORDER BY timestampMs DESC, id DESC LIMIT :limit OFFSET :offset")
+    suspend fun getPage(limit: Int, offset: Int): List<SightingEntity>
+
+    /** Returns the number of rows deleted. See [PRUNE_SQL]. */
+    @Query(PRUNE_SQL)
+    suspend fun pruneOld(cutoffMs: Long, keepRows: Int): Int
+
+    companion object {
+        /** Sightings are kept at least this long: site and fixed-router learning reads them. */
+        const val RETENTION_MS = 90L * 86_400_000L
+        /** ...and the newest this many rows are kept whatever their age. */
+        const val RETENTION_MIN_ROWS = 10_000
+
+        /**
+         * Deletes a sighting only when it is BOTH older than the cutoff AND outside the newest
+         * `keepRows` rows, so a light user keeps years of history and a heavy one keeps 90 days.
+         */
+        const val PRUNE_SQL = "DELETE FROM sightings WHERE timestampMs < :cutoffMs AND id NOT IN " +
+            "(SELECT id FROM sightings ORDER BY timestampMs DESC, id DESC LIMIT :keepRows)"
+    }
 }
 
 @Dao

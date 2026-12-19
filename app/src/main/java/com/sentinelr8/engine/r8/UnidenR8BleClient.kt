@@ -527,7 +527,15 @@ class UnidenR8BleClient(
                 if (_alerts.value.isNotEmpty() &&
                     System.currentTimeMillis() - lastAlertUpdateMs > ALERT_STALE_MS
                 ) {
-                    _alerts.value = emptyList()
+                    // The R8 notifies on change, so a steady alert goes quiet without ending.
+                    // Ask it what is alerting now (a read, never a write) before dropping the
+                    // alert; a failed read means the link is gone and the alert is cleared.
+                    val fresh = runCatching { readAlertFrame() }.getOrNull()
+                    if (fresh == null && _alerts.value.isNotEmpty() &&
+                        System.currentTimeMillis() - lastAlertUpdateMs > ALERT_STALE_MS
+                    ) {
+                        _alerts.value = emptyList()
+                    }
                 }
             }
         }

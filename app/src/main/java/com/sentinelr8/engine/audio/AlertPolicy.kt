@@ -180,6 +180,15 @@ class AlertPolicy(
         return out
     }
 
+    /**
+     * Ends [threatId]'s encounter without a "signal lost" cue: the driver muted it, locked it out
+     * or marked it "not police". If it alerts again later it is a new encounter.
+     */
+    @Synchronized
+    fun forget(threatId: String) {
+        encounters.remove(threatId)
+    }
+
     @Synchronized
     fun clear() = encounters.clear()
 
