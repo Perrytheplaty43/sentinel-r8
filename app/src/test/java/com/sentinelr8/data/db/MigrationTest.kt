@@ -57,11 +57,20 @@ class MigrationTest {
                         ).joinToString("|")
                     }
                 }
+                val indices = mutableListOf<Pair<String, Int>>()
                 st.executeQuery("PRAGMA index_list(`$t`)").use { rs ->
                     while (rs.next()) {
                         val name = rs.getString("name")
-                        if (!name.startsWith("sqlite_autoindex")) cols += "INDEX $name unique=${rs.getInt("unique")}"
+                        if (!name.startsWith("sqlite_autoindex")) indices += name to rs.getInt("unique")
                     }
+                }
+                // Room validates index columns too, not just names.
+                for ((name, unique) in indices) {
+                    val idxCols = mutableListOf<String>()
+                    st.executeQuery("PRAGMA index_info(`$name`)").use { rs ->
+                        while (rs.next()) idxCols += rs.getString("name")
+                    }
+                    cols += "INDEX $name unique=$unique cols=${idxCols.joinToString(",")}"
                 }
                 out[t] = cols.sorted()
             }
@@ -120,6 +129,60 @@ class MigrationTest {
     }
 
     @Test
+    fun aV1InstallMigratedThroughEveryStepMatchesAFreshV3Install() {
+        val v1 = createFrom(schema(1))
+        v1.createStatement().use { st ->
+            SentinelDatabase.migrationStatements(DefaultSignatureCatalog.defaultRuleIds).forEach { st.execute(it) }
+            SentinelDatabase.MIGRATION_2_3_STATEMENTS.forEach { st.execute(it) }
+        }
+        val expected = describe(createFrom(schema(3))).filterKeys { it != "room_master_table" }
+        val actual = describe(v1).filterKeys { it != "room_master_table" }
+        assertEquals(expected, actual)
+    }
+
+    @Test
+    fun keysetExportPagesVisitEveryRowOnceEvenWithTiesAndConcurrentInserts() {
+        val conn = createFrom(schema(3))
+        val insert = "INSERT INTO sightings (macOrId,label,vendor,category,confidence,source,peakRssi,speedMph,timestampMs) " +
+            "VALUES ('AA','L','V','CUSTOM','LOW','BLE',-70,0.0,?)"
+        conn.prepareStatement(insert).use { ps ->
+            // 25 rows sharing 5 timestamps, so page boundaries fall inside runs of equal timestamps.
+            for (i in 0 until 25) {
+                ps.setLong(1, 1_000L + i / 5)
+                ps.executeUpdate()
+            }
+        }
+        val sql = SightingDao.KEYSET_PAGE_SQL
+            .replace(":beforeTs", "?1").replace(":beforeId", "?2").replace(":limit", "?3")
+        val seen = mutableListOf<Long>()
+        var beforeTs = Long.MAX_VALUE
+        var beforeId = Long.MAX_VALUE
+        var pages = 0
+        while (true) {
+            val page = mutableListOf<Pair<Long, Long>>()
+            conn.prepareStatement(sql).use { ps ->
+                ps.setLong(1, beforeTs)
+                ps.setLong(2, beforeId)
+                ps.setInt(3, 4)
+                ps.executeQuery().use { rs -> while (rs.next()) page += rs.getLong("id") to rs.getLong("timestampMs") }
+            }
+            if (page.isEmpty()) break
+            seen += page.map { it.first }
+            beforeId = page.last().first
+            beforeTs = page.last().second
+            // The scanner logs a new (newest) sighting between pages: OFFSET paging re-exported a row.
+            conn.prepareStatement(insert).use { ps ->
+                ps.setLong(1, 9_999L)
+                ps.executeUpdate()
+            }
+            pages++
+            if (page.size < 4) break
+        }
+        assertEquals(7, pages)
+        assertEquals((1L..25L).toList(), seen.sorted())
+    }
+
+    @Test
     fun migration2To3ProducesTheV3SchemaAndKeepsSightings() {
         val v2 = createFrom(schema(2))
         v2.createStatement().use { st ->
@@ -143,5 +206,40 @@ class MigrationTest {
             }
         }
     }
-}
 
+    @Test
+    fun migration3To4ProducesTheV4SchemaAndKeepsSightings() {
+        val v3 = createFrom(schema(3))
+        v3.createStatement().use { st ->
+            st.execute(
+                "INSERT INTO sightings (macOrId,label,vendor,category,confidence,source,peakRssi,speedMph,timestampMs,passed) " +
+                    "VALUES ('AA','L','V','MOBILE_PATROL_BLE','HIGH','BLE',-60,30.0,123,1)"
+            )
+        }
+        v3.createStatement().use { st -> SentinelDatabase.MIGRATION_3_4_STATEMENTS.forEach { st.execute(it) } }
+        val expected = describe(createFrom(schema(4))).filterKeys { it != "room_master_table" }
+        val actual = describe(v3).filterKeys { it != "room_master_table" }
+        assertEquals(expected, actual)
+        v3.createStatement().use { st ->
+            st.executeQuery("SELECT passed, userLabel, rssiTrace FROM sightings").use { rs ->
+                rs.next()
+                assertEquals(1, rs.getInt(1))
+                assertEquals(null, rs.getString(2))
+                assertEquals(null, rs.getString(3))
+            }
+        }
+    }
+
+    @Test
+    fun aV1InstallMigratedThroughEveryStepMatchesAFreshV4Install() {
+        val v1 = createFrom(schema(1))
+        v1.createStatement().use { st ->
+            SentinelDatabase.migrationStatements(DefaultSignatureCatalog.defaultRuleIds).forEach { st.execute(it) }
+            SentinelDatabase.MIGRATION_2_3_STATEMENTS.forEach { st.execute(it) }
+            SentinelDatabase.MIGRATION_3_4_STATEMENTS.forEach { st.execute(it) }
+        }
+        val expected = describe(createFrom(schema(4))).filterKeys { it != "room_master_table" }
+        val actual = describe(v1).filterKeys { it != "room_master_table" }
+        assertEquals(expected, actual)
+    }
+}

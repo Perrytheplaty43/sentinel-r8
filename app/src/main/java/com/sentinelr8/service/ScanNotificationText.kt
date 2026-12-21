@@ -25,6 +25,17 @@ object ScanNotificationText {
             "Bars ${top.signalBars}/8 · ${top.trend.name}"
         }
 
+    /**
+     * Whether the notification's "Lock out" action and the Quick Settings tile can lock out [top].
+     * Crowd / map / R8 entries have no radio of their own here, and aircraft move: a GPS lockout
+     * means nothing for them.
+     */
+    fun canLockOut(top: DetectedThreat): Boolean =
+        top.source != SignalSource.CROWD &&
+            top.source != SignalSource.LOCAL_MAP &&
+            top.source != SignalSource.UNIDEN_R8 &&
+            top.source != SignalSource.ADSB
+
     private fun roundTo(value: Int, step: Int): Int = Math.round(value.toDouble() / step).toInt() * step
 
     private const val ALTITUDE_STEP_FT = 100

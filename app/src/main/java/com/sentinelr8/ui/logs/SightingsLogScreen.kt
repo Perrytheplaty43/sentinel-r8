@@ -1,7 +1,9 @@
 package com.sentinelr8.ui.logs
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -37,7 +39,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sentinelr8.SentinelApp
 import com.sentinelr8.data.LockoutSuggestion
 import com.sentinelr8.domain.model.LockoutEntry
@@ -64,29 +66,34 @@ import com.sentinelr8.ui.theme.SentinelTextStyles
 import com.sentinelr8.ui.theme.accentColor
 import com.sentinelr8.ui.theme.shortLabel
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 @Composable
-fun SightingsLogScreen(modifier: Modifier = Modifier) {
+fun SightingsLogScreen(modifier: Modifier = Modifier, onShowOnMap: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    // Lifecycle-aware: left on this tab while driving behind a navigation app, every logged
+    // sighting re-queried 500 rows and the count with nobody looking.
     val sightings by remember { SentinelApp.repository.observeSightings() }
-        .collectAsState(initial = emptyList())
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     val lockouts by remember { SentinelApp.repository.observeLockouts() }
-        .collectAsState(initial = emptyList())
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     // The list shows the latest 500; the count is the real table size.
     val sightingCount by remember { SentinelApp.repository.observeSightingCount() }
-        .collectAsState(initial = 0)
+        .collectAsStateWithLifecycle(initialValue = 0)
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showExportMenu by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
+    var lockoutPendingDelete by remember { mutableStateOf<LockoutEntry?>(null) }
+    var reviewId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     Column(
         modifier = modifier
@@ -196,7 +203,7 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
                                 showExportMenu = false
                                 scope.launch {
                                     runCatching { SentinelApp.repository.writeExportFile(asJson = false) }
-                                        .onSuccess { shareExportFile(context, it, "text/csv", "Sentinel R8 Sightings (CSV)") }
+                                        .onSuccess { shareExportFileSafely(context, it, "text/csv", "Sentinel R8 Sightings (CSV)") }
                                         .onFailure { Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_LONG).show() }
                                 }
                             }
@@ -213,7 +220,7 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
                                 showExportMenu = false
                                 scope.launch {
                                     runCatching { SentinelApp.repository.writeExportFile(asJson = true) }
-                                        .onSuccess { shareExportFile(context, it, "application/json", "Sentinel R8 Sightings (JSON)") }
+                                        .onSuccess { shareExportFileSafely(context, it, "application/json", "Sentinel R8 Sightings (JSON)") }
                                         .onFailure { Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_LONG).show() }
                                 }
                             }
@@ -257,24 +264,41 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
                 modifier = Modifier.weight(1f)
             )
             SegmentedTabButton(
-                title = "GPS LOCKOUTS (${lockouts.size})",
+                title = "LOCKOUTS (${lockouts.size})",
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
                 modifier = Modifier.weight(1f)
             )
+            SegmentedTabButton(
+                title = "TRIPS",
+                selected = selectedTab == 2,
+                onClick = { selectedTab = 2 },
+                modifier = Modifier.weight(0.7f)
+            )
         }
 
         if (selectedTab == 0) {
-            SightingsList(sightings = sightings, modifier = Modifier.weight(1f))
+            SightingsList(sightings = sightings, onOpen = { reviewId = it.id }, modifier = Modifier.weight(1f))
+        } else if (selectedTab == 2) {
+            TripsPanel(onShowOnMap = onShowOnMap, modifier = Modifier.weight(1f))
         } else {
             LockoutSuggestionsPanel()
             LockoutsList(
                 lockouts = lockouts,
-                onDelete = { id ->
-                    scope.launch { SentinelApp.repository.deleteLockout(id) }
-                },
+                // One tap next to the list used to delete a saved lockout outright.
+                onDelete = { entry -> lockoutPendingDelete = entry },
                 modifier = Modifier.weight(1f)
             )
+        }
+    }
+
+    reviewId?.let { id ->
+        // Read from the live list, so a verdict shows as soon as it is saved.
+        val record = sightings.firstOrNull { it.id == id }
+        if (record == null) {
+            reviewId = null
+        } else {
+            EncounterReviewSheet(record = record, onDismiss = { reviewId = null })
         }
     }
 
@@ -311,6 +335,33 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
             }
         )
     }
+
+    lockoutPendingDelete?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { lockoutPendingDelete = null },
+            containerColor = SentinelColors.ElevatedCard,
+            title = { Text("Delete Lockout?", color = SentinelColors.TextPrimary) },
+            text = {
+                Text(
+                    "\"${entry.label}\" will alert again at this spot.",
+                    color = SentinelColors.TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    lockoutPendingDelete = null
+                    scope.launch { SentinelApp.repository.deleteLockout(entry.id) }
+                }) {
+                    Text("DELETE", color = SentinelColors.PatrolCrimson)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { lockoutPendingDelete = null }) {
+                    Text("CANCEL", color = SentinelColors.TextMuted)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -342,6 +393,7 @@ private fun SegmentedTabButton(
 @Composable
 private fun SightingsList(
     sightings: List<SightingRecord>,
+    onOpen: (SightingRecord) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (sightings.isEmpty()) {
@@ -360,7 +412,7 @@ private fun SightingsList(
             items(sightings, key = { it.id }) { item ->
                 val accent = item.category.accentColor()
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().clickable { onOpen(item) },
                     shape = RoundedCornerShape(12.dp),
                     color = SentinelColors.ElevatedCard,
                     border = BorderStroke(1.dp, SentinelColors.BorderSubtle)
@@ -450,7 +502,7 @@ private fun SightingsList(
 @Composable
 private fun LockoutsList(
     lockouts: List<LockoutEntry>,
-    onDelete: (Long) -> Unit,
+    onDelete: (LockoutEntry) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (lockouts.isEmpty()) {
@@ -497,12 +549,13 @@ private fun LockoutsList(
                                 color = SentinelColors.RouterAmber
                             )
                             Text(
-                                text = "${"%.5f".format(entry.latitude)}, ${"%.5f".format(entry.longitude)} • ${formatTimestamp(entry.createdAtMs)}",
+                                // Locale.US: a decimal comma made "47,12345, 8,12345" unreadable.
+                                text = "${String.format(Locale.US, "%.5f, %.5f", entry.latitude, entry.longitude)} • ${formatTimestamp(entry.createdAtMs)}",
                                 style = SentinelTextStyles.TelemetryMonoSmall,
                                 color = SentinelColors.TextDim
                             )
                         }
-                        IconButton(onClick = { onDelete(entry.id) }) {
+                        IconButton(onClick = { onDelete(entry) }) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
                                 contentDescription = "Delete Lockout",
@@ -556,9 +609,17 @@ private fun EmptyStateCard(
     }
 }
 
-private fun formatTimestamp(ms: Long): String {
-    val sdf = SimpleDateFormat("MMM d, HH:mm:ss", Locale.US)
-    return sdf.format(Date(ms))
+private val TIME_THIS_YEAR: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, HH:mm:ss", Locale.US)
+private val TIME_OTHER_YEAR: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d yyyy, HH:mm:ss", Locale.US)
+
+/**
+ * Local time of a log row: shared formatters (no allocation per row per recomposition), the zone
+ * read on every call, and the year shown for rows from another year (history spans years).
+ */
+private fun formatTimestamp(ms: Long, zone: ZoneId = ZoneId.systemDefault(), nowMs: Long = System.currentTimeMillis()): String {
+    val time = Instant.ofEpochMilli(ms).atZone(zone)
+    val sameYear = time.year == Instant.ofEpochMilli(nowMs).atZone(zone).year
+    return (if (sameYear) TIME_THIS_YEAR else TIME_OTHER_YEAR).format(time)
 }
 
 /** Auto-learned lockouts: devices seen while stopped at the same spot on 3+ different days. */
@@ -656,7 +717,7 @@ internal fun captureAndShareRawRf(context: Context, scope: CoroutineScope) {
         runCatching { SentinelServiceController.captureRawRf(context, nowMs = nowMs) }
             .onSuccess { file ->
                 Toast.makeText(context, "Captured ${file.length() / 1024} KB of raw RF", Toast.LENGTH_SHORT).show()
-                shareExportFile(context, file, "text/csv", "Sentinel R8 raw RF capture ${file.name}")
+                shareExportFileSafely(context, file, "text/csv", "Sentinel R8 raw RF capture ${file.name}")
             }
             .onFailure { Toast.makeText(context, "Capture failed: ${it.message}", Toast.LENGTH_LONG).show() }
     }
@@ -672,6 +733,9 @@ internal fun shareExportFile(context: Context, file: File, mimeType: String, sub
         type = mimeType
         putExtra(Intent.EXTRA_SUBJECT, subject)
         putExtra(Intent.EXTRA_STREAM, uri)
+        // The grant travels with the ClipData; set it explicitly so the chooser (and its preview)
+        // can read the file without relying on the platform's EXTRA_STREAM migration.
+        clipData = ClipData.newUri(context.contentResolver, subject, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
@@ -679,4 +743,15 @@ internal fun shareExportFile(context: Context, file: File, mimeType: String, sub
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     context.startActivity(chooser)
+}
+
+/**
+ * [shareExportFile] for coroutine callers: an exception thrown inside `onSuccess` escaped the
+ * `runCatching` and crashed the app (taking the scanning service with it).
+ */
+private fun shareExportFileSafely(context: Context, file: File, mimeType: String, subject: String) {
+    runCatching { shareExportFile(context, file, mimeType, subject) }.onFailure {
+        Log.w("SightingsLog", "Share failed", it)
+        Toast.makeText(context, "Share failed: ${it.message}", Toast.LENGTH_LONG).show()
+    }
 }

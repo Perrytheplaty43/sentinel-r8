@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="start_scan"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_start"
+        android:shortcutShortLabel="@string/shortcut_start_short"
+        android:shortcutLongLabel="@string/shortcut_start_long">
+        <intent
+            android:action="com.sentinelr8.action.SHORTCUT_START"
+            android:targetClass="com.sentinelr8.MainActivity"
+            android:targetPackage="com.sentinelr8" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="stop_scan"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_stop"
+        android:shortcutShortLabel="@string/shortcut_stop_short"
+        android:shortcutLongLabel="@string/shortcut_stop_long">
+        <intent
+            android:action="com.sentinelr8.action.SHORTCUT_STOP"
+            android:targetClass="com.sentinelr8.MainActivity"
+            android:targetPackage="com.sentinelr8" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="toggle_mute"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_mute"
+        android:shortcutShortLabel="@string/shortcut_mute_short"
+        android:shortcutLongLabel="@string/shortcut_mute_long">
+        <intent
+            android:action="com.sentinelr8.action.SHORTCUT_MUTE"
+            android:targetClass="com.sentinelr8.MainActivity"
+            android:targetPackage="com.sentinelr8" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="test_alert"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_test"
+        android:shortcutShortLabel="@string/shortcut_test_short"
+        android:shortcutLongLabel="@string/shortcut_test_long">
+        <intent
+            android:action="com.sentinelr8.action.SHORTCUT_TEST"
+            android:targetClass="com.sentinelr8.MainActivity"
+            android:targetPackage="com.sentinelr8" />
+    </shortcut>
+</shortcuts>

@@ -53,4 +53,70 @@ class LocationFixMergerTest {
         assertFalse("Bearing noise at a standstill is not a heading", stopped.headingValid)
         assertEquals("Last good bearing kept for display", 270f, stopped.bearingDegrees, 0.01f)
     }
+
+    private fun fix(
+        provider: String,
+        receivedMs: Long,
+        fixMs: Long? = receivedMs,
+        lat: Double = 37.0,
+        speedMps: Float? = 20f,
+        acc: Float = 5f
+    ) = RawFix(provider, lat, -122.0, speedMps, if (speedMps != null) 90f else null, acc,
+        elapsedMs = receivedMs, wallMs = 1_000_000L + receivedMs, fixElapsedMs = fixMs)
+
+    @Test
+    fun aLateNetworkFixComputedBeforeTheLastGpsFixIsDropped() {
+        val m = LocationFixMerger()
+        assertNotNull(m.accept(fix("gps", 10_000)))
+        // Arrives 6 s after the last GPS fix (outside the preference window) but was computed
+        // before it: it would move the car back in time.
+        assertNull(m.accept(fix("network", 16_000, fixMs = 9_000, speedMps = null, acc = 30f)))
+        assertNotNull(m.accept(fix("network", 16_500, fixMs = 16_400, speedMps = null, acc = 30f)))
+    }
+
+    @Test
+    fun aRepeatedOrOlderFixFromTheSameProviderIsDropped() {
+        val m = LocationFixMerger()
+        assertNotNull(m.accept(fix("gps", 5_000, fixMs = 4_800)))
+        assertNull("Same fix delivered twice", m.accept(fix("gps", 5_100, fixMs = 4_800)))
+        assertNull("Older fix delivered late", m.accept(fix("gps", 5_200, fixMs = 4_000)))
+        assertNotNull(m.accept(fix("gps", 6_000, fixMs = 5_800)))
+    }
+
+    @Test
+    fun theUpdateCarriesWhenTheFixWasTakenNotWhenItArrived() {
+        val m = LocationFixMerger()
+        val u = m.accept(fix("gps", 5_000, fixMs = 4_200))!!
+        assertEquals(1_000_000L + 4_200, u.timestampMs)
+        // A fix time in the future is a broken clock: the receive time is used instead.
+        val v = m.accept(fix("gps", 6_000, fixMs = 60_000))!!
+        assertEquals(1_000_000L + 6_000, v.timestampMs)
+    }
+
+    @Test
+    fun aCachedFixOlderThanThePositionGraceIsDropped() {
+        val m = LocationFixMerger()
+        assertNull(m.accept(fix("network", 600_000, fixMs = 600_000 - GpsFreshness.POSITION_GRACE_MS - 1, speedMps = null)))
+        assertNotNull(m.accept(fix("network", 600_000, fixMs = 590_000, speedMps = null)))
+    }
+
+    @Test
+    fun aLiveFixOlderThanTheSeededLastKnownPositionIsDropped() {
+        val m = LocationFixMerger()
+        m.noteSeed(50_000)
+        assertNull(m.accept(fix("network", 52_000, fixMs = 49_000, speedMps = null)))
+        assertNotNull(m.accept(fix("gps", 52_000, fixMs = 51_500)))
+    }
+
+    @Test
+    fun parkedWifiFixesWanderingInsideTheirAccuracyAreNotSpeed() {
+        val m = LocationFixMerger()
+        val dLat = 1.0 / 111_195.0
+        m.accept(fix("network", 1_000, lat = 37.0, speedMps = null, acc = 20f))
+        val jitter = m.accept(fix("network", 3_000, lat = 37.0 + 15 * dLat, speedMps = null, acc = 20f))!!
+        assertEquals("15 m of jitter in 2 s is not 17 mph", 0f, jitter.speedMph, 0.01f)
+        // Real travel well beyond the error still yields a speed.
+        val moving = m.accept(fix("network", 5_000, lat = 37.0 + 75 * dLat, speedMps = null, acc = 20f))!!
+        assertEquals(67f, moving.speedMph, 2f)
+    }
 }

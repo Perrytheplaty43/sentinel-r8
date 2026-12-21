@@ -2,6 +2,7 @@ package com.sentinelr8.engine.scanner
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +31,17 @@ class WifiScanPacerTest {
         p.onScanRequested(accepted = true, nowMs = 600_000)
         assertEquals(30_000L, p.onScanRequested(accepted = false, nowMs = 603_000))
         assertTrue(p.throttled)
+    }
+
+    @Test
+    fun hiddenSsidFormsAreNull() {
+        assertNull(WifiThreatScanner.cleanSsid(null))
+        assertNull(WifiThreatScanner.cleanSsid(""))
+        assertNull(WifiThreatScanner.cleanSsid("   "))
+        assertNull("Zeroed SSID bytes are a hidden network", WifiThreatScanner.cleanSsid("\u0000\u0000\u0000\u0000"))
+        assertNull(WifiThreatScanner.cleanSsid("<unknown ssid>"))
+        assertEquals("IBR900-a1b", WifiThreatScanner.cleanSsid("IBR900-a1b"))
+        assertEquals(" Unit 4 ", WifiThreatScanner.cleanSsid(" Unit 4 "))
     }
 
     @Test

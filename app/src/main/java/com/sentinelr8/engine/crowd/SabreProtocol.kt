@@ -90,20 +90,32 @@ object SabreProtocol {
         put(FIELD_HOST_NAME, hostName)
     }.toString()
 
-    /** Null when the reply is not valid JSON or lacks the request action a fetch needs. */
+    /**
+     * Null when the reply is not valid JSON or lacks the request action a fetch needs.
+     *
+     * [packageName] is the package the handshake was sent to. It is always used as the plugin's
+     * package, never a `package_name` the reply claims: the alternative startup activity is
+     * launched in that package, and a reply must not be able to point it at another app (or at one
+     * of Sentinel's own non-exported activities).
+     */
     fun parseDiscoveryResponse(packageName: String, data: String?): SabrePluginInfo? {
         val obj = parseObject(data) ?: return null
-        val requestAction = obj.string("request_action") ?: return null
+        val requestAction = obj.nonBlankString("request_action") ?: return null
         return SabrePluginInfo(
-            packageName = obj.string("package_name") ?: packageName,
-            id = obj.string("id") ?: packageName,
-            name = obj.string("name") ?: packageName,
-            version = obj.string("version"),
+            packageName = packageName,
+            id = obj.nonBlankString("id") ?: packageName,
+            name = obj.nonBlankString("name") ?: packageName,
+            version = obj.nonBlankString("version"),
             requestAction = requestAction,
-            shutdownAction = obj.string("shutdown_action"),
-            alternativeStartupActivity = obj.string("alternative_startup_activity")
+            shutdownAction = obj.nonBlankString("shutdown_action"),
+            alternativeStartupActivity = obj.nonBlankString("alternative_startup_activity")
+                ?.let { qualifyActivity(packageName, it) }
         )
     }
+
+    /** The spec does not say whether the activity name is qualified: ".Alt" means "<package>.Alt". */
+    private fun qualifyActivity(packageName: String, activity: String): String =
+        if (activity.startsWith(".")) packageName + activity else activity
 
     /** Null when the reply is not valid JSON or carries no request id. */
     fun parseFetchResponse(data: String?): SabreFetchBatch? {
@@ -155,8 +167,9 @@ object SabreProtocol {
             longitude = lon,
             subtype = type?.uppercase(Locale.US),
             street = obj.string("street_name")?.takeIf { it.isNotBlank() },
-            pubMillis = if (reportTs > 0L) reportTs * 1000L else 0L,
-            confirmed = obj.long("confirm_ts") != null || confirmations > 0,
+            pubMillis = unixTimestampToMillis(reportTs),
+            // confirm_ts is nullable; 0 (or a negative placeholder) is "never confirmed", not a confirmation.
+            confirmed = (obj.long("confirm_ts") ?: 0L) > 0L || confirmations > 0,
             headingDegrees = parseHeading(obj.double("heading_deg"))
         )
     }
@@ -173,6 +186,19 @@ object SabreProtocol {
         return if (normalized >= 360.0) 0.0 else normalized
     }
 
+    /**
+     * SABRE `report_ts` is "a UNIX timestamp" without a unit. SABRE Plus sends seconds; a value
+     * this large can only be milliseconds (1e11 s is the year 5138, 1e11 ms is 1973), and
+     * multiplying it by 1000 again would overflow into a nonsense date.
+     */
+    fun unixTimestampToMillis(ts: Long): Long = when {
+        ts <= 0L -> 0L
+        ts >= MILLIS_THRESHOLD -> ts
+        else -> ts * 1000L
+    }
+
+    private const val MILLIS_THRESHOLD = 100_000_000_000L
+
     private fun parseObject(data: String?): JsonObject? {
         if (data.isNullOrBlank()) return null
         return runCatching { json.parseToJsonElement(data) }.getOrNull() as? JsonObject
@@ -186,10 +212,20 @@ object SabreProtocol {
 
     private fun JsonObject.string(key: String): String? = primitive(key)?.contentOrNull
 
+    private fun JsonObject.nonBlankString(key: String): String? = string(key)?.takeIf { it.isNotBlank() }
+
     private fun JsonObject.double(key: String): Double? = primitive(key)?.doubleOrNull
 
-    private fun JsonObject.int(key: String): Int? = primitive(key)?.intOrNull
+    /** Integers may arrive as 2, "2" or 2.0 (the spec's examples quote some numbers as strings). */
+    private fun JsonObject.int(key: String): Int? = primitive(key)?.let { p ->
+        p.intOrNull ?: p.doubleOrNull
+            ?.takeIf { it.isFinite() && it >= Int.MIN_VALUE.toDouble() && it <= Int.MAX_VALUE.toDouble() }
+            ?.toInt()
+    }
 
-    private fun JsonObject.long(key: String): Long? =
-        primitive(key)?.let { it.longOrNull ?: it.doubleOrNull?.toLong() }
+    private fun JsonObject.long(key: String): Long? = primitive(key)?.let { p ->
+        p.longOrNull ?: p.doubleOrNull
+            ?.takeIf { it.isFinite() && it >= Long.MIN_VALUE.toDouble() && it <= Long.MAX_VALUE.toDouble() }
+            ?.toLong()
+    }
 }

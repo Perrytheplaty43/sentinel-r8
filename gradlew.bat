@@ -10,9 +10,12 @@ if not defined JAVA_HOME (
     )
 )
 
+set "JAVACMD=java.exe"
+if defined JAVA_HOME set "JAVACMD=%JAVA_HOME%\bin\java.exe"
+
 set "WRAPPER_JAR=%DIRNAME%gradle\wrapper\gradle-wrapper.jar"
 if exist "%WRAPPER_JAR%" (
-    "%JAVA_HOME%\bin\java.exe" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=gradlew" -classpath "%WRAPPER_JAR%" org.gradle.wrapper.GradleWrapperMain %*
+    "%JAVACMD%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=gradlew" -classpath "%WRAPPER_JAR%" org.gradle.wrapper.GradleWrapperMain %*
     exit /b %ERRORLEVEL%
 )
 

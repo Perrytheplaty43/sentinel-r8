@@ -31,6 +31,8 @@ class LocationHistory(
         if (fixes.isNotEmpty() && fix.tsMs <= fixes.last().tsMs) return
         fixes.addLast(fix)
         while (fixes.size > 1 && fix.tsMs - fixes.first().tsMs > retentionMs) fixes.removeFirst()
+        // Hard bound whatever the fix rate (a provider pushing many fixes a second).
+        while (fixes.size > MAX_FIXES) fixes.removeFirst()
     }
 
     @Synchronized
@@ -59,5 +61,10 @@ class LocationHistory(
             headingDeg = if (f < 0.5) a.headingDeg else b.headingDeg,
             headingValid = a.headingValid && b.headingValid
         )
+    }
+
+    private companion object {
+        /** 90 s at 10 Hz, with room to spare. */
+        const val MAX_FIXES = 1_000
     }
 }

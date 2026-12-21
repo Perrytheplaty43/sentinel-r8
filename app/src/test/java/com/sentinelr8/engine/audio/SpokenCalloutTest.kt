@@ -130,4 +130,14 @@ class SpokenCalloutTest {
         )
         assertEquals("Axon signal, strong", SentinelAudioEngine.buildSpokenCallout(lowConf))
     }
+
+    @Test
+    fun utteranceIdsCarryTheirThreatIdForDismissal() {
+        val id = SentinelAudioEngine.utteranceIdFor("WIFI:00:30:44:AA:BB:CC")
+        assertEquals("WIFI:00:30:44:AA:BB:CC", SentinelAudioEngine.threatIdOf(id))
+        assertTrue("Unique per callout", id != SentinelAudioEngine.utteranceIdFor("WIFI:00:30:44:AA:BB:CC"))
+        assertEquals("A '#' in the threat id survives", "A#B", SentinelAudioEngine.threatIdOf(SentinelAudioEngine.utteranceIdFor("A#B")))
+        assertEquals(null, SentinelAudioEngine.threatIdOf(SentinelAudioEngine.utteranceIdFor(null)))
+        assertEquals("Foreign ids are untagged", null, SentinelAudioEngine.threatIdOf("some-engine-id"))
+    }
 }

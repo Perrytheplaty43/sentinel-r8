@@ -14,11 +14,14 @@ class FakeSabrePlugin : SabreTransport {
     var installed = true
     /** False models SABRE Plus before the user allows this host: the handshake gets no answer. */
     var answersHandshake = true
+    /** The discovery reply this plugin sends. */
+    var discovery: String = DISCOVERY
     /** Fetch replies for a request id; null leaves the fetch unanswered. */
     var fetchReplies: ((requestId: String) -> List<String>)? = { id -> listOf(fetchResponse(id, emptyList())) }
 
     val sent = mutableListOf<Pair<String, String?>>()
     val altStartups = mutableListOf<String>()
+    val altStartupPackages = mutableListOf<String>()
 
     override fun discoverPlugins(): List<SabrePluginEndpoint> =
         if (installed) listOf(SabrePluginEndpoint(PKG, "$PKG.MainBroadcastReceiver")) else emptyList()
@@ -28,7 +31,7 @@ class FakeSabrePlugin : SabreTransport {
         val req = data?.let { Json.parseToJsonElement(it).jsonObject }
         val replyAction = req?.get("response_action")?.jsonPrimitive?.content
         when (action) {
-            SabreProtocol.ACTION_HANDSHAKE -> if (answersHandshake) client.onBroadcast(replyAction, DISCOVERY)
+            SabreProtocol.ACTION_HANDSHAKE -> if (answersHandshake) client.onBroadcast(replyAction, discovery)
             REQUEST_ACTION -> {
                 val id = req!!["request_id"]!!.jsonPrimitive.content
                 fetchReplies?.invoke(id)?.forEach { client.onBroadcast(replyAction, it) }
@@ -39,6 +42,7 @@ class FakeSabrePlugin : SabreTransport {
 
     override fun launchAlternativeStartup(packageName: String, activityClass: String): Boolean {
         altStartups += activityClass
+        altStartupPackages += packageName
         return true
     }
 

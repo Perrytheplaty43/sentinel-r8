@@ -138,8 +138,8 @@ object RawRfCaptureFormatter {
             .append(context.latitude?.let { String.format(Locale.US, "%.6f", it) } ?: "unknown").append(',')
             .append(context.longitude?.let { String.format(Locale.US, "%.6f", it) } ?: "unknown")
             .append(String.format(Locale.US, " speed_mph=%.1f heading_deg=%.0f", context.speedMph, context.headingDegrees))
-            .append(" app=").append(context.appVersion).append('\n')
-        context.note?.takeIf { it.isNotBlank() }?.let { sb.append("# note=").append(it.replace('\n', ' ')).append('\n') }
+            .append(" app=").append(commentText(context.appVersion)).append('\n')
+        context.note?.takeIf { it.isNotBlank() }?.let { sb.append("# note=").append(commentText(it)).append('\n') }
 
         val ble = records.filterIsInstance<RawBleRecord>()
         val wifi = records.filterIsInstance<RawWifiRecord>()
@@ -187,8 +187,8 @@ object RawRfCaptureFormatter {
                 }
                 val match = list.firstNotNullOfOrNull { matches[it] }
                 sb.append("# ").append(key).append("  peak=").append(peak).append("dBm  n=").append(list.size)
-                if (name != null) sb.append("  name='").append(name.replace('\n', ' ')).append('\'')
-                if (match != null) sb.append("  rule=").append(match)
+                if (name != null) sb.append("  name='").append(commentText(name)).append('\'')
+                if (match != null) sb.append("  rule=").append(commentText(match))
                 sb.append('\n')
             }
 
@@ -289,6 +289,15 @@ object RawRfCaptureFormatter {
         } else {
             guarded
         }
+    }
+
+    /**
+     * Text inside a `#` summary line. Those lines are not CSV-quoted, so a spreadsheet splits them
+     * at commas: a device named `x,=HYPERLINK(...)` would otherwise put a live formula in its own
+     * cell. Separators, quotes and control characters become spaces, keeping the line one cell.
+     */
+    fun commentText(value: String): String = buildString(value.length) {
+        for (c in value) append(if (c == ',' || c == '"' || c < ' ' || c == '\u007F') ' ' else c)
     }
 
     fun isoFormatter(): SimpleDateFormat =

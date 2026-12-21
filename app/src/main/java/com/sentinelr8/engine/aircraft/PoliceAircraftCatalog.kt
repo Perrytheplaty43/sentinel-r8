@@ -48,14 +48,16 @@ class PoliceAircraftCatalog private constructor(private val byHex: HashMap<Strin
 
         /**
          * Parses `hex,registration,type,operator,tag` rows. '#' lines, the header row and malformed
-         * rows are skipped. Fields never contain commas (the build script strips them).
+         * rows are skipped. A UTF-8 byte-order mark is ignored, and RFC 4180 double-quoted fields
+         * (which Python's csv writer emits for any value holding a comma or a quote) are unquoted,
+         * so one such value cannot shift the operator into the type column.
          */
         fun parse(lines: Sequence<String>): PoliceAircraftCatalog {
             val map = HashMap<String, PoliceAirframe>(2048)
             for (raw in lines) {
-                val line = raw.trim()
+                val line = raw.removePrefix("\uFEFF").trim()
                 if (line.isEmpty() || line.startsWith("#")) continue
-                val cols = line.split(',')
+                val cols = splitCsvLine(line)
                 if (cols.size < 4) continue
                 val hex = normalizeHex(cols[0]) ?: continue
                 map[hex] = PoliceAirframe(
@@ -70,6 +72,27 @@ class PoliceAircraftCatalog private constructor(private val byHex: HashMap<Strin
         }
 
         fun parse(reader: Reader): PoliceAircraftCatalog = reader.useLines { parse(it) }
+
+        /** Splits one CSV line; `"a,b"` is one field and `""` inside quotes is a literal quote. */
+        fun splitCsvLine(line: String): List<String> {
+            if ('"' !in line) return line.split(',')
+            val out = ArrayList<String>(6)
+            val sb = StringBuilder()
+            var inQuotes = false
+            var i = 0
+            while (i < line.length) {
+                val c = line[i]
+                when {
+                    inQuotes && c == '"' && i + 1 < line.length && line[i + 1] == '"' -> { sb.append('"'); i++ }
+                    c == '"' -> inQuotes = !inQuotes
+                    c == ',' && !inQuotes -> { out += sb.toString(); sb.setLength(0) }
+                    else -> sb.append(c)
+                }
+                i++
+            }
+            out += sb.toString()
+            return out
+        }
     }
 }
 
@@ -120,6 +143,15 @@ object PoliceAircraftMatcher {
     val LE_KEYWORDS = listOf(
         "POLICE", "SHERIFF", "HIGHWAY PATROL", "STATE PATROL", "STATE TROOPER",
         "PUBLIC SAFETY", "LAW ENFORCEMENT", "AIR SUPPORT"
+    )
+    /**
+     * Owners that contain an LE keyword but are not law enforcement, the same exclusions the
+     * catalog builder applies: a Louisiana parish "Police Jury" is the parish government (its
+     * aircraft are low, slow mosquito sprayers), and campus police do not fly.
+     */
+    val NOT_LE_KEYWORDS = listOf(
+        "POLICE JURY", "MOSQUITO", "FIRE PREVENTION", "FIRE AND RESCUE", "POLICE SCIENCE",
+        "PILOTS ASSOC", "AERO SQUADRON", "UNIVERSITY", "COLLEGE"
     )
     val LE_CALLSIGN_PREFIXES = listOf(
         "GUARDIAN", "TROOPER", "PATROL", "FIREBIRD", "CHPA", "WSP", "COPTER", "AIR1", "AIR2"
@@ -181,7 +213,8 @@ object PoliceAircraftMatcher {
         if (isAirlinerType(ac.type)) return null
 
         val owner = listOfNotNull(ac.ownOp, ac.desc).joinToString(" ").uppercase(Locale.US)
-        LE_KEYWORDS.firstOrNull { owner.contains(it) }?.let { kw ->
+        val notLe = NOT_LE_KEYWORDS.any { owner.contains(it) }
+        if (!notLe) LE_KEYWORDS.firstOrNull { owner.contains(it) }?.let { kw ->
             return AircraftMatch(
                 kind = AircraftMatchKind.OWNER_KEYWORD,
                 operator = ac.ownOp?.trim()?.ifBlank { null },

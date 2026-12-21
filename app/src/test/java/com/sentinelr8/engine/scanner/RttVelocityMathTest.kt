@@ -39,6 +39,26 @@ class RttVelocityMathTest {
     }
 
     @Test
+    fun outOfOrderPointsGiveTheSameVelocityAsOrderedOnes() {
+        // Receding at 5 m/s; the newest point arrives first in the list (arrival-time stamped).
+        val ordered = (0..3).map { i -> RttRangePoint(40.0 + 5.0 * (i * 2.0), 1_000L + i * 2_000L) }
+        val shuffled = listOf(ordered[3], ordered[0], ordered[2], ordered[1])
+        val a = RttVelocityMath.closingVelocity(ordered, isTrue80211mc = false, wallNowMs = 5L)!!
+        val b = RttVelocityMath.closingVelocity(shuffled, isTrue80211mc = false, wallNowMs = 5L)!!
+        assertEquals(-5.0, a.closingVelocityMps, 1e-9)
+        assertEquals(a.closingVelocityMps, b.closingVelocityMps, 1e-9)
+        assertEquals(70.0, b.rawDistanceMeters, 1e-9)
+    }
+
+    @Test
+    fun pointsOutsideTheWindowAreIgnored() {
+        // A range from 30 s ago must not anchor the slope.
+        val pts = listOf(RttRangePoint(500.0, 0L), RttRangePoint(50.0, 30_000L), RttRangePoint(48.0, 32_000L))
+        val v = RttVelocityMath.closingVelocity(pts, isTrue80211mc = true, wallNowMs = 0L)!!
+        assertEquals(1.0, v.closingVelocityMps, 1e-9)
+    }
+
+    @Test
     fun rejectsPhysicallyImplausibleVelocity() {
         val pts = listOf(RttRangePoint(400.0, 0L), RttRangePoint(10.0, 2_000L))
         assertNull(RttVelocityMath.closingVelocity(pts, isTrue80211mc = true, wallNowMs = 0L))

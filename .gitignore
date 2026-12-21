@@ -25,3 +25,8 @@ local.properties
 # OS files
 .DS_Store
 Thumbs.db
+
+# Signing material (never commit)
+*.jks
+*.keystore
+keystore.properties

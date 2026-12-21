@@ -104,10 +104,15 @@ object KnownSiteIndex {
         }
         if (candidates.isEmpty()) return emptyList()
 
-        val byMac = candidates.groupBy { it.macOrId.uppercase(Locale.US) }
+        // Wi-Fi radios of one access point are one device ([BssidFamily]): the fusion engine logs a
+        // router under whichever radio it heard first, so one camera's rows can be split across its
+        // BSSIDs. Grouped per MAC they became two sites (two LOCAL_MAP alerts for one camera), each
+        // with half the sightings.
+        val byDevice = candidates.groupBy { siteGroupKey(it) }
         val sites = mutableListOf<KnownSite>()
 
-        for ((mac, group) in byMac) {
+        for (group in byDevice.values) {
+            val family = wifiFamily(group.first())
             val remaining = group.toMutableList()
             while (remaining.isNotEmpty()) {
                 // Anchor on the strongest remaining sighting and peel everything within 75 m of it.
@@ -147,8 +152,10 @@ object KnownSiteIndex {
                 val centroidLat = if (wSum > 0.0) latSum / wSum else anchorLat
                 val centroidLon = if (wSum > 0.0) lonSum / wSum else anchorLon
 
+                val clusterMacs = cluster.mapTo(HashSet()) { it.macOrId.uppercase(Locale.US) }
                 val isLockedOut = lockouts.any { l ->
-                    l.macOrId.equals(mac, ignoreCase = true) &&
+                    (l.macOrId.uppercase(Locale.US) in clusterMacs ||
+                        (family != null && BssidFamily.familyKey(l.macOrId) == family)) &&
                         GeoMath.distanceMeters(centroidLat, centroidLon, l.latitude, l.longitude) <= l.radiusMeters
                 }
                 if (isLockedOut) continue
@@ -156,7 +163,9 @@ object KnownSiteIndex {
                 val newest = cluster.maxByOrNull { it.timestampMs } ?: anchor
                 sites.add(
                     KnownSite(
-                        macOrId = mac,
+                        // Lowest address of the device's radios: stable across rebuilds, so the
+                        // LOCAL_MAP id (and its alert encounter) does not change with each new row.
+                        macOrId = clusterMacs.min(),
                         label = newest.label,
                         vendor = newest.vendor,
                         category = category,
@@ -171,6 +180,14 @@ object KnownSiteIndex {
 
         return sites
     }
+
+    /** [BssidFamily] key of a Wi-Fi sighting; null for BLE / other sources or malformed addresses. */
+    private fun wifiFamily(record: SightingRecord): String? =
+        if (record.source == SignalSource.WIFI) BssidFamily.familyKey(record.macOrId) else null
+
+    /** Sites are learned per device: per access point for Wi-Fi, per address otherwise. */
+    private fun siteGroupKey(record: SightingRecord): String =
+        wifiFamily(record)?.let { "WIFI:$it" } ?: record.macOrId.uppercase(Locale.US)
 
     /**
      * Projects nearby known sites into `SignalSource.LOCAL_MAP` threats with exact GPS direction
@@ -204,7 +221,8 @@ object KnownSiteIndex {
             }
 
             val distMeters = GeoMath.distanceMeters(lat, lon, site.latitude, site.longitude)
-            if (distMeters > AHEAD_RANGE_METERS) continue
+            // Negated so a NaN distance is skipped too (it would throw in roundToInt below).
+            if (!(distMeters <= AHEAD_RANGE_METERS)) continue
 
             val compassBearing = GeoMath.bearingDegrees(lat, lon, site.latitude, site.longitude)
             val relativeBearing = if (headingValid) {
@@ -276,7 +294,13 @@ object KnownSiteIndex {
             )
         }
 
-        return results.sortedBy { it.distanceMeters ?: Double.MAX_VALUE }
+        // One device can have several learned clusters (build keeps them apart when they are far
+        // from each other), but it is in one place: keep only the nearest. Two entries would also
+        // share the id "LOCAL_MAP:<mac>", which crashes the HUD feed (duplicate LazyColumn keys)
+        // and makes the alert policy treat them as one encounter flipping between two positions.
+        return results
+            .sortedBy { it.distanceMeters ?: Double.MAX_VALUE }
+            .distinctBy { it.id }
     }
 
     /** Relative bearing in [0, 360): 0 = ahead, 90 = right, 180 = behind, 270 = left. */
@@ -284,7 +308,7 @@ object KnownSiteIndex {
         ((targetCompassBearing - vehicleHeadingDegrees) % 360.0 + 360.0) % 360.0
 
     fun relativeDirectionFromBearing(relativeBearingDeg: Double?): RelativeDirection {
-        if (relativeBearingDeg == null) return RelativeDirection.UNKNOWN
+        if (relativeBearingDeg == null || relativeBearingDeg.isNaN()) return RelativeDirection.UNKNOWN
         val b = ((relativeBearingDeg % 360.0) + 360.0) % 360.0
         return when {
             b <= 22.5 || b >= 337.5 -> RelativeDirection.AHEAD

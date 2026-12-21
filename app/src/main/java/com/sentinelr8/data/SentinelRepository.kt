@@ -9,7 +9,9 @@ import com.sentinelr8.data.db.SentinelDatabase
 import com.sentinelr8.data.db.SightingEntity
 import com.sentinelr8.domain.model.AudioMode
 import com.sentinelr8.domain.model.ConfidenceLevel
+import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.LockoutEntry
+import com.sentinelr8.domain.model.NightMode
 import com.sentinelr8.domain.model.OverlayMode
 import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.SightingRecord
@@ -23,7 +25,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -47,6 +52,9 @@ class SentinelRepository(context: Context) {
         encodeDefaults = true
         ignoreUnknownKeys = true
     }
+
+    /** One export at a time: each export clears the export folder, which would delete the other's file. */
+    private val exportMutex = Mutex()
 
     private val settingsFlow = MutableStateFlow(run {
         migrateLegacyPrefs()
@@ -89,6 +97,17 @@ class SentinelRepository(context: Context) {
     suspend fun logSighting(record: SightingRecord): Long =
         database.sightingDao().insert(record.toEntity())
 
+    suspend fun logSightings(records: List<SightingRecord>) {
+        if (records.isEmpty()) return
+        database.sightingDao().insertAll(records.map { it.toEntity() })
+    }
+
+    /** Earlier encounters with one radio, from before [beforeMs]; null when never seen. */
+    suspend fun seenBefore(mac: String, beforeMs: Long): com.sentinelr8.engine.intelligence.SeenBefore? =
+        com.sentinelr8.engine.intelligence.AlertInsights.summarize(
+            database.sightingDao().visitsOf(mac, beforeMs).map { Triple(it.timestampMs, it.latitude, it.longitude) }
+        )
+
     suspend fun clearSightings() {
         database.sightingDao().clearAll()
     }
@@ -112,7 +131,14 @@ class SentinelRepository(context: Context) {
     suspend fun logSessionStat(stat: com.sentinelr8.data.db.SessionStatEntity) = withContext(Dispatchers.IO) {
         val dao = database.sessionStatDao()
         dao.insert(stat)
-        dao.deleteOlderThan(stat.minuteStartMs - com.sentinelr8.data.db.SessionStatDao.RETENTION_MS)
+        // A row stamped by a clock that was set ahead must not prune the real history: retention
+        // counts back from whichever is earlier, the row's minute or the current time.
+        val reference = minOf(stat.minuteStartMs, System.currentTimeMillis())
+        dao.deleteOlderThan(reference - com.sentinelr8.data.db.SessionStatDao.RETENTION_MS)
+    }
+
+    suspend fun getLearnerSightings(): List<SightingRecord> = withContext(Dispatchers.IO) {
+        database.sightingDao().getGeolocatedSightings().map { it.toDomain() }
     }
 
     suspend fun getRouterSightings(): List<SightingRecord> = withContext(Dispatchers.IO) {
@@ -176,35 +202,49 @@ class SentinelRepository(context: Context) {
      * Writes an export to app cache (shared via FileProvider), so arbitrarily large logs never go
      * through an Intent extra (which crashes with TransactionTooLargeException past ~500 KB).
      */
-    suspend fun writeExportFile(asJson: Boolean): File = withContext(Dispatchers.IO) {
-        val dir = File(appContext.cacheDir, EXPORT_DIR).apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        val file = File(dir, "sentinel-sightings-$stamp.${if (asJson) "json" else "csv"}")
-        // Page by page: the whole history never has to fit in memory as one String.
-        val dao = database.sightingDao()
-        file.bufferedWriter().use { out ->
-            out.write(if (asJson) "[" else CSV_HEADER + "\n")
-            var offset = 0
-            var first = true
-            while (true) {
-                val page = dao.getPage(EXPORT_PAGE_ROWS, offset).map { it.toDomain() }
-                if (page.isEmpty()) break
-                for (r in page) {
-                    if (asJson) {
-                        if (!first) out.write(",")
-                        out.write(json.encodeToString(r))
-                    } else {
-                        out.write(csvRow(r))
+    suspend fun writeExportFile(asJson: Boolean): File = exportMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val dir = File(appContext.cacheDir, EXPORT_DIR).apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            val file = File(dir, "sentinel-sightings-$stamp.${if (asJson) "json" else "csv"}")
+            // Page by page: the whole history never has to fit in memory as one String. Keyset
+            // pages, because the scanner keeps logging (and may prune) while an export runs: OFFSET
+            // pages shifted under those writes and exported rows twice or not at all.
+            val dao = database.sightingDao()
+            try {
+                file.bufferedWriter().use { out ->
+                    out.write(if (asJson) "[" else CSV_HEADER + "\n")
+                    var beforeTs = Long.MAX_VALUE
+                    var beforeId = Long.MAX_VALUE
+                    var first = true
+                    while (true) {
+                        val page = dao.getPageBefore(beforeTs, beforeId, EXPORT_PAGE_ROWS)
+                        if (page.isEmpty()) break
+                        for (entity in page) {
+                            val r = entity.toDomain()
+                            if (asJson) {
+                                if (!first) out.write(",")
+                                out.write(json.encodeToString(r))
+                            } else {
+                                out.write(csvRow(r))
+                            }
+                            first = false
+                        }
+                        val last = page.last()
+                        beforeTs = last.timestampMs
+                        beforeId = last.id
+                        if (page.size < EXPORT_PAGE_ROWS) break
                     }
-                    first = false
+                    if (asJson) out.write("]")
                 }
-                offset += page.size
-                if (page.size < EXPORT_PAGE_ROWS) break
+            } catch (t: Throwable) {
+                // Never leave a truncated export behind that a later share could pick up.
+                file.delete()
+                throw t
             }
-            if (asJson) out.write("]")
+            file
         }
-        file
     }
 
     /**
@@ -264,7 +304,42 @@ class SentinelRepository(context: Context) {
             overlayX = prefs.getInt(KEY_OVERLAY_X, 24),
             overlayY = prefs.getInt(KEY_OVERLAY_Y, 220),
             voiceEmergencyRouters = prefs.getBoolean(KEY_VOICE_EMERGENCY_ROUTERS, false),
-            civilianSsids = prefs.getStringSet(KEY_CIVILIAN_SSIDS, null)?.toSet().orEmpty()
+            civilianSsids = prefs.getStringSet(KEY_CIVILIAN_SSIDS, null)?.toSet().orEmpty(),
+            readinessVoiceEnabled = prefs.getBoolean(KEY_READINESS_VOICE, false),
+            readinessCardEnabled = prefs.getBoolean(KEY_READINESS_CARD, false),
+            carDeviceAddress = prefs.getString(KEY_CAR_DEVICE_ADDRESS, "").orEmpty(),
+            carDeviceName = prefs.getString(KEY_CAR_DEVICE_NAME, "").orEmpty(),
+            autoStartOnCarConnect = prefs.getBoolean(KEY_AUTO_START_CAR, false),
+            autoStopOnCarDisconnect = prefs.getBoolean(KEY_AUTO_STOP_CAR, false),
+            autoStopParkedMinutes = prefs.getInt(KEY_AUTO_STOP_PARKED_MIN, 0).coerceIn(0, 120),
+            liveUpdateChipEnabled = prefs.getBoolean(KEY_LIVE_UPDATE_CHIP, false),
+            watchBuzzEnabled = prefs.getBoolean(KEY_WATCH_BUZZ, false),
+            powerGovernorEnabled = prefs.getBoolean(KEY_POWER_GOVERNOR, false),
+            burnInShiftEnabled = prefs.getBoolean(KEY_BURN_IN_SHIFT, false),
+            nightMode = runCatching { NightMode.valueOf(prefs.getString(KEY_NIGHT_MODE, null).orEmpty()) }
+                .getOrDefault(NightMode.OFF),
+            alertBrightnessBoost = prefs.getBoolean(KEY_ALERT_BOOST, false),
+            pacingAlertsEnabled = prefs.getBoolean(KEY_PACING, false),
+            seenBeforeEnabled = prefs.getBoolean(KEY_SEEN_BEFORE, false),
+            sceneAlertsEnabled = prefs.getBoolean(KEY_SCENE, false),
+            onFootHintEnabled = prefs.getBoolean(KEY_ON_FOOT, false),
+            whatIsItButtonEnabled = prefs.getBoolean(KEY_WHAT_IS_IT, false),
+            patrolSpotMemoryEnabled = prefs.getBoolean(KEY_PATROL_SPOTS, false),
+            tripRecorderEnabled = prefs.getBoolean(KEY_TRIP_RECORDER, false),
+            r8HotspotMemoryEnabled = prefs.getBoolean(KEY_R8_HOTSPOTS, false),
+            r8CorroborationEnabled = prefs.getBoolean(KEY_R8_CORROBORATION, false),
+            r8VoltageEnabled = prefs.getBoolean(KEY_R8_VOLTAGE, false),
+            encounterRecapEnabled = prefs.getBoolean(KEY_ENCOUNTER_RECAP, false),
+            androidAutoModeEnabled = prefs.getBoolean(KEY_ANDROID_AUTO, false),
+            crowdReportMemoryEnabled = prefs.getBoolean(KEY_CROWD_MEMORY, false),
+            spokenMetric = prefs.getBoolean(KEY_SPOKEN_METRIC, false),
+            ttsVoiceName = prefs.getString(KEY_TTS_VOICE, null).orEmpty(),
+            speechRate = prefs.getFloat(KEY_SPEECH_RATE, 1.12f).takeIf { it.isFinite() && it in 0.5f..2.5f } ?: 1.12f,
+            voiceVerbosity = prefs.getString(KEY_VOICE_VERBOSITY, null)
+                ?.let { v -> runCatching { com.sentinelr8.domain.model.VoiceVerbosity.valueOf(v) }.getOrNull() }
+                ?: com.sentinelr8.domain.model.VoiceVerbosity.FULL,
+            silencedCategories = prefs.getStringSet(KEY_SILENCED_CATEGORIES, null).orEmpty()
+                .mapNotNull { c -> runCatching { ThreatCategory.valueOf(c) }.getOrNull() }.toSet()
         )
     }
 
@@ -296,6 +371,37 @@ class SentinelRepository(context: Context) {
             .putInt(KEY_OVERLAY_Y, settings.overlayY)
             .putBoolean(KEY_VOICE_EMERGENCY_ROUTERS, settings.voiceEmergencyRouters)
             .putStringSet(KEY_CIVILIAN_SSIDS, settings.civilianSsids.toSet())
+            .putBoolean(KEY_READINESS_VOICE, settings.readinessVoiceEnabled)
+            .putBoolean(KEY_READINESS_CARD, settings.readinessCardEnabled)
+            .putString(KEY_CAR_DEVICE_ADDRESS, settings.carDeviceAddress)
+            .putString(KEY_CAR_DEVICE_NAME, settings.carDeviceName)
+            .putBoolean(KEY_AUTO_START_CAR, settings.autoStartOnCarConnect)
+            .putBoolean(KEY_AUTO_STOP_CAR, settings.autoStopOnCarDisconnect)
+            .putInt(KEY_AUTO_STOP_PARKED_MIN, settings.autoStopParkedMinutes.coerceIn(0, 120))
+            .putBoolean(KEY_LIVE_UPDATE_CHIP, settings.liveUpdateChipEnabled)
+            .putBoolean(KEY_WATCH_BUZZ, settings.watchBuzzEnabled)
+            .putBoolean(KEY_POWER_GOVERNOR, settings.powerGovernorEnabled)
+            .putBoolean(KEY_BURN_IN_SHIFT, settings.burnInShiftEnabled)
+            .putString(KEY_NIGHT_MODE, settings.nightMode.name)
+            .putBoolean(KEY_ALERT_BOOST, settings.alertBrightnessBoost)
+            .putBoolean(KEY_PACING, settings.pacingAlertsEnabled)
+            .putBoolean(KEY_SEEN_BEFORE, settings.seenBeforeEnabled)
+            .putBoolean(KEY_SCENE, settings.sceneAlertsEnabled)
+            .putBoolean(KEY_ON_FOOT, settings.onFootHintEnabled)
+            .putBoolean(KEY_WHAT_IS_IT, settings.whatIsItButtonEnabled)
+            .putBoolean(KEY_PATROL_SPOTS, settings.patrolSpotMemoryEnabled)
+            .putBoolean(KEY_TRIP_RECORDER, settings.tripRecorderEnabled)
+            .putBoolean(KEY_R8_HOTSPOTS, settings.r8HotspotMemoryEnabled)
+            .putBoolean(KEY_R8_CORROBORATION, settings.r8CorroborationEnabled)
+            .putBoolean(KEY_R8_VOLTAGE, settings.r8VoltageEnabled)
+            .putBoolean(KEY_ENCOUNTER_RECAP, settings.encounterRecapEnabled)
+            .putBoolean(KEY_ANDROID_AUTO, settings.androidAutoModeEnabled)
+            .putBoolean(KEY_CROWD_MEMORY, settings.crowdReportMemoryEnabled)
+            .putBoolean(KEY_SPOKEN_METRIC, settings.spokenMetric)
+            .putString(KEY_TTS_VOICE, settings.ttsVoiceName)
+            .putFloat(KEY_SPEECH_RATE, settings.speechRate)
+            .putString(KEY_VOICE_VERBOSITY, settings.voiceVerbosity.name)
+            .putStringSet(KEY_SILENCED_CATEGORIES, settings.silencedCategories.map { it.name }.toSet())
             .apply()
         val key = settings.adsbApiKey.trim()
         if (key != secretPrefs.getString(KEY_ADSB_API_KEY, "").orEmpty()) {
@@ -341,7 +447,9 @@ class SentinelRepository(context: Context) {
         ruleId = ruleId,
         matchEvidence = matchEvidence,
         directionClass = directionClass,
-        passed = passed
+        passed = passed,
+        userLabel = userLabel,
+        rssiTrace = rssiTrace
     )
 
     private fun SightingRecord.toEntity() = SightingEntity(
@@ -361,7 +469,9 @@ class SentinelRepository(context: Context) {
         ruleId = ruleId,
         matchEvidence = matchEvidence,
         directionClass = directionClass,
-        passed = passed
+        passed = passed,
+        userLabel = userLabel,
+        rssiTrace = rssiTrace
     )
 
     private fun CustomSignatureEntity.toDomain() = SignatureRule(
@@ -399,7 +509,188 @@ class SentinelRepository(context: Context) {
             .joinToString(",") { it.name }
     )
 
+
+    // ------------------------------------------------------------ trips (trip recorder, opt-in)
+
+    suspend fun startTrip(startMs: Long): Long = withContext(Dispatchers.IO) {
+        val dao = database.tripDao()
+        val id = dao.insertTrip(com.sentinelr8.data.db.TripEntity(startMs = startMs))
+        // A trip a crash left open is closed at its last point.
+        dao.closeAbandoned(exceptId = id)
+        id
+    }
+
+    suspend fun addTrackPoints(tripId: Long, points: List<com.sentinelr8.engine.trip.TrackPoint>) = withContext(Dispatchers.IO) {
+        if (points.isEmpty()) return@withContext
+        database.tripDao().insertPoints(points.map {
+            com.sentinelr8.data.db.TrackPointEntity(
+                tripId = tripId, timestampMs = it.timestampMs, latitude = it.latitude, longitude = it.longitude,
+                speedMph = it.speedMph, headingDeg = it.headingDeg
+            )
+        })
+    }
+
+    suspend fun finishTrip(id: Long, endMs: Long, distanceMeters: Double, maxSpeedMph: Float, pointCount: Int) =
+        withContext(Dispatchers.IO) { database.tripDao().finishTrip(id, endMs, distanceMeters, maxSpeedMph, pointCount) }
+
+    fun observeTrips(limit: Int = 60): Flow<List<com.sentinelr8.data.db.TripEntity>> = database.tripDao().observeRecent(limit)
+
+    suspend fun trackOf(tripId: Long): List<com.sentinelr8.engine.trip.TrackPoint> = withContext(Dispatchers.IO) {
+        database.tripDao().pointsOf(tripId).map { it.toPoint() }
+    }
+
+    suspend fun trackPointsNear(lat: Double, lng: Double, radiusMeters: Double): List<com.sentinelr8.engine.trip.TrackPoint> =
+        withContext(Dispatchers.IO) {
+            val dLat = radiusMeters / 111_195.0
+            val dLng = dLat / kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.05)
+            database.tripDao().pointsIn(lat - dLat, lat + dLat, lng - dLng, lng + dLng).map { it.toPoint() }
+        }
+
+    private fun com.sentinelr8.data.db.TrackPointEntity.toPoint() =
+        com.sentinelr8.engine.trip.TrackPoint(timestampMs, latitude, longitude, speedMph, headingDeg)
+
+    suspend fun tripSummary(trip: com.sentinelr8.data.db.TripEntity, nowMs: Long = System.currentTimeMillis()):
+        com.sentinelr8.engine.trip.TripSummary = withContext(Dispatchers.IO) {
+        val end = trip.endMs ?: nowMs
+        val sightings = database.sightingDao().between(trip.startMs, end).map { it.toDomain() }
+        val r8 = database.r8AlertDao().between(trip.startMs, end).map { it.band to it.corroborated }
+        val reports = database.crowdReportDao().between(trip.startMs, end)
+            .count { (it.closestMeters ?: Double.MAX_VALUE) <= REPORT_PASSED_M }
+        val throttled = database.sessionStatDao().throttledMinutes(trip.startMs, end)
+        com.sentinelr8.engine.trip.TripSummaries.build(trip.startMs, end, trip.distanceMeters, sightings, r8, reports, throttled)
+    }
+
+    /** Trips, R8 history and remembered reports past their retention. Once per session. */
+    suspend fun pruneHistory(nowMs: Long = System.currentTimeMillis()) = withContext(Dispatchers.IO) {
+        val trips = database.tripDao()
+        val tripCutoff = nowMs - com.sentinelr8.data.db.TripDao.RETENTION_MS
+        trips.deletePointsOfTripsBefore(tripCutoff)
+        trips.deleteTripsBefore(tripCutoff)
+        database.r8AlertDao().deleteBefore(nowMs - com.sentinelr8.data.db.R8AlertDao.RETENTION_MS)
+        database.crowdReportDao().deleteBefore(nowMs - com.sentinelr8.data.db.CrowdReportDao.RETENTION_MS)
+    }
+
+    // ------------------------------------------------------------ R8 history
+
+    suspend fun addR8Encounters(list: List<com.sentinelr8.engine.r8.R8Encounter>) = withContext(Dispatchers.IO) {
+        list.forEach {
+            database.r8AlertDao().insert(
+                com.sentinelr8.data.db.R8AlertEntity(
+                    startMs = it.startMs, endMs = it.endMs, band = it.band, frequencyGhz = it.frequencyGhz,
+                    peakBars = it.peakBars, latitude = it.latitude, longitude = it.longitude, headingDeg = it.headingDeg,
+                    speedMph = it.speedMph, corroborated = it.corroborated
+                )
+            )
+        }
+    }
+
+    suspend fun r8Encounters(sinceMs: Long): List<com.sentinelr8.engine.r8.R8Encounter> = withContext(Dispatchers.IO) {
+        database.r8AlertDao().since(sinceMs).map {
+            com.sentinelr8.engine.r8.R8Encounter(
+                it.startMs, it.endMs, it.band, it.frequencyGhz, it.peakBars, it.latitude, it.longitude, it.headingDeg,
+                it.speedMph, it.corroborated
+            )
+        }
+    }
+
+    // ------------------------------------------------------------ SABRE report memory (opt-in)
+
+    /** Keeps each delivered report once, with how close the car came to it. */
+    suspend fun rememberCrowdReports(alerts: List<DetectedThreat>, nowMs: Long) = withContext(Dispatchers.IO) {
+        val dao = database.crowdReportDao()
+        for (a in alerts) {
+            if (a.id.startsWith("TEST:")) continue
+            val lat = a.latitude ?: continue
+            val lng = a.longitude ?: continue
+            if (!lat.isFinite() || !lng.isFinite()) continue
+            val old = dao.get(a.macOrId)
+            val dist = a.distanceMeters?.takeIf { it.isFinite() && it >= 0 }
+            dao.upsert(
+                com.sentinelr8.data.db.CrowdReportEntity(
+                    id = a.macOrId,
+                    subtype = a.subtype,
+                    latitude = lat,
+                    longitude = lng,
+                    firstSeenMs = old?.firstSeenMs ?: nowMs,
+                    lastSeenMs = nowMs,
+                    closestMeters = listOfNotNull(old?.closestMeters, dist).minOrNull()
+                )
+            )
+        }
+    }
+
+    // ------------------------------------------------------------ encounter review
+
+    suspend fun setUserLabel(sightingId: Long, label: com.sentinelr8.domain.model.UserLabel?) = withContext(Dispatchers.IO) {
+        database.sightingDao().setUserLabel(sightingId, label?.name)
+    }
+
+    suspend fun labelCounts(ruleId: String): Map<String, Int> = withContext(Dispatchers.IO) {
+        database.sightingDao().labelCounts(ruleId).associate { it.label to it.n }
+    }
+
+    // ------------------------------------------------------------ history map
+
+    suspend fun heatPoints(): List<com.sentinelr8.engine.intelligence.HeatPoint> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<com.sentinelr8.engine.intelligence.HeatPoint>()
+        database.sightingDao().getGeolocatedSightings().forEach { e ->
+            val kind = when (e.category) {
+                ThreatCategory.MOBILE_PATROL_BLE.name, ThreatCategory.MOBILE_PATROL_ROUTER.name ->
+                    com.sentinelr8.engine.intelligence.HeatKind.PATROL
+                ThreatCategory.FIXED_ALPR.name -> com.sentinelr8.engine.intelligence.HeatKind.ALPR
+                else -> null
+            } ?: return@forEach
+            // A user's "not police" verdict keeps a sighting off the history map.
+            if (e.userLabel == com.sentinelr8.domain.model.UserLabel.NOT_POLICE.name) return@forEach
+            out += com.sentinelr8.engine.intelligence.HeatPoint(e.latitude!!, e.longitude!!, e.timestampMs, kind)
+        }
+        database.r8AlertDao().since(0L).forEach { a ->
+            if (!com.sentinelr8.engine.r8.R8EncounterTracker.isEnforcementBand(a.band)) return@forEach
+            val lat = a.latitude ?: return@forEach
+            val lng = a.longitude ?: return@forEach
+            out += com.sentinelr8.engine.intelligence.HeatPoint(lat, lng, a.startMs, com.sentinelr8.engine.intelligence.HeatKind.R8)
+        }
+        database.crowdReportDao().between(0L, Long.MAX_VALUE).forEach { r ->
+            out += com.sentinelr8.engine.intelligence.HeatPoint(r.latitude, r.longitude, r.firstSeenMs, com.sentinelr8.engine.intelligence.HeatKind.REPORT)
+        }
+        out
+    }
+
+    // ------------------------------------------------------------ profile backup
+
+    suspend fun exportProfile(nowMs: Long = System.currentTimeMillis()): String = withContext(Dispatchers.IO) {
+        ProfileBackups.encode(
+            ProfileBackup(
+                exportedAtMs = nowMs,
+                settings = currentSettings(),
+                lockouts = database.lockoutDao().observeAll().first().map { it.toDomain() },
+                customRules = database.customSignatureDao().observeAll().first().map { it.toDomain() },
+                disabledBuiltInRules = database.ruleOverrideDao().observeAll().first().filter { !it.enabled }.map { it.ruleId }
+            )
+        )
+    }
+
+    /** Returns how many lockouts and rules were added. */
+    suspend fun importProfile(text: String, replaceSettings: Boolean): Pair<Int, Int> = withContext(Dispatchers.IO) {
+        val backup = ProfileBackups.decode(text)
+        val plan = ProfileBackups.plan(
+            backup = backup,
+            currentSettings = currentSettings(),
+            existingLockouts = database.lockoutDao().observeAll().first().map { it.toDomain() },
+            builtInRuleIds = DefaultSignatureCatalog.defaultRuleIds.toSet(),
+            replaceSettings = replaceSettings
+        )
+        plan.newLockouts.forEach { addLockout(it) }
+        plan.rules.forEach { saveCustomSignature(it) }
+        plan.disabledBuiltInRules.forEach { setBuiltInRuleEnabled(it, false) }
+        updateSettings { plan.settings }
+        plan.newLockouts.size to plan.rules.size
+    }
+
     companion object {
+        /** A remembered report the car came this close to counts as passed in a trip summary. */
+        const val REPORT_PASSED_M = 800.0
+
         private const val PREFS_NAME = "sentinel_r8_prefs"
         private const val KEY_AUDIO_MODE = "audio_mode"
         private const val KEY_QUIET_RIDE_ENABLED = "quiet_ride_enabled"
@@ -409,6 +700,37 @@ class SentinelRepository(context: Context) {
         private const val LEGACY_KEY_WAZE_RADIUS_MILES = "waze_radius_miles"
         private const val LEGACY_KEY_WAZE_ENABLED = "waze_enabled"
         private const val KEY_VOICE_EMERGENCY_ROUTERS = "voice_emergency_routers"
+        private const val KEY_READINESS_VOICE = "readiness_voice"
+        private const val KEY_READINESS_CARD = "readiness_card"
+        private const val KEY_CAR_DEVICE_ADDRESS = "car_device_address"
+        private const val KEY_CAR_DEVICE_NAME = "car_device_name"
+        private const val KEY_AUTO_START_CAR = "auto_start_car_connect"
+        private const val KEY_AUTO_STOP_CAR = "auto_stop_car_disconnect"
+        private const val KEY_AUTO_STOP_PARKED_MIN = "auto_stop_parked_minutes"
+        private const val KEY_LIVE_UPDATE_CHIP = "live_update_chip"
+        private const val KEY_WATCH_BUZZ = "watch_buzz"
+        private const val KEY_POWER_GOVERNOR = "power_governor"
+        private const val KEY_BURN_IN_SHIFT = "burn_in_shift"
+        private const val KEY_NIGHT_MODE = "night_mode"
+        private const val KEY_ALERT_BOOST = "alert_brightness_boost"
+        private const val KEY_PACING = "pacing_alerts"
+        private const val KEY_SEEN_BEFORE = "seen_before"
+        private const val KEY_SCENE = "scene_alerts"
+        private const val KEY_ON_FOOT = "on_foot_hint"
+        private const val KEY_WHAT_IS_IT = "what_is_it_button"
+        private const val KEY_PATROL_SPOTS = "patrol_spot_memory"
+        private const val KEY_TRIP_RECORDER = "trip_recorder"
+        private const val KEY_R8_HOTSPOTS = "r8_hotspot_memory"
+        private const val KEY_R8_CORROBORATION = "r8_corroboration"
+        private const val KEY_R8_VOLTAGE = "r8_voltage"
+        private const val KEY_ENCOUNTER_RECAP = "encounter_recap"
+        private const val KEY_ANDROID_AUTO = "android_auto_mode"
+        private const val KEY_CROWD_MEMORY = "crowd_report_memory"
+        private const val KEY_SPOKEN_METRIC = "spoken_metric"
+        private const val KEY_TTS_VOICE = "tts_voice"
+        private const val KEY_SPEECH_RATE = "speech_rate"
+        private const val KEY_VOICE_VERBOSITY = "voice_verbosity"
+        private const val KEY_SILENCED_CATEGORIES = "silenced_categories"
         private const val KEY_CIVILIAN_SSIDS = "civilian_ssids"
         /** Sightings stored before crowd alerts moved to SABRE carry this source name. */
         private const val LEGACY_SOURCE_WAZE = "WAZE"
@@ -466,6 +788,7 @@ class SentinelRepository(context: Context) {
             val t = raw.trim()
             return when {
                 t.startsWith("0x", ignoreCase = true) -> t.substring(2).toIntOrNull(16)
+                t.length > 1 && t.endsWith("h", ignoreCase = true) -> t.dropLast(1).toIntOrNull(16)
                 else -> t.toIntOrNull()
             }
         }
@@ -474,7 +797,7 @@ class SentinelRepository(context: Context) {
             raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
         const val CSV_HEADER =
-            "id,timestampMs,macOrId,label,vendor,category,confidence,source,peakRssi,latitude,longitude,speedMph,observedName,ruleId,matchEvidence"
+            "id,timestampMs,macOrId,label,vendor,category,confidence,source,peakRssi,latitude,longitude,speedMph,observedName,ruleId,matchEvidence,directionClass,passed"
         private const val EXPORT_PAGE_ROWS = 2_000
 
         fun buildCsv(records: List<SightingRecord>): String {
@@ -502,7 +825,9 @@ class SentinelRepository(context: Context) {
                 sb.append(r.speedMph).append(',')
                 sb.append(csvCell(r.observedName.orEmpty())).append(',')
                 sb.append(csvCell(r.ruleId.orEmpty())).append(',')
-                sb.append(csvCell(r.matchEvidence.orEmpty())).append('\n')
+                sb.append(csvCell(r.matchEvidence.orEmpty())).append(',')
+                sb.append(csvCell(r.directionClass.orEmpty())).append(',')
+                sb.append(r.passed?.toString().orEmpty()).append('\n')
             }
             return sb.toString()
         }

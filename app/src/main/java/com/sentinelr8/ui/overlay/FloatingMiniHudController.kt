@@ -21,6 +21,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.sentinelr8.MainActivity
+import com.sentinelr8.domain.model.OverlayMode
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.service.SentinelServiceController
 import kotlin.math.abs
@@ -54,6 +55,8 @@ class FloatingMiniHudController(context: Context) {
 
     private var permissionCheckedAtMs = 0L
     private var permissionGranted = false
+    /** After a failed addView, attach is not retried before this time (HUD updates arrive several a second). */
+    private var attachRetryAtMs = 0L
 
     /**
      * Whether the overlay permission is granted. The check is a binder call and [update] runs on
@@ -72,8 +75,13 @@ class FloatingMiniHudController(context: Context) {
     /** Shows, refreshes or hides the overlay for the current state. Main thread only. */
     fun update(hud: SentinelHudState, appInForeground: Boolean) {
         if (Looper.myLooper() != Looper.getMainLooper()) return
-        val visible = FloatingOverlayPolicy.shouldShowOverlay(
-            mode = hud.settings.overlayMode,
+        val mode = hud.settings.overlayMode
+        // The permission check is a binder call: skip it whenever the overlay is off anyway.
+        // Android Auto mode: the phone is out of sight while projecting, so no overlay on it.
+        val projectingHidden = hud.settings.androidAutoModeEnabled && hud.androidAutoConnected
+        val wanted = mode != OverlayMode.OFF && hud.isScanning && !appInForeground && !projectingHidden
+        val visible = wanted && FloatingOverlayPolicy.shouldShowOverlay(
+            mode = mode,
             hasPermission = hasPermission(),
             isScanning = hud.isScanning,
             appInForeground = appInForeground,
@@ -102,6 +110,7 @@ class FloatingMiniHudController(context: Context) {
     }
 
     private fun attach(x: Int, y: Int): Boolean {
+        if (android.os.SystemClock.elapsedRealtime() < attachRetryAtMs) return false
         if (!hasPermission(fresh = true)) return false
         val view = buildView()
         val (w, h) = dp(VIEW_W_DP) to dp(VIEW_H_DP)
@@ -126,6 +135,8 @@ class FloatingMiniHudController(context: Context) {
         } catch (t: Throwable) {
             Log.w(TAG, "Overlay attach failed", t)
             permissionCheckedAtMs = 0L
+            // Without a pause every HUD tick rebuilt the view and retried (and logged) the failure.
+            attachRetryAtMs = android.os.SystemClock.elapsedRealtime() + ATTACH_RETRY_MS
             barViews.clear()
             false
         }
@@ -244,6 +255,10 @@ class FloatingMiniHudController(context: Context) {
         }
         container.addView(muteView, LinearLayout.LayoutParams(dp(48), LinearLayout.LayoutParams.MATCH_PARENT))
 
+        // The drag listener consumes touches and calls performClick() for a tap, so this listener
+        // runs for taps and for accessibility clicks (TalkBack could not open the app before).
+        container.contentDescription = "Sentinel R8 mini HUD. Opens Sentinel R8"
+        container.setOnClickListener { openApp() }
         container.setOnTouchListener(DragTouchListener())
         return container
     }
@@ -297,8 +312,12 @@ class FloatingMiniHudController(context: Context) {
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
                     downRawY = event.rawY
-                    startX = lp.x
-                    startY = lp.y
+                    // After a rotation the stored position can lie off the new screen (the window
+                    // manager only draws it clamped), which made the first drag look stuck.
+                    val (sw, sh) = screenSize()
+                    val (cx, cy) = FloatingOverlayPolicy.clampOverlayPosition(lp.x, lp.y, v.width, v.height, sw, sh)
+                    startX = cx
+                    startY = cy
                     dragging = false
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -312,22 +331,25 @@ class FloatingMiniHudController(context: Context) {
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (dragging) {
-                        val (sw, sh) = screenSize()
-                        val (cx, cy) = FloatingOverlayPolicy.clampOverlayPosition(lp.x, lp.y, v.width, v.height, sw, sh)
-                        lp.x = cx
-                        lp.y = cy
-                        safeUpdateLayout(v, lp)
-                        SentinelServiceController.updateSettings { it.copy(overlayX = cx, overlayY = cy) }
-                    } else {
-                        v.performClick()
-                        openApp()
-                    }
+                    if (dragging) settle(v, lp) else v.performClick()
                     dragging = false
                 }
-                MotionEvent.ACTION_CANCEL -> dragging = false
+                // A cancelled drag has still moved the window: keep it on screen and remember it.
+                MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) settle(v, lp)
+                    dragging = false
+                }
             }
             return true
+        }
+
+        private fun settle(v: View, lp: WindowManager.LayoutParams) {
+            val (sw, sh) = screenSize()
+            val (cx, cy) = FloatingOverlayPolicy.clampOverlayPosition(lp.x, lp.y, v.width, v.height, sw, sh)
+            lp.x = cx
+            lp.y = cy
+            safeUpdateLayout(v, lp)
+            SentinelServiceController.updateSettings { it.copy(overlayX = cx, overlayY = cy) }
         }
     }
 
@@ -341,10 +363,15 @@ class FloatingMiniHudController(context: Context) {
     }
 
     private fun screenSize(): Pair<Int, Int> =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val b = windowManager.currentWindowMetrics.bounds
-            b.width() to b.height()
-        } else {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val b = windowManager.currentWindowMetrics.bounds
+                b.width() to b.height()
+            } else {
+                val dm = ctx.resources.displayMetrics
+                dm.widthPixels to dm.heightPixels
+            }
+        }.getOrElse {
             val dm = ctx.resources.displayMetrics
             dm.widthPixels to dm.heightPixels
         }
@@ -365,6 +392,7 @@ class FloatingMiniHudController(context: Context) {
     companion object {
         private const val TAG = "FloatingMiniHud"
         private const val PERMISSION_RECHECK_MS = 5_000L
+        private const val ATTACH_RETRY_MS = 5_000L
         const val VIEW_W_DP = 240
         const val VIEW_H_DP = 70
         private const val TEXT_PRIMARY = 0xFFF3F4F6.toInt()

@@ -32,6 +32,28 @@ class LockoutSuggesterTest {
     }
 
     @Test
+    fun onlyBleAndWifiRadiosAreSuggested() {
+        val crowd = (0 until 4).map { sighting("CROWD:1", it * day).copy(source = SignalSource.CROWD) }
+        val aircraft = (0 until 4).map { sighting("A1B2C3", it * day).copy(source = SignalSource.ADSB) }
+        val ble = (0 until 4).map { sighting("00:25:DF:00:00:01", it * day).copy(source = SignalSource.BLE) }
+        val s = LockoutSuggester.suggest(crowd + aircraft + ble, emptyList(), 150.0, timeZone = utc)
+        assertEquals(listOf("00:25:DF:00:00:01"), s.map { it.macOrId })
+        assertEquals(4, s.single().sightingCount)
+    }
+
+    @Test
+    fun separateSpotsOfOneDeviceAreSeparateClustersWithTheirOwnCentroids() {
+        val home = (0 until 3).map { sighting("00:30:44:00:00:01", it * day, lat = 37.0) }
+        val work = (0 until 3).map { sighting("00:30:44:00:00:01", it * day + 7_200_000L, lat = 37.1) }
+        val s = LockoutSuggester.suggest(home + work, emptyList(), 150.0, timeZone = utc)
+        val lats = s.map { it.latitude }.sorted()
+        assertEquals(2, lats.size)
+        assertEquals(37.0, lats[0], 1e-9)
+        assertEquals(37.1, lats[1], 1e-9)
+        assertTrue(s.all { it.sightingCount == 3 && it.distinctDays == 3 })
+    }
+
+    @Test
     fun skipsWhatIsAlreadyLockedOut() {
         val home = (0 until 4).map { sighting("00:30:44:00:00:01", it * day) }
         val lock = LockoutEntry(macOrId = "00:30:44:00:00:01", label = "x", latitude = 37.0, longitude = -122.0, radiusMeters = 150.0)

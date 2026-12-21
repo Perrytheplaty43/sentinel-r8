@@ -82,6 +82,20 @@ class SpeechFocusGateTest {
     }
 
     @Test
+    fun soleUtteranceIsReportedOnlyWhenNothingElseIsQueuedOrScheduled() {
+        val g = gate()
+        assertEquals(null, g.soleUtteranceId())
+        g.begin("a", flush = false)
+        assertEquals("a", g.soleUtteranceId())
+        g.reserve()
+        assertEquals("Another callout is scheduled", null, g.soleUtteranceId())
+        g.begin("b", flush = false)
+        assertEquals("Two utterances queued", null, g.soleUtteranceId())
+        g.end("a")
+        assertEquals("b", g.soleUtteranceId())
+    }
+
+    @Test
     fun deniedFocusIsNeverReleasedAndIsRequestedAgainNextTime() {
         val g = gate()
         grant = false

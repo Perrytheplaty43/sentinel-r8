@@ -43,10 +43,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +60,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sentinelr8.SentinelApp
 import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.LockoutEntry
@@ -69,7 +71,6 @@ import com.sentinelr8.ui.hud.HudStatusText
 import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
 import com.sentinelr8.ui.theme.accentColor
-import org.osmdroid.tileprovider.cachemanager.CacheManager
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
@@ -78,6 +79,16 @@ import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.views.overlay.FolderOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polygon
+import org.osmdroid.views.overlay.Polyline
+import com.sentinelr8.engine.intelligence.HeatCell
+import com.sentinelr8.engine.intelligence.HeatKind
+import com.sentinelr8.engine.intelligence.HeatTime
+import com.sentinelr8.engine.intelligence.HistoryHeatmap
+import com.sentinelr8.ui.logs.TripMapSelection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -101,6 +112,7 @@ private fun createDarkOledTileFilter(): ColorMatrixColorFilter {
 }
 
 @Composable
+@SuppressLint("ClickableViewAccessibility")
 fun RadarMapScreen(
     hudState: SentinelHudState,
     modifier: Modifier = Modifier
@@ -108,22 +120,47 @@ fun RadarMapScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    // Lifecycle-aware: each logged sighting otherwise rebuilt 150 markers in the background.
     val sightings by remember { SentinelApp.repository.observeSightings() }
-        .collectAsState(initial = emptyList())
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     val lockouts by remember { SentinelApp.repository.observeLockouts() }
-        .collectAsState(initial = emptyList())
+        .collectAsStateWithLifecycle(initialValue = emptyList())
 
     var showRf by remember { mutableStateOf(true) }
     var showSightings by remember { mutableStateOf(true) }
     var showLockouts by remember { mutableStateOf(true) }
     var showCrowd by remember { mutableStateOf(true) }
     var showAir by remember { mutableStateOf(true) }
+    // History heatmap and trip track: off until asked for (they read months of logs).
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    var historyKind by rememberSaveable { mutableStateOf<HeatKind?>(null) }
+    var historyTime by rememberSaveable { mutableStateOf(HeatTime.ANY) }
+    var showTrip by rememberSaveable { mutableStateOf(false) }
+    val selectedTrip by TripMapSelection.tripId.collectAsStateWithLifecycle()
+    LaunchedEffect(selectedTrip) { if (selectedTrip != null) showTrip = true }
+    val heatPoints by produceState<List<com.sentinelr8.engine.intelligence.HeatPoint>?>(null, showHistory) {
+        if (showHistory && value == null) value = runCatching { SentinelApp.repository.heatPoints() }.getOrDefault(emptyList())
+    }
+    val heatCells by produceState(emptyList<HeatCell>(), showHistory, heatPoints, historyKind, historyTime) {
+        val pts = heatPoints
+        value = if (!showHistory || pts == null) emptyList() else withContext(Dispatchers.Default) {
+            HistoryHeatmap.bin(pts, historyKind?.let { setOf(it) } ?: HeatKind.entries.toSet(), historyTime, System.currentTimeMillis())
+        }
+    }
+    val tripTrack by produceState(emptyList<GeoPoint>(), showTrip, selectedTrip) {
+        value = if (!showTrip) emptyList() else runCatching {
+            val repo = SentinelApp.repository
+            val id = selectedTrip ?: repo.observeTrips(1).first().firstOrNull()?.id
+            id?.let { repo.trackOf(it).map { p -> GeoPoint(p.latitude, p.longitude) } }.orEmpty()
+        }.getOrDefault(emptyList())
+    }
     var hasAutoCentered by remember { mutableStateOf(false) }
     // Follow mode: the map keeps the car centred until the driver drags it; the recenter button
     // turns it back on. Without it the car drove off the edge of the map within a minute.
     var followCar by rememberSaveable { mutableStateOf(true) }
     val lastFollowed = remember { arrayOfNulls<GeoPoint>(1) }
-    var offlineStatus by remember { mutableStateOf<String?>(null) }
+    // Zoom and centre survive a rotation and a trip to another tab (they reset to z15 before).
+    val camera = rememberSaveable(saver = MapCamera.StateSaver) { MapCamera() }
     var fallbackLocation by remember { mutableStateOf(resolveBestLastKnownLocation(context)) }
 
     val effectiveLat = hudState.currentLatitude ?: fallbackLocation?.latitude
@@ -137,7 +174,11 @@ fun RadarMapScreen(
             setUseDataConnection(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             val initLoc = fallbackLocation
-            if (initLoc != null) {
+            if (camera.isSet) {
+                controller.setZoom(camera.zoom)
+                controller.setCenter(GeoPoint(camera.lat, camera.lon))
+                hasAutoCentered = true
+            } else if (initLoc != null) {
                 controller.setZoom(15.0)
                 controller.setCenter(GeoPoint(initLoc.latitude, initLoc.longitude))
                 hasAutoCentered = true
@@ -147,10 +188,17 @@ fun RadarMapScreen(
                 controller.setCenter(GeoPoint(39.8283, -98.5795))
             }
             setBackgroundColor(AndroidColor.BLACK)
+        }.also {
+            camera.view = it
+            // The wide no-fix view must not be saved, or the map would never zoom to the car.
+            camera.canCapture = { hasAutoCentered }
         }
     }
     val layers = remember(mapView) { MapLayers(context, mapView) }
 
+    // The listener only watches for a pan and returns false, so MapView still handles every touch
+    // itself (performClick and accessibility included): lint's ClickableViewAccessibility does
+    // not apply.
     DisposableEffect(mapView) {
         val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
         var downX = 0f
@@ -175,8 +223,9 @@ fun RadarMapScreen(
         onDispose { mapView.setOnTouchListener(null) }
     }
 
-    LaunchedEffect(Unit) {
-        if (hudState.currentLatitude == null) {
+    // Cancelled when the tab closes, so a late fix can't animate a detached map.
+    DisposableEffect(Unit) {
+        val request = if (hudState.currentLatitude == null) {
             requestFreshLocation(context) { loc ->
                 fallbackLocation = loc
                 if (!hasAutoCentered) {
@@ -184,11 +233,15 @@ fun RadarMapScreen(
                     hasAutoCentered = true
                 }
             }
+        } else {
+            null
         }
+        onDispose { runCatching { request?.cancel() } }
     }
 
+    // Adding the observer replays ON_RESUME when the screen is already resumed, so no explicit
+    // onResume() here (it resumed the map twice, or while the activity was only started).
     DisposableEffect(lifecycleOwner, mapView) {
-        mapView.onResume()
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> mapView.onResume()
@@ -199,6 +252,8 @@ fun RadarMapScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            camera.capture()
+            camera.view = null
             mapView.onPause()
             mapView.onDetach()
         }
@@ -236,7 +291,9 @@ fun RadarMapScreen(
                     showSightings = showSightings,
                     showLockouts = showLockouts,
                     showCrowd = showCrowd,
-                    showAir = showAir
+                    showAir = showAir,
+                    heatCells = heatCells,
+                    tripTrack = tripTrack
                 )
             },
             modifier = Modifier.fillMaxSize()
@@ -282,16 +339,45 @@ fun RadarMapScreen(
                 onClick = { showLockouts = !showLockouts }
             )
             MapFilterChip(
-                label = offlineStatus ?: "SAVE AREA OFFLINE",
-                selected = offlineStatus != null,
-                color = SentinelColors.ArmedGreen,
-                onClick = {
-                    if (offlineStatus == null) {
-                        offlineStatus = "PREPARING…"
-                        saveVisibleAreaOffline(context, mapView) { status -> offlineStatus = status }
+                label = "HISTORY",
+                selected = showHistory,
+                color = SentinelColors.PatrolCrimson,
+                onClick = { showHistory = !showHistory }
+            )
+            if (showHistory) {
+                MapFilterChip(
+                    label = historyKind?.label?.uppercase(Locale.US) ?: "ALL KINDS",
+                    selected = true,
+                    color = SentinelColors.PatrolCrimson,
+                    onClick = {
+                        val kinds = listOf<HeatKind?>(null) + HeatKind.entries
+                        historyKind = kinds[(kinds.indexOf(historyKind) + 1) % kinds.size]
                     }
+                )
+                MapFilterChip(
+                    label = when (historyTime) {
+                        HeatTime.ANY -> "ANY TIME"
+                        HeatTime.THIS_HOUR -> "NOW ±2 H"
+                        HeatTime.WEEKDAYS -> "WEEKDAYS"
+                        HeatTime.WEEKENDS -> "WEEKENDS"
+                    },
+                    selected = true,
+                    color = SentinelColors.PatrolCrimson,
+                    onClick = { historyTime = HeatTime.entries[(historyTime.ordinal + 1) % HeatTime.entries.size] }
+                )
+            }
+            MapFilterChip(
+                label = if (selectedTrip != null) "TRIP" else "LAST TRIP",
+                selected = showTrip,
+                color = SentinelColors.FixedAlprCyan,
+                onClick = {
+                    showTrip = !showTrip
+                    if (!showTrip) TripMapSelection.tripId.value = null
                 }
             )
+            // No "save area offline": osmdroid marks the OSM tile server no-bulk (its CacheManager
+            // threw on a background thread and killed the app, scanner included), and OSM's tile
+            // policy forbids prefetching. Tiles already viewed stay in the on-disk cache offline.
         }
 
         // Bottom-left GPS / crowd telemetry badge
@@ -309,7 +395,7 @@ fun RadarMapScreen(
             ) {
                 Text(
                     text = if (effectiveLat != null && effectiveLon != null) {
-                        "${"%.4f".format(effectiveLat)}, ${"%.4f".format(effectiveLon)}"
+                        String.format(Locale.US, "%.4f, %.4f", effectiveLat, effectiveLon)
                     } else {
                         "WAITING FOR GPS FIX"
                     },
@@ -393,6 +479,14 @@ private fun MapFilterChip(
  * marker and bitmap on the main thread.
  */
 private class MapLayers(private val context: Context, private val mapView: MapView) {
+    private val historyLayer = FolderOverlay()
+    private val tripLine = Polyline().apply {
+        outlinePaint.color = AndroidColor.argb(200, 0, 229, 255)
+        outlinePaint.strokeWidth = 6f
+        setInfoWindow(null)
+    }
+    private var lastHeat: List<HeatCell>? = null
+    private var lastTrack: List<GeoPoint>? = null
     private val lockoutLayer = FolderOverlay()
     private val sightingLayer = FolderOverlay()
     private val liveLayer = FolderOverlay()
@@ -401,6 +495,9 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
         setInfoWindow(null)
     }
     private val iconCache = HashMap<Triple<Int, Int, Float>, Drawable>()
+    /** Live markers by threat, reused across updates (they were re-created every HUD tick). */
+    private val liveMarkers = HashMap<String, Marker>()
+    private val liveKeysThisFrame = HashSet<String>()
 
     private var lastLockouts: List<LockoutEntry>? = null
     private var lastShowLockouts: Boolean? = null
@@ -409,6 +506,8 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
     private var carAdded = false
 
     init {
+        mapView.overlays.add(historyLayer)
+        mapView.overlays.add(tripLine)
         mapView.overlays.add(lockoutLayer)
         mapView.overlays.add(sightingLayer)
         mapView.overlays.add(liveLayer)
@@ -428,8 +527,34 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
         showSightings: Boolean,
         showLockouts: Boolean,
         showCrowd: Boolean,
-        showAir: Boolean
+        showAir: Boolean,
+        heatCells: List<HeatCell>,
+        tripTrack: List<GeoPoint>
     ) {
+        if (heatCells !== lastHeat) {
+            lastHeat = heatCells
+            historyLayer.items.clear()
+            val max = heatCells.maxOfOrNull { it.count }?.coerceAtLeast(1) ?: 1
+            heatCells.forEach { cell ->
+                val strength = cell.count.toFloat() / max
+                historyLayer.add(Polygon(mapView).apply {
+                    points = listOf(
+                        GeoPoint(cell.minLat, cell.minLng), GeoPoint(cell.minLat, cell.maxLng),
+                        GeoPoint(cell.maxLat, cell.maxLng), GeoPoint(cell.maxLat, cell.minLng)
+                    )
+                    fillPaint.color = AndroidColor.argb((50 + 150 * strength).toInt(), 255, 59, 48)
+                    outlinePaint.color = AndroidColor.argb(90, 255, 59, 48)
+                    outlinePaint.strokeWidth = 1f
+                    title = "${cell.count} " + if (cell.count == 1) "occasion" else "occasions"
+                    snippet = cell.summary
+                })
+            }
+        }
+        if (tripTrack !== lastTrack) {
+            lastTrack = tripTrack
+            tripLine.setPoints(tripTrack)
+        }
+
         if (lockouts !== lastLockouts || showLockouts != lastShowLockouts) {
             lastLockouts = lockouts
             lastShowLockouts = showLockouts
@@ -460,17 +585,27 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
             }
         }
 
-        // Live layer: a handful of markers, rebuilt each update with cached icons.
+        // Live layer: one reused marker per threat, re-ordered and updated each tick. A threat that
+        // left also closes its info window (a stale bubble used to stay on the map).
         liveLayer.items.clear()
+        liveKeysThisFrame.clear()
         if (showCrowd) {
-            hudState.crowdAlerts.forEach { addThreatMarker(it, null, null, 9f) }
+            hudState.crowdAlerts.forEach { addThreatMarker("crowd", it, null, null, 9f) }
         }
         if (showAir) {
             hudState.aircraftAlerts.forEach { addAircraftMarker(it) }
         }
         if (showRf) {
             hudState.activeThreats.forEach {
-                addThreatMarker(it, effectiveLat, effectiveLon, 8f)
+                addThreatMarker("rf", it, effectiveLat, effectiveLon, 8f)
+            }
+        }
+        val iterator = liveMarkers.entries.iterator()
+        while (iterator.hasNext()) {
+            val (key, marker) = iterator.next()
+            if (key !in liveKeysThisFrame) {
+                if (marker.isInfoWindowShown) marker.closeInfoWindow()
+                iterator.remove()
             }
         }
 
@@ -497,20 +632,31 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
         title = "Lockout: ${entry.label} (${entry.radiusMeters.roundToInt()}m)"
     }
 
-    private fun addThreatMarker(threat: DetectedThreat, fallbackLat: Double?, fallbackLon: Double?, radiusDp: Float) {
+    /** The reused marker for [key], added to the live layer; a repeated key in one frame gets its own. */
+    private fun liveMarker(key: String): Marker {
+        var unique = key
+        var n = 1
+        while (!liveKeysThisFrame.add(unique)) unique = "$key#${n++}"
+        val marker = liveMarkers.getOrPut(unique) {
+            Marker(mapView).apply { setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER) }
+        }
+        liveLayer.add(marker)
+        return marker
+    }
+
+    private fun addThreatMarker(kind: String, threat: DetectedThreat, fallbackLat: Double?, fallbackLon: Double?, radiusDp: Float) {
         val lat = threat.peakLatitude ?: threat.latitude ?: fallbackLat ?: return
         val lon = threat.peakLongitude ?: threat.longitude ?: fallbackLon ?: return
-        liveLayer.add(Marker(mapView).apply {
+        liveMarker("$kind:${threat.id}").apply {
             position = GeoPoint(lat, lon)
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
             icon = dot(threat.category.accentColor().toArgb(), AndroidColor.WHITE, radiusDp)
             // Reports off the car's road/direction stay visible but recede behind on-route ones.
-            if (threat.routeRelevance == RouteRelevance.OFF_ROUTE_MUTED) alpha = OFF_ROUTE_MARKER_ALPHA
+            alpha = if (threat.routeRelevance == RouteRelevance.OFF_ROUTE_MUTED) OFF_ROUTE_MARKER_ALPHA else 1f
             title = threat.displayName
             snippet = buildString {
                 append(threat.vendor)
                 if (threat.distanceMeters != null) {
-                    append(" • ${"%.1f".format(threat.distanceMeters / 1609.34)} mi")
+                    append(" • ${String.format(java.util.Locale.US, "%.1f", threat.distanceMeters / 1609.34)} mi")
                 } else {
                     append(" • ${threat.smoothedRssi.roundToInt()} dBm (strongest here)")
                 }
@@ -518,27 +664,26 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
                     append(" (${threat.subtype})")
                 }
             }
-        })
+        }
     }
 
     private fun addAircraftMarker(threat: DetectedThreat) {
         val lat = threat.latitude ?: return
         val lon = threat.longitude ?: return
-        liveLayer.add(Marker(mapView).apply {
+        liveMarker("air:${threat.id}").apply {
             position = GeoPoint(lat, lon)
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
             icon = aircraftIcon(threat.trackDegrees)
-            if (threat.isMuted) alpha = OFF_ROUTE_MARKER_ALPHA
+            alpha = if (threat.isMuted) OFF_ROUTE_MARKER_ALPHA else 1f
             title = threat.displayName
             snippet = buildString {
                 append(threat.vendor)
                 HudStatusText.aircraftIdLabel(threat.registration, threat.aircraftType)?.let { append(" • ").append(it) }
                 HudStatusText.altitudeLabel(threat.altitudeFeet)?.let { append(" • ").append(it) }
                 threat.groundSpeedKnots?.let { append(" • ").append(it).append(" kt") }
-                threat.distanceMeters?.let { append(" • ${"%.1f".format(it / 1609.34)} mi") }
+                threat.distanceMeters?.let { append(" • ${String.format(java.util.Locale.US, "%.1f", it / 1609.34)} mi") }
                 if (threat.isOrbiting) append(" • ORBITING")
             }
-        })
+        }
     }
 
     /** Plane glyph pointing along [trackDeg] (north-up map); 10-degree steps keep the cache small. */
@@ -554,49 +699,36 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
 }
 
 private const val OFF_ROUTE_MARKER_ALPHA = 0.38f
-private const val OFFLINE_MAX_TILES = 2_500
-private const val OFFLINE_MAX_ZOOM = 16
 
 /**
- * Downloads the visible area for offline use, from the current zoom up to two levels deeper
- * (capped at z16 and 2,500 tiles so the request stays a modest personal prefetch, not bulk
- * scraping of the tile server).
+ * Map zoom and centre, saved with the screen's state. [view] is read when the state is saved
+ * (rotation, or leaving the tab), so panning and zooming cost nothing until then.
  */
-private fun saveVisibleAreaOffline(context: Context, mapView: MapView, onStatus: (String?) -> Unit) {
-    val box = mapView.boundingBox
-    val zMin = mapView.zoomLevelDouble.toInt().coerceIn(3, OFFLINE_MAX_ZOOM)
-    val manager = CacheManager(mapView)
-    var zMax = (zMin + 2).coerceAtMost(OFFLINE_MAX_ZOOM)
-    while (zMax > zMin && manager.possibleTilesInArea(box, zMin, zMax) > OFFLINE_MAX_TILES) zMax--
-    val total = manager.possibleTilesInArea(box, zMin, zMax)
-    if (total > OFFLINE_MAX_TILES) {
-        onStatus("ZOOM IN TO SAVE")
-        mapView.postDelayed({ onStatus(null) }, 3_000L)
-        return
+private class MapCamera(var lat: Double = Double.NaN, var lon: Double = Double.NaN, var zoom: Double = Double.NaN) {
+    var view: MapView? = null
+    var canCapture: () -> Boolean = { true }
+
+    val isSet: Boolean get() = !zoom.isNaN() && !lat.isNaN() && !lon.isNaN()
+
+    fun capture() {
+        val v = view ?: return
+        // Before the first layout osmdroid only queues setCenter(), so mapCenter is not yet real.
+        if (!canCapture() || !v.isLayoutOccurred) return
+        runCatching {
+            val c = v.mapCenter
+            lat = c.latitude
+            lon = c.longitude
+            zoom = v.zoomLevelDouble
+        }
     }
-    manager.downloadAreaAsyncNoUI(context, box, zMin, zMax, object : CacheManager.CacheManagerCallback {
-        override fun onTaskComplete() {
-            mapView.post { onStatus("SAVED z$zMin–$zMax") }
-            mapView.postDelayed({ onStatus(null) }, 4_000L)
-        }
 
-        override fun onTaskFailed(errors: Int) {
-            mapView.post { onStatus("SAVED ($errors FAILED)") }
-            mapView.postDelayed({ onStatus(null) }, 4_000L)
-        }
-
-        override fun updateProgress(progress: Int, currentZoomLevel: Int, zoomMin: Int, zoomMax: Int) {
-            mapView.post { onStatus("SAVING ${(100 * progress / total.coerceAtLeast(1)).coerceAtMost(100)}%") }
-        }
-
-        override fun downloadStarted() {
-            mapView.post { onStatus("SAVING 0%") }
-        }
-
-        override fun setPossibleTilesInArea(total: Int) = Unit
-    })
+    companion object {
+        val StateSaver: Saver<MapCamera, DoubleArray> = Saver(
+            save = { it.capture(); doubleArrayOf(it.lat, it.lon, it.zoom) },
+            restore = { MapCamera(it[0], it[1], it[2]) }
+        )
+    }
 }
-
 private fun createDotDrawable(
     context: Context,
     fillColor: Int,
@@ -692,27 +824,25 @@ private fun resolveBestLastKnownLocation(context: Context): Location? {
         .maxByOrNull { it.time }
 }
 
+/** One fresh fix (Android 11+); returns the request's [CancellationSignal], or null if none was made. */
 @SuppressLint("MissingPermission")
-private fun requestFreshLocation(context: Context, onLocation: (Location) -> Unit) {
-    if (!hasLocationPermission(context)) return
-    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val provider = when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                runCatching { lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false) ->
-                LocationManager.FUSED_PROVIDER
-            runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) ->
-                LocationManager.NETWORK_PROVIDER
-            else -> LocationManager.GPS_PROVIDER
-        }
-        runCatching {
-            lm.getCurrentLocation(
-                provider,
-                CancellationSignal(),
-                context.mainExecutor
-            ) { loc ->
-                if (loc != null) onLocation(loc)
-            }
-        }
+private fun requestFreshLocation(context: Context, onLocation: (Location) -> Unit): CancellationSignal? {
+    if (!hasLocationPermission(context)) return null
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+    val provider = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            runCatching { lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false) ->
+            LocationManager.FUSED_PROVIDER
+        runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) ->
+            LocationManager.NETWORK_PROVIDER
+        else -> LocationManager.GPS_PROVIDER
     }
+    val signal = CancellationSignal()
+    return runCatching {
+        lm.getCurrentLocation(provider, signal, context.mainExecutor) { loc ->
+            if (loc != null) onLocation(loc)
+        }
+        signal
+    }.getOrNull()
 }

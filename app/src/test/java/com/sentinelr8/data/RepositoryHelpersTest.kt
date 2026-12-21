@@ -36,9 +36,33 @@ class RepositoryHelpersTest {
             )
         )
         val lines = csv.trim().lines()
-        assertTrue(lines[0].endsWith("observedName,ruleId,matchEvidence"))
-        assertTrue(lines[1].endsWith("'=evil,flock_safety_alpr,OUI B4:1E:52"))
+        assertTrue(lines[0].endsWith("observedName,ruleId,matchEvidence,directionClass,passed"))
+        assertTrue(lines[1], lines[1].endsWith("'=evil,flock_safety_alpr,OUI B4:1E:52,,"))
         assertEquals(lines[0].split(',').size, lines[1].split(',').size)
+    }
+
+    @Test
+    fun csvExportsDirectionAndPass() {
+        val row = SentinelRepository.csvRow(
+            SightingRecord(
+                id = 1, macOrId = "AA", label = "L", vendor = "V", category = ThreatCategory.MOBILE_PATROL_ROUTER,
+                confidence = ConfidenceLevel.MEDIUM, source = SignalSource.WIFI, peakRssi = -60,
+                latitude = 37.0, longitude = -122.0, speedMph = 40f, timestampMs = 1,
+                directionClass = "AHEAD", passed = true
+            )
+        )
+        assertTrue(row, row.endsWith(",AHEAD,true\n"))
+        assertEquals(SentinelRepository.CSV_HEADER.split(',').size, row.trimEnd('\n').split(',').size)
+    }
+
+    @Test
+    fun csvCellsGuardEveryTriggerAndQuoteSeparators() {
+        assertEquals("'-2+3", SentinelRepository.csvCell("-2+3"))
+        assertEquals("'\tx", SentinelRepository.csvCell("\tx"))
+        assertEquals("\"'\rx\"", SentinelRepository.csvCell("\rx"))
+        assertEquals("\"say \"\"hi\"\"\"", SentinelRepository.csvCell("say \"hi\""))
+        assertEquals("\"a\nb\"", SentinelRepository.csvCell("a\nb"))
+        assertEquals("", SentinelRepository.csvCell(""))
     }
 
     @Test
@@ -58,5 +82,7 @@ class RepositoryHelpersTest {
         assertEquals(0x034D, SentinelRepository.parseIntFlexible("0x034D"))
         assertEquals(845, SentinelRepository.parseIntFlexible("845"))
         assertNull(SentinelRepository.parseIntFlexible("TASER"))
+        assertEquals(0x1355, SentinelRepository.parseIntFlexible("1355h"))
+        assertNull(SentinelRepository.parseIntFlexible("h"))
     }
 }

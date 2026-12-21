@@ -172,5 +172,53 @@ class RoadNameNormalizerTest {
         assertEquals("Two interstates still differ", RoadMatchResult.DIFFERENT_ROAD,
             RoadNameNormalizer.compareRoads("I-70", "I-80 E", 90f, true, speedMph = 62f))
     }
-}
 
+    @Test
+    fun localNamesThatMayBeTheSameStreetAreUnknownNotDifferent() {
+        fun cmp(a: String, b: String) = RoadNameNormalizer.compareRoads(a, b, 0f, true)
+        // A wrong "different road" mutes a real report: a quadrant, ordinal ending or missing type
+        // alone is not enough to call two names different.
+        assertEquals(RoadMatchResult.UNKNOWN, cmp("N Main St", "Main St"))
+        assertEquals(RoadMatchResult.UNKNOWN, cmp("Aurora Ave N", "N Aurora Ave"))
+        assertEquals(RoadMatchResult.UNKNOWN, cmp("N 45th St", "NE 45th St"))
+        assertEquals(RoadMatchResult.UNKNOWN, cmp("NE 116 St", "NE 116th St"))
+        assertEquals(RoadMatchResult.UNKNOWN, cmp("Main", "Main St"))
+        // ...but these are different roads, and still never the same one.
+        assertEquals(RoadMatchResult.DIFFERENT_ROAD, cmp("Main St", "Main Ave"))
+        assertEquals(RoadMatchResult.DIFFERENT_ROAD, cmp("1st Ave", "11th Ave"))
+        assertEquals(RoadMatchResult.DIFFERENT_ROAD, cmp("NE 116th St", "116th Ave NE"))
+        assertEquals("Lettered streets", RoadMatchResult.DIFFERENT_ROAD, cmp("N St", "S St"))
+        assertEquals(RoadMatchResult.DIFFERENT_ROAD, cmp("NE 8th St", "NE 4th St"))
+    }
+
+    @Test
+    fun spelledOrdinalsNameWordsApostrophesAndMoreStreetTypes() {
+        assertEquals("1ST AVE", key("First Avenue"))
+        assertEquals(key("1st Ave"), key("First Ave"))
+        assertEquals(key("St Johns Rd"), key("Saint Johns Road"))
+        assertEquals(key("Mt Baker Dr"), key("Mount Baker Drive"))
+        assertEquals("OBRIEN DR", key("O'Brien Drive"))
+        assertEquals("OBRIEN DR", key("O\u2019Brien Dr"))
+        assertEquals(key("Burke Gilman Trl"), key("Burke Gilman Trail"))
+        assertEquals(key("Pennsylvania Tpke"), key("Pennsylvania Turnpike"))
+        assertEquals(RoadMatchResult.SAME_ROAD_SAME_DIR,
+            RoadNameNormalizer.compareRoads("Second Avenue", "2nd Ave", 0f, true))
+        assertEquals(RoadMatchResult.DIFFERENT_ROAD,
+            RoadNameNormalizer.compareRoads("First Ave", "11th Ave", 0f, true))
+    }
+
+    @Test
+    fun stateRoutesOutsideTheWest() {
+        assertEquals("SR-71", key("TX-71"))
+        assertEquals("SR-71", key("Texas 71"))
+        assertEquals("SR-17", key("NY 17"))
+        assertEquals("SR-54", key("North Carolina 54"))
+        assertEquals("SR-84", key("State Rd 84"))
+        assertEquals("SR-9", key("Rt 9"))
+        assertEquals(RoadMatchResult.SAME_ROAD_SAME_DIR,
+            RoadNameNormalizer.compareRoads("Texas 71", "TX-71 E", 90f, true))
+        // Nebraska's code is not read as a prefix: this is a quadrant street.
+        assertEquals(RoadClass.LOCAL, RoadNameNormalizer.normalize("NE 8 St")!!.roadClass)
+        assertEquals(RoadClass.LOCAL, RoadNameNormalizer.normalize("De Anza Blvd")!!.roadClass)
+    }
+}

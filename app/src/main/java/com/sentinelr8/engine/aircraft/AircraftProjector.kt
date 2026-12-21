@@ -33,8 +33,9 @@ data class AircraftTrackPoint(
  * [DetectedThreat]s relative to the car every second, like the SABRE crowd projector.
  *
  *  - A rolling 3-minute track per ICAO hex feeds the orbit detector: a speed-trap or
- *    surveillance aircraft circles, so >= 180 degrees of turn in 180 s while low (<= 6,000 ft)
- *    and slow (30..160 kt) sets [DetectedThreat.isOrbiting] and HIGH confidence.
+ *    surveillance aircraft circles, so >= 180 degrees of turn in 180 s while low (<= 12,000 ft
+ *    barometric, i.e. MSL) and slow (30..160 kt) sets [DetectedThreat.isOrbiting] and HIGH
+ *    confidence.
  *  - Between polls a non-orbiting aircraft is dead-reckoned along its track for up to 30 s.
  *  - Aircraft not refreshed for [cacheTtlMs] (about three missed polls) are dropped.
  *
@@ -50,7 +51,9 @@ class AircraftProjector(
         val track: ArrayDeque<AircraftTrackPoint> = ArrayDeque(),
         var orbiting: Boolean = false,
         val distances: ArrayDeque<Pair<Long, Double>> = ArrayDeque(),
-        val firstSeenMs: Long
+        val firstSeenMs: Long,
+        /** Inside the radius on the previous projection: only then does [RADIUS_SLACK] apply. */
+        var shown: Boolean = false
     )
 
     private val entries = LinkedHashMap<String, Entry>()
@@ -89,13 +92,17 @@ class AircraftProjector(
         nowMs: Long
     ): List<DetectedThreat> {
         prune(nowMs)
-        val maxM = radiusMiles * METERS_PER_MILE * RADIUS_SLACK
+        val enterM = radiusMiles * METERS_PER_MILE
+        val keepM = enterM * RADIUS_SLACK
         val out = ArrayList<DetectedThreat>(entries.size)
         for ((hex, e) in entries) {
             val ac = e.latest.aircraft
             val (lat, lon) = extrapolate(e, nowMs) ?: continue
             val dist = GeoMath.distanceMeters(carLat, carLon, lat, lon)
-            if (dist > maxM) continue
+            // Hysteresis: a new aircraft appears inside the user's radius; one already shown stays
+            // until it is RADIUS_SLACK past it, so it does not flicker at the edge.
+            e.shown = dist <= (if (e.shown) keepM else enterM)
+            if (!e.shown) continue
             val compass = GeoMath.bearingDegrees(carLat, carLon, lat, lon)
             val rel = if (headingValid) KnownSiteIndex.computeRelativeBearing(compass, headingDeg.toDouble()) else null
 
@@ -181,7 +188,13 @@ class AircraftProjector(
         const val KT_TO_MPS = 0.514444
         const val ORBIT_WINDOW_MS = 180_000L
         const val ORBIT_MIN_TURN_DEG = 180.0
-        const val ORBIT_MAX_ALT_FT = 6_000
+        /**
+         * `alt_baro` is pressure altitude above sea level, not above the ground. The old 6,000 ft
+         * cap made an orbit or hover impossible to flag over Denver, Colorado Springs, Salt Lake
+         * or Albuquerque (4,200-6,000 ft terrain). The user's Max Altitude Ceiling already drops
+         * anything higher before it gets here; this only guards against cruise-altitude turns.
+         */
+        const val ORBIT_MAX_ALT_FT = 12_000
         val ORBIT_GS_RANGE_KT = 30.0..160.0
         const val HOVER_MAX_GS_KT = 30.0
         const val HOVER_MIN_SPAN_MS = 60_000L

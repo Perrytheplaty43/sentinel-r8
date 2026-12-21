@@ -58,20 +58,20 @@ class CivilianSsidFilterTest {
     @Test
     fun matcherDropsOuiOnlyGenericRouterHitsWithCivilianSsid() {
         // Sierra AirLink 50:13:9D "Shuttle WiFi" and Peplink D4:13:F8 "GLPOS".
-        assertNull(SignatureMatcher.matchDetailed(wifi("50:13:9D:0D:D9:F4", "Shuttle WiFi"), rules))
-        assertNull(SignatureMatcher.matchDetailed(wifi("D4:13:F8:CF:B7:2D", "GLPOS"), rules))
-        assertNull(SignatureMatcher.matchDetailed(wifi("00:30:44:B2:23:41", "H&R Block IoT"), rules))
+        assertNull(SignatureMatcher.matchDetailed(wifi("50:13:9D:00:00:F4", "Shuttle WiFi"), rules))
+        assertNull(SignatureMatcher.matchDetailed(wifi("D4:13:F8:00:00:2D", "GLPOS"), rules))
+        assertNull(SignatureMatcher.matchDetailed(wifi("00:30:44:00:00:41", "H&R Block IoT"), rules))
     }
 
     @Test
     fun matcherStillAlertsOnHiddenOrNeutralSsids() {
-        val hidden = SignatureMatcher.matchDetailed(wifi("50:13:9D:0D:D9:F4", null), rules)
+        val hidden = SignatureMatcher.matchDetailed(wifi("50:13:9D:00:00:F4", null), rules)
         assertNotNull(hidden)
         assertEquals("sierra_airlink_router", hidden!!.rule.id)
         assertEquals(ConfidenceLevel.MEDIUM, hidden.effectiveConfidence)
 
-        assertEquals("peplink_router", SignatureMatcher.matchDetailed(wifi("D4:13:F8:CF:B7:2D", "Unit 14"), rules)?.rule?.id)
-        assertEquals("cradlepoint_router", SignatureMatcher.matchDetailed(wifi("00:30:44:B2:23:41", "Springfield PD Bus"), rules)?.rule?.id)
+        assertEquals("peplink_router", SignatureMatcher.matchDetailed(wifi("D4:13:F8:00:00:2D", "Unit 14"), rules)?.rule?.id)
+        assertEquals("cradlepoint_router", SignatureMatcher.matchDetailed(wifi("00:30:44:00:00:41", "Springfield PD Bus"), rules)?.rule?.id)
     }
 
     /** Each router SSID class seen in the Dec 16-17 field alerts (synthetic BSSIDs; identifying names replaced). */
@@ -139,6 +139,70 @@ class CivilianSsidFilterTest {
     }
 
     @Test
+    fun factoryNamesWhoseHexSuffixSpellsAWordStayFactoryNames() {
+        // The MAC-derived suffix can spell "fd", "efd", "bfd" (fire department) or "CAFE" (civilian).
+        listOf(
+            "00:30:44:00:00:21" to "IBR900-bfd",
+            "00:30:44:00:00:22" to "R920-1fd",
+            "00:30:44:00:00:23" to "IBR900-efd-5g",
+            "D4:13:F8:00:00:24" to "PEPLINK_CAFE",
+            "D4:13:F8:00:00:25" to "PEPLINK_1FD2"
+        ).forEach { (mac, ssid) ->
+            val m = SignatureMatcher.matchDetailed(wifi(mac, ssid), rules)
+            assertNotNull(ssid, m)
+            assertFalse(ssid, m!!.hudOnly)
+            assertEquals(ssid, ConfidenceLevel.MEDIUM, m.effectiveConfidence)
+        }
+        assertEquals(RouterSsidClass.DEFAULT_MODEL, CivilianSsidFilter.classify("IBR900-bfd", isDefaultModelName = true))
+        // Real words next to a factory model still count, and non-factory fire codes are unchanged.
+        assertNull(SignatureMatcher.matchDetailed(wifi("D4:13:F8:00:00:26", "PEPWAVE_Bus_12"), rules))
+        assertEquals(RouterSsidClass.CIVILIAN, CivilianSsidFilter.classify("Cradlepoint Shuttle", isDefaultModelName = true))
+        assertEquals(RouterSsidClass.EMERGENCY_SERVICES, CivilianSsidFilter.classify("ABCFD"))
+    }
+
+    @Test
+    fun aTypedWordThatHappensToBeHexIsStillReadNextToAFactoryModel() {
+        // Only '-'/'_'-joined, single-case hex words are MAC suffixes; "Cafe" typed by a person is a word.
+        assertEquals(RouterSsidClass.CIVILIAN, CivilianSsidFilter.classify("Pepwave Cafe", isDefaultModelName = true))
+        assertEquals(RouterSsidClass.CIVILIAN, CivilianSsidFilter.classify("Pepwave_Cafe", isDefaultModelName = true))
+        assertEquals(RouterSsidClass.DEFAULT_MODEL, CivilianSsidFilter.classify("PEPLINK_CAFE", isDefaultModelName = true))
+        assertEquals(RouterSsidClass.DEFAULT_MODEL, CivilianSsidFilter.classify("IBR900-efd-5g", isDefaultModelName = true))
+    }
+
+    @Test
+    fun allNulSsidIsHiddenNotANamedFleetRouter() {
+        // Some APs hide their name by broadcasting zeroed bytes; on Android 13+ that can arrive as NULs.
+        val nul = "\u0000\u0000\u0000\u0000\u0000\u0000"
+        assertEquals(RouterSsidClass.HIDDEN, CivilianSsidFilter.classify(nul))
+        assertFalse(CivilianSsidFilter.isCivilian(nul))
+        val m = SignatureMatcher.matchDetailed(wifi("00:30:44:00:00:27", nul), rules)
+        assertNotNull(m)
+        assertFalse(m!!.hudOnly)
+        assertEquals(ConfidenceLevel.MEDIUM, m.effectiveConfidence)
+    }
+
+    @Test
+    fun patrolNameOnAGenericRouterIsNotSilencedAsAFleetRouter() {
+        // The OUI alone would make this a HUD-only fleet router; the SSID is patrol name evidence.
+        val m = SignatureMatcher.matchDetailed(wifi("00:30:44:00:00:28", "Axon-Fleet-12"), rules)
+        assertNotNull(m)
+        assertFalse(m!!.hudOnly)
+        assertEquals(ConfidenceLevel.MEDIUM, m.effectiveConfidence)
+        // A plain fleet name on the same OUI is still HUD-only.
+        assertTrue(SignatureMatcher.matchDetailed(wifi("00:30:44:00:00:29", "Ops-Net"), rules)!!.hudOnly)
+    }
+
+    @Test
+    fun olderCorInVehicleRouterFactoryNamesAlert() {
+        for (ssid in listOf("IBR1100-a1b", "IBR1150-3c4-5g")) {
+            val m = SignatureMatcher.matchDetailed(wifi("00:30:44:00:00:2A", ssid), rules)
+            assertNotNull(ssid, m)
+            assertFalse(ssid, m!!.hudOnly)
+            assertEquals(ssid, ConfidenceLevel.MEDIUM, m.effectiveConfidence)
+        }
+    }
+
+    @Test
     fun customRulesAreNeverFilteredBySsid() {
         val custom = SignatureRule(
             id = "my-shuttle-watch",
@@ -149,6 +213,6 @@ class CivilianSsidFilterTest {
             ouiPrefixes = listOf("50:13:9D"),
             isCustom = true
         )
-        assertEquals("my-shuttle-watch", SignatureMatcher.matchDetailed(wifi("50:13:9D:0D:D9:F4", "Shuttle WiFi"), listOf(custom))?.rule?.id)
+        assertEquals("my-shuttle-watch", SignatureMatcher.matchDetailed(wifi("50:13:9D:00:00:F4", "Shuttle WiFi"), listOf(custom))?.rule?.id)
     }
 }

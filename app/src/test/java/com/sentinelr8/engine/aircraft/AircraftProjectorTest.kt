@@ -88,7 +88,9 @@ class AircraftProjectorTest {
     @Test
     fun orbitNeedsLowAndSlowAndTheWindow() {
         val circle = listOf(0.0, 60.0, 120.0, 180.0, 240.0)
-        assertFalse("Too high", AircraftProjector.isOrbiting(circle.mapIndexed { i, t -> point(i * 30_000L, t, alt = 7000) }))
+        assertFalse("Too high", AircraftProjector.isOrbiting(circle.mapIndexed { i, t -> point(i * 30_000L, t, alt = 13_000) }))
+        // alt_baro is MSL: 1,000 ft over Colorado Springs (6,035 ft terrain) reads ~7,000 ft.
+        assertTrue("High-terrain orbit", AircraftProjector.isOrbiting(circle.mapIndexed { i, t -> point(i * 30_000L, t, alt = 7_000) }))
         assertFalse("Too fast", AircraftProjector.isOrbiting(circle.mapIndexed { i, t -> point(i * 30_000L, t, gs = 200.0) }))
         // A helicopter hovering over one spot (under the 30 kt orbit band) now counts as loitering.
         assertTrue("Hovering", AircraftProjector.isOrbiting(circle.mapIndexed { i, t -> point(i * 30_000L, t, gs = 10.0) }))
@@ -230,6 +232,29 @@ class AircraftProjectorTest {
     }
 
     @Test
+    fun theRadiusSlackOnlyKeepsAircraftAlreadyShown() {
+        val p = AircraftProjector()
+        // 16 mi out with a 15 mi radius: inside the 10% slack band, but never shown yet.
+        val (lat, lon) = at(0.0, 16 * mile)
+        p.ingest(listOf(matched(lat, lon, t0, gs = 0.0)), t0)
+        assertTrue("A new aircraft appears only inside the radius", p.project(carLat, carLng, 0f, true, 15.0, t0).isEmpty())
+
+        // It comes inside 15 mi: shown. Then drifts back to 16 mi: kept (no flicker at the edge).
+        val (inLat, inLon) = at(0.0, 14.5 * mile)
+        p.ingest(listOf(matched(inLat, inLon, t0 + 1_000L, gs = 0.0)), t0 + 1_000L)
+        assertEquals(1, p.project(carLat, carLng, 0f, true, 15.0, t0 + 1_000L).size)
+        p.ingest(listOf(matched(lat, lon, t0 + 2_000L, gs = 0.0)), t0 + 2_000L)
+        assertEquals(1, p.project(carLat, carLng, 0f, true, 15.0, t0 + 2_000L).size)
+
+        // Past the slack (17 mi > 16.5 mi): dropped, and must re-enter the radius to come back.
+        val (outLat, outLon) = at(0.0, 17 * mile)
+        p.ingest(listOf(matched(outLat, outLon, t0 + 3_000L, gs = 0.0)), t0 + 3_000L)
+        assertTrue(p.project(carLat, carLng, 0f, true, 15.0, t0 + 3_000L).isEmpty())
+        p.ingest(listOf(matched(lat, lon, t0 + 4_000L, gs = 0.0)), t0 + 4_000L)
+        assertTrue(p.project(carLat, carLng, 0f, true, 15.0, t0 + 4_000L).isEmpty())
+    }
+
+    @Test
     fun displayNames() {
         val ac = AdsbAircraft(hex = "abc123", callsign = "GUARDIAN1", type = "B407")
         assertEquals("King County Sheriff · Bell 407",
@@ -363,7 +388,7 @@ class AircraftProjectorTest {
         assertFalse("Needs a minute of reports", AircraftProjector.isHovering(tooShort))
         val transit = (0..4).map { i -> point(i * 30_000L, 0.0, alt = 1200, gs = 25.0, lat = carLat + i * 800 * dLat) }
         assertFalse("Slow but going somewhere", AircraftProjector.isOrbiting(transit))
-        val high = hover.map { it.copy(altFt = 8_000) }
+        val high = hover.map { it.copy(altFt = 13_000) }
         assertFalse(AircraftProjector.isOrbiting(high))
     }
 

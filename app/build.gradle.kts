@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "com.sentinelr8"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.sentinelr8"
@@ -18,14 +18,16 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        vectorDrawables {
-            useSupportLibrary = true
-        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 shrinking: material-icons-extended alone is thousands of classes, nearly all unused.
+            // App code is kept whole (proguard-rules.pro); libraries ship their own consumer rules.
+            // No signingConfig: assembleRelease writes app-release-unsigned.apk. Sign it before
+            // installing, or install the debug build (README).
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -69,9 +71,10 @@ ksp {
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
     implementation(composeBom)
-    androidTestImplementation(composeBom)
 
     implementation("androidx.core:core-ktx:1.15.0")
+    // CarConnection only (is Android Auto projecting?); Sentinel is not an Android Auto app.
+    implementation("androidx.car.app:app:1.4.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")

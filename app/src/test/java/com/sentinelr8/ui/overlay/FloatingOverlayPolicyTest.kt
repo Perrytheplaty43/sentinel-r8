@@ -119,6 +119,10 @@ class FloatingOverlayPolicyTest {
         assertEquals(480 to 2220, clampOverlayPosition(5000, 9000, 600, 180, 1080, 2400))
     }
 
+    /** A spot saved in portrait is pulled back on screen in landscape (drag start re-clamps with it). */
+    @Test fun clamp_portraitPositionAfterRotationToLandscape() =
+        assertEquals(800 to 900, clampOverlayPosition(800, 2000, 660, 180, 2400, 1080))
+
     @Test fun clamp_viewLargerThanScreenPinsTopLeft() =
         assertEquals(0 to 0, clampOverlayPosition(30, 30, 2000, 3000, 1080, 2400))
 

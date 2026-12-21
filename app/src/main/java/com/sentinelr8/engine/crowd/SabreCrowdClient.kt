@@ -72,8 +72,9 @@ class SabreCrowdClient(
     private var pendingHandshake: CompletableDeferred<SabrePluginInfo>? = null
     private var pendingFetch: FetchCollector? = null
 
-    private var consecutiveFetchFailures = 0
-    private var lastAltStartupMs = Long.MIN_VALUE / 2
+    /** Written by [poll] and by [shutdown], which the service may call from another thread. */
+    @Volatile private var consecutiveFetchFailures = 0
+    @Volatile private var lastAltStartupMs = Long.MIN_VALUE / 2
     /** An alternative startup that is waiting for Sentinel to come to the foreground. */
     @Volatile private var deferredStartup: Pair<String, String>? = null
 
@@ -109,7 +110,7 @@ class SabreCrowdClient(
         fun cached(status: String, state: CrowdLinkState): CrowdPollResult {
             val c = cache
             val ageMs = nowMs - c.atMs
-            if (c.raw.isEmpty() || ageMs > MAX_CACHE_AGE_MS) {
+            if (!isCacheUsable(c, nowMs)) {
                 return CrowdPollResult(emptyList(), status, state)
             }
             return CrowdPollResult(project(c.raw), "$status · cached ${(ageMs / 1000L).coerceAtLeast(0L)}s", state)
@@ -148,13 +149,18 @@ class SabreCrowdClient(
 
         if (completed == null) {
             val partial = collector.snapshot()
-            consecutiveFetchFailures++
-            log("fetch $requestId: no complete answer (${partial.size} batch(es)), failures=$consecutiveFetchFailures")
-            maybeAlternativeStartup(info, nowMs)
-            if (consecutiveFetchFailures >= REHANDSHAKE_AFTER_FAILURES) forgetPlugin()
+            // Some batches arrived (an error batch would have completed the fetch): the plugin is
+            // alive and answering, so this is not a failure that warrants restarting it or
+            // re-handshaking; only some batches went missing.
             if (partial.isNotEmpty() && partial.all { it.errorMessage == null }) {
+                log("fetch $requestId: partial answer (${partial.size} of ${partial.first().nBatches} batch(es))")
+                onPluginAnswered()
                 return accept(partial, label, nowMs, ::project, partialNote = " · partial")
             }
+            consecutiveFetchFailures++
+            log("fetch $requestId: no answer, failures=$consecutiveFetchFailures")
+            maybeAlternativeStartup(info, nowMs)
+            if (consecutiveFetchFailures >= REHANDSHAKE_AFTER_FAILURES) forgetPlugin()
             val hint = if (startupPending) " · open Sentinel to restart it" else ""
             return cached("No answer from $label$hint", CrowdLinkState.ERROR)
         }
@@ -163,9 +169,9 @@ class SabreCrowdClient(
         if (error != null) {
             consecutiveFetchFailures++
             log("fetch $requestId: plugin error: $error")
-            return cached("$label error: $error", CrowdLinkState.ERROR)
+            return cached("$label error: ${error.take(MAX_ERROR_CHARS)}", CrowdLinkState.ERROR)
         }
-        consecutiveFetchFailures = 0
+        onPluginAnswered()
         return accept(completed, label, nowMs, ::project, partialNote = "")
     }
 
@@ -228,6 +234,7 @@ class SabreCrowdClient(
                     deferred = pendingHandshake ?: return
                     pkg = endpoint?.packageName ?: return
                 }
+                // Pinned to the package the handshake went to, whatever the reply claims.
                 val info = SabreProtocol.parseDiscoveryResponse(pkg, data)
                 if (info == null) {
                     log("discovery response unreadable")
@@ -256,6 +263,9 @@ class SabreCrowdClient(
             log("shutdown -> ${target.packageName}")
         }
         forgetPlugin()
+        // A plugin restart deferred until Sentinel is opened must not fire after the session ended
+        // (e.g. crowd alerts were switched off): it would open the plugin's activity for nothing.
+        deferredStartup = null
         cache = RawCache(emptyList(), 0L)
     }
 
@@ -277,7 +287,7 @@ class SabreCrowdClient(
         lastHeadingDegrees: Float? = null
     ): List<DetectedThreat> {
         val c = cache
-        if (c.raw.isEmpty() || nowMs - c.atMs > MAX_CACHE_AGE_MS) return emptyList()
+        if (!isCacheUsable(c, nowMs)) return emptyList()
         return CrowdAlertProjector.project(
             c.raw, latitude, longitude, vehicleHeadingDegrees, headingValid, radiusMiles, nowMs,
             currentRoadName = currentRoadName,
@@ -285,6 +295,25 @@ class SabreCrowdClient(
             speedMph = speedMph,
             lastHeadingDegrees = lastHeadingDegrees
         )
+    }
+
+    /**
+     * Non-empty and at most [MAX_CACHE_AGE_MS] old. An age far below zero means the wall clock
+     * jumped back (network time sync); without this check the reports would count as fresh until
+     * the clock caught up again. A few seconds of negative age is normal: [reproject] may read a
+     * cache written by a poll that started after its tick's timestamp.
+     */
+    private fun isCacheUsable(c: RawCache, nowMs: Long): Boolean {
+        if (c.raw.isEmpty()) return false
+        val ageMs = nowMs - c.atMs
+        return ageMs in -CLOCK_SKEW_TOLERANCE_MS..MAX_CACHE_AGE_MS
+    }
+
+    /** The plugin answered a fetch: it is healthy, so no restart is owed. */
+    private fun onPluginAnswered() {
+        consecutiveFetchFailures = 0
+        if (deferredStartup != null) log("deferred alternative startup dropped: the plugin answers again")
+        deferredStartup = null
     }
 
     private fun forgetPlugin() {
@@ -345,6 +374,10 @@ class SabreCrowdClient(
         const val ALT_STARTUP_AFTER_FAILURES = 2
         const val ALT_STARTUP_MIN_INTERVAL_MS = 10 * 60_000L
         const val REHANDSHAKE_AFTER_FAILURES = 3
+        /** Negative cache age tolerated before a backwards clock jump invalidates the cache. */
+        const val CLOCK_SKEW_TOLERANCE_MS = 60_000L
+        /** Plugin error text is shown in the HUD status: keep a misbehaving plugin from flooding it. */
+        const val MAX_ERROR_CHARS = 120
 
         /** "SABRE Plus (CHP, Waze, Caltrans)" -> "SABRE Plus". */
         fun shortName(name: String): String = name.substringBefore(" (").trim().ifEmpty { name }.take(24)

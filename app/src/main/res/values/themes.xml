@@ -5,5 +5,7 @@
         <item name="android:statusBarColor">#FF000000</item>
         <item name="android:navigationBarColor">#FF000000</item>
         <item name="android:forceDarkAllowed">false</item>
+        <!-- Edge-to-edge: deliver keyboard insets to Compose (imePadding) instead of panning the window. -->
+        <item name="android:windowSoftInputMode">adjustResize</item>
     </style>
 </resources>

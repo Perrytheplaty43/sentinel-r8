@@ -195,6 +195,31 @@ class RawRfCaptureTest {
     }
 
     @Test
+    fun summaryLinesCannotSmuggleAFormulaCellOrBreakTheLine() {
+        val evil = "x,=HYPERLINK(\"http://e\"),\"q\r\nnext"
+        val text = RawRfCaptureFormatter.format(
+            records = listOf(ble(1_000).copy(name = evil)),
+            context = CaptureContext(
+                capturedAtMs = 3_000L, windowMs = 15_000L, latitude = null, longitude = null,
+                speedMph = 0f, headingDegrees = 0f, appVersion = "1.0.0", note = "a,b\rc"
+            )
+        )
+        val summary = text.lines().filter { it.startsWith("# ") }
+        val deviceLine = summary.single { it.startsWith("# BLE ") }
+        assertFalse(deviceLine, deviceLine.contains(','))
+        assertFalse(deviceLine, deviceLine.contains('"'))
+        assertTrue(summary.any { it == "# note=a b c" })
+        // The CSV row itself still carries the exact name, quoted and formula-guarded.
+        assertTrue(text.contains(RawRfCaptureFormatter.csvCell(evil)))
+    }
+
+    @Test
+    fun r8RawLinesCarryHexAndPrintableAscii() {
+        val line = DriveLogFormat.r8RawLine(0L, "rx", "alerts", byteArrayOf(0x41, 0x00, 0x7F, 0xFF.toByte(), 0x2C))
+        assertEquals("1970-01-01T00:00:00.000Z,R8,alerts,,,,,,,,\"dir=rx;hex=41007FFF2C;ascii=A...,\"", line)
+    }
+
+    @Test
     fun headerExplainsAnEmptyScreenOffCapture() {
         // Field regression: three Dec 16-17 captures had 0 BLE packets and nothing said why.
         val text = RawRfCaptureFormatter.format(

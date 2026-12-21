@@ -7,16 +7,18 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import kotlin.coroutines.resume
 
 /**
@@ -49,6 +51,20 @@ object RoadAgreement {
             else -> 2
         }
     }
+
+    /**
+     * Two geocoder answers name the same road, however spelled ("I-405" and "Interstate 405",
+     * "NE 8th St" and "Northeast 8th Street"). Opposite signed directions are different roads; a
+     * direction on one side only is not a conflict.
+     */
+    fun sameRoad(a: String?, b: String?): Boolean {
+        if (a == b) return true
+        if (a == null || b == null) return false
+        val na = RoadNameNormalizer.normalize(a) ?: return false
+        val nb = RoadNameNormalizer.normalize(b) ?: return false
+        if (na.key != nb.key || na.roadClass != nb.roadClass) return false
+        return na.direction == null || nb.direction == null || na.direction == nb.direction
+    }
 }
 
 /**
@@ -60,7 +76,9 @@ class RoadQueryPolicy(
     /** Time-based re-queries are skipped while parked (moved less than this since the last one). */
     val minMoveForTimedRequeryM: Double = MIN_MOVE_FOR_TIMED_REQUERY_M,
     val staleAfterMs: Long = STALE_AFTER_MS,
-    val staleAfterMovedM: Double = STALE_AFTER_MOVED_M
+    val staleAfterMovedM: Double = STALE_AFTER_MOVED_M,
+    /** Still within this of where the road was resolved, with fresh fixes: parked (see [isStale]). */
+    val parkedRadiusM: Double = PARKED_RADIUS_M
 ) {
     /**
      * @param lastQueryMs/lastQueryLat/lastQueryLng where the last query was made (null: never).
@@ -96,11 +114,29 @@ class RoadQueryPolicy(
         return (metersPerSecond * SPEED_SCALED_SECONDS).coerceIn(requeryDistanceM, maxOf(requeryDistanceM, MAX_REQUERY_DISTANCE_M))
     }
 
-    /** The last resolved road no longer describes where the car is. */
-    fun isStale(nowMs: Long, lat: Double?, lng: Double?, resolvedAtMs: Long, resolvedLat: Double, resolvedLng: Double): Boolean {
-        if (nowMs - resolvedAtMs > staleAfterMs) return true
-        if (lat == null || lng == null) return false
-        return GeoMath.distanceMeters(resolvedLat, resolvedLng, lat, lng) > staleAfterMovedM
+    /**
+     * The last resolved road no longer describes where the car is.
+     *
+     * @param lastFixMs when the latest fix ([lat], [lng]) arrived (null: unknown). While fixes keep
+     *   arriving and the car is still within [parkedRadiusM] of where the road was resolved (a long
+     *   red light, a stopped freeway queue), the road cannot have changed, so age alone does not
+     *   expire it. Without fresh fixes (tunnel, GPS lost) age does.
+     */
+    fun isStale(
+        nowMs: Long,
+        lat: Double?,
+        lng: Double?,
+        resolvedAtMs: Long,
+        resolvedLat: Double,
+        resolvedLng: Double,
+        lastFixMs: Long? = null
+    ): Boolean {
+        val moved = if (lat != null && lng != null) GeoMath.distanceMeters(resolvedLat, resolvedLng, lat, lng) else null
+        if (moved != null && moved > staleAfterMovedM) return true
+        if (nowMs - resolvedAtMs <= staleAfterMs) return false
+        val parked = moved != null && moved <= parkedRadiusM &&
+            lastFixMs != null && nowMs - lastFixMs in 0..PARKED_FIX_FRESH_MS
+        return !parked
     }
 
     companion object {
@@ -109,6 +145,8 @@ class RoadQueryPolicy(
         const val MIN_MOVE_FOR_TIMED_REQUERY_M = 30.0
         const val STALE_AFTER_MS = 90_000L
         const val STALE_AFTER_MOVED_M = 2_000.0
+        const val PARKED_RADIUS_M = 50.0
+        const val PARKED_FIX_FRESH_MS = 10_000L
         const val SPEED_SCALED_SECONDS = 10.0
         const val MAX_REQUERY_DISTANCE_M = 450.0
     }
@@ -137,6 +175,10 @@ class CurrentRoadResolver(
 
     private val lock = Any()
     private var inFlight = false
+    /** Bumped for every lookup launched, abandoned or reset: an answer for an older one is dropped. */
+    private var querySeq = 0L
+    private var inFlightJob: Job? = null
+    private var lastFixMs: Long? = null
     private var lastQueryMs: Long? = null
     private var lastQueryLat: Double? = null
     private var lastQueryLng: Double? = null
@@ -160,12 +202,22 @@ class CurrentRoadResolver(
         /** Our speed: at freeway speed a highway is kept against stray local-street answers. */
         speedMph: Float = 0f
     ) {
-        val launch = synchronized(lock) {
+        synchronized(lock) {
             lastLat = latitude
             lastLng = longitude
+            lastFixMs = nowMs
             latestSpeedMph = speedMph
             expireLocked(nowMs)
-            if (inFlight) return
+            if (inFlight) {
+                // A lookup that never returns (a geocoder that ignores its timeout) must not stop
+                // road updates for the rest of the drive: give up on it and drop its late answer.
+                val startedAt = lastQueryMs ?: nowMs
+                if (nowMs - startedAt < STUCK_LOOKUP_MS) return
+                log("road lookup stuck for ${nowMs - startedAt} ms, abandoned")
+                abandonInFlightLocked()
+                lastQueryFailed = true
+                lookupsFailed++
+            }
             if (!policy.shouldQuery(nowMs, latitude, longitude, lastQueryMs, lastQueryLat, lastQueryLng, lastQueryFailed, speedMph)) {
                 return
             }
@@ -173,21 +225,28 @@ class CurrentRoadResolver(
             lastQueryMs = nowMs
             lastQueryLat = latitude
             lastQueryLng = longitude
-            true
-        }
-        if (launch) {
-            scope.launch {
+            val seq = ++querySeq
+            // Launched under the lock so the job is recorded before its answer can arrive (an
+            // unconfined or immediate scope could otherwise run it to completion right here).
+            inFlightJob = scope.launch {
                 val result = try {
                     lookup.lookup(latitude, longitude)
                 } catch (e: CancellationException) {
-                    synchronized(lock) { inFlight = false }
+                    synchronized(lock) { if (seq == querySeq) inFlight = false }
                     throw e
                 } catch (t: Throwable) {
                     Result.failure(t)
                 }
-                onResult(result, latitude, longitude, nowMs, latestSpeedMph)
+                onResult(seq, result, latitude, longitude, nowMs, latestSpeedMph)
             }
         }
+    }
+
+    private fun abandonInFlightLocked() {
+        querySeq++
+        inFlight = false
+        inFlightJob?.cancel()
+        inFlightJob = null
     }
 
     /** Clears a stale road even when no fixes arrive (call from a periodic tick). */
@@ -197,6 +256,8 @@ class CurrentRoadResolver(
 
     fun reset() {
         synchronized(lock) {
+            abandonInFlightLocked()
+            lastFixMs = null
             lastQueryMs = null
             lastQueryLat = null
             lastQueryLng = null
@@ -210,9 +271,12 @@ class CurrentRoadResolver(
         }
     }
 
-    private fun onResult(result: Result<String?>, lat: Double, lng: Double, queriedAtMs: Long, speedMph: Float = 0f) {
+    private fun onResult(seq: Long, result: Result<String?>, lat: Double, lng: Double, queriedAtMs: Long, speedMph: Float = 0f) {
         synchronized(lock) {
+            // Abandoned or reset since: a newer lookup (or none) owns the road now.
+            if (seq != querySeq) return
             inFlight = false
+            inFlightJob = null
             if (result.isSuccess) lookupsOk++ else lookupsFailed++
             if (result.isSuccess) {
                 lastQueryFailed = false
@@ -229,11 +293,16 @@ class CurrentRoadResolver(
                 }
                 // A single answer on a freeway is often the overpass or frontage street (field:
                 // the road under the speed readout jumped between local streets on interstates).
-                val agreeing = if (hasPending && pendingRoad == road) pendingCount + 1 else 1
+                val agreeing = if (hasPending && RoadAgreement.sameRoad(pendingRoad, road)) pendingCount + 1 else 1
                 val needed = RoadAgreement.lookupsNeeded(current, road, speedMph)
-                if (road == current || agreeing >= needed) {
-                    if (road != current) log("road: ${road ?: "none"}")
-                    _currentRoad.value = road
+                // Another spelling of the current road ("Interstate 405" for "I-405") confirms it:
+                // it must not count as a change, or alternating spellings would let it go stale.
+                val confirms = RoadAgreement.sameRoad(road, current)
+                if (confirms || agreeing >= needed) {
+                    if (!confirms) {
+                        log("road: ${road ?: "none"}")
+                        _currentRoad.value = road
+                    }
                     hasPending = false
                     pendingRoad = null
                     pendingCount = 0
@@ -255,7 +324,7 @@ class CurrentRoadResolver(
 
     private fun expireLocked(nowMs: Long) {
         if (_currentRoad.value == null) return
-        if (policy.isStale(nowMs, lastLat, lastLng, resolvedAtMs, resolvedLat, resolvedLng)) {
+        if (policy.isStale(nowMs, lastLat, lastLng, resolvedAtMs, resolvedLat, resolvedLng, lastFixMs)) {
             log("road stale, cleared")
             _currentRoad.value = null
         }
@@ -264,6 +333,8 @@ class CurrentRoadResolver(
     companion object {
         private const val TAG = "CurrentRoadResolver"
         const val LOOKUP_TIMEOUT_MS = 8_000L
+        /** An in-flight lookup older than this is given up on (well past [LOOKUP_TIMEOUT_MS]). */
+        const val STUCK_LOOKUP_MS = 30_000L
 
         fun android(context: Context, scope: CoroutineScope): CurrentRoadResolver {
             var resolverRef: CurrentRoadResolver? = null
@@ -330,12 +401,7 @@ class AndroidGeocoderRoadLookup(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 geocodeAsync(geocoder, latitude, longitude)
             } else {
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        @Suppress("DEPRECATION")
-                        geocoder.getFromLocation(latitude, longitude, CurrentRoadResolver.MAX_RESULTS).orEmpty()
-                    }
-                }
+                geocodeBlocking(geocoder, latitude, longitude)
             }
         } ?: return Result.failure(IllegalStateException("geocoder timeout"))
         return addresses.map { list ->
@@ -344,6 +410,42 @@ class AndroidGeocoderRoadLookup(
                 speedMph = speedMphProvider()
             )
         }
+    }
+
+    /**
+     * Android 10-12: the only Geocoder call blocks, and a blocking call cannot be cancelled, so
+     * the timeout around `withContext(Dispatchers.IO) { ... }` used to wait for it anyway (and
+     * the resolver then waited with it). It runs on its own thread instead and the caller stops
+     * waiting at the timeout. At most one such call is outstanding: while a hung one is still
+     * running the next lookup fails at once rather than piling up threads.
+     */
+    private suspend fun geocodeBlocking(geocoder: Geocoder, lat: Double, lng: Double): Result<List<Address>> {
+        if (!legacyCallRunning.compareAndSet(false, true)) {
+            return Result.failure(IllegalStateException("previous geocoder call still running"))
+        }
+        val done = CompletableDeferred<Result<List<Address>>>()
+        try {
+            thread(name = "SentinelGeocoder", isDaemon = true) {
+                val r: Result<List<Address>> = try {
+                    @Suppress("DEPRECATION")
+                    Result.success(geocoder.getFromLocation(lat, lng, CurrentRoadResolver.MAX_RESULTS).orEmpty())
+                } catch (t: Throwable) {
+                    Result.failure(t)
+                } finally {
+                    legacyCallRunning.set(false)
+                }
+                done.complete(r)
+            }
+        } catch (t: Throwable) {
+            legacyCallRunning.set(false)
+            return Result.failure(t)
+        }
+        return done.await()
+    }
+
+    private companion object {
+        /** Process-wide: a hung call from an earlier session also counts. */
+        val legacyCallRunning = AtomicBoolean(false)
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)

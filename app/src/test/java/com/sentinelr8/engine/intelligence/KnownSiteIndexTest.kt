@@ -261,4 +261,18 @@ class KnownSiteIndexTest {
         assertTrue(sites.any { kotlin.math.abs(it.latitude - 37.7000) < 1e-4 })
         assertTrue(sites.any { kotlin.math.abs(it.latitude - 37.7100) < 1e-4 })
     }
+
+    @Test
+    fun oneDeviceWithTwoNearbyClustersProjectsOnceAtTheNearestSpot() {
+        val userLat = 37.7749
+        val userLon = -122.4194
+        val sites = listOf(
+            KnownSite("B4:1E:52:AA:BB:CC", "Flock far", "Flock", ThreatCategory.FIXED_ALPR, userLat + 0.0060, userLon, 3, -65),
+            KnownSite("B4:1E:52:AA:BB:CC", "Flock near", "Flock", ThreatCategory.FIXED_ALPR, userLat + 0.0020, userLon, 3, -65)
+        )
+        val projected = KnownSiteIndex.projectNearby(sites, userLat, userLon, 0f, true, 1_000L)
+        assertEquals(1, projected.size)
+        assertEquals("Flock near", projected.single().displayName)
+        assertEquals(projected.map { it.id }.distinct().size, projected.size)
+    }
 }

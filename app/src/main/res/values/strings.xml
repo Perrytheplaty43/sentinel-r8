@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sentinel R8</string>
+
+    <string name="shortcut_start_short">Start scan</string>
+    <string name="shortcut_start_long">Start scanning</string>
+    <string name="shortcut_stop_short">Stop scan</string>
+    <string name="shortcut_stop_long">Stop scanning</string>
+    <string name="shortcut_mute_short">Mute / Unmute</string>
+    <string name="shortcut_mute_long">Toggle Master Mute</string>
+    <string name="shortcut_test_short">Test alert</string>
+    <string name="shortcut_test_long">Play a test alert</string>
+
+    <string name="widget_description">Scan status, the live alert, and a Start / Stop button</string>
+    <string name="widget_off">Off</string>
+    <string name="widget_hint">Tap START to scan</string>
+    <string name="widget_start">START</string>
 </resources>

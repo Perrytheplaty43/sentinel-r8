@@ -53,6 +53,8 @@ class SightingAccumulator(
      */
     private val recentlyWritten = LinkedHashMap<String, Pair<RecordKey, Long>>()
 
+    // The tick loop and the stop path (flushAll) run on different threads.
+    @Synchronized
     fun onTick(
         threats: List<DetectedThreat>,
         nowMs: Long,
@@ -103,6 +105,7 @@ class SightingAccumulator(
     }
 
     /** Flushes every open encounter (scanning stopped). */
+    @Synchronized
     fun flushAll(nowMs: Long, currentLat: Double?, currentLng: Double?): List<SightingRecord> {
         val out = pending.values.mapNotNull { emitIfChanged(it, nowMs, currentLat, currentLng) }
         pending.clear()
@@ -166,7 +169,8 @@ class SightingAccumulator(
             ruleId = t.ruleId,
             matchEvidence = t.matchEvidence,
             directionClass = resolvedDir.name.takeIf { isRf },
-            passed = t.passed.takeIf { isRf }
+            passed = t.passed.takeIf { isRf },
+            rssiTrace = if (isRf) RssiTrace.encode(t.signalHistory) else null
         )
     }
 }

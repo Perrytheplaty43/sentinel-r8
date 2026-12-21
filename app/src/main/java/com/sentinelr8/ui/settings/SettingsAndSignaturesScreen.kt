@@ -1,6 +1,11 @@
 package com.sentinelr8.ui.settings
 
 import android.Manifest
+import androidx.compose.ui.draw.clip
+import com.sentinelr8.engine.auto.ParkedTimer
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothClass
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -8,6 +13,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import com.sentinelr8.openAppSettings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.sentinelr8.domain.model.VoiceVerbosity
+import java.util.Locale
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -78,6 +90,7 @@ import com.sentinelr8.data.SentinelRepository
 import com.sentinelr8.domain.model.AudioMode
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.OverlayMode
+import com.sentinelr8.domain.model.NightMode
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.SignalSource
@@ -127,6 +140,7 @@ fun SettingsAndSignaturesScreen(
     val userOnlyRules = customRules
 
     var showAddRuleDialog by remember { mutableStateOf(false) }
+    var rulePendingDelete by remember { mutableStateOf<SignatureRule?>(null) }
 
     val btGranted = hasBluetoothPermissions(context)
     val locGranted = ContextCompat.checkSelfPermission(
@@ -338,6 +352,36 @@ fun SettingsAndSignaturesScreen(
             }
         }
 
+        // 1c. Car automation (all off by default)
+        item {
+            CarAutomationSection(settings = settings, onUpdateSettings = onUpdateSettings)
+        }
+
+        // 1d. Status bar chip and watch (both off by default)
+        item {
+            StatusBarAndWatchSection(settings = settings, onUpdateSettings = onUpdateSettings, resumeTick = resumeTick)
+        }
+
+        // 1e. Dash display care (all off by default)
+        item {
+            DisplaySection(settings = settings, onUpdateSettings = onUpdateSettings)
+        }
+
+        // 1f. Drive history and R8 extras (all off by default)
+        item {
+            HistorySection(settings = settings, onUpdateSettings = onUpdateSettings)
+        }
+
+        // 1g. Voice (defaults are the original voice and wording)
+        item {
+            VoiceSection(settings = settings, onUpdateSettings = onUpdateSettings)
+        }
+
+        // 1h. Profile backup
+        item {
+            BackupSection()
+        }
+
         // 2. Audio & Filtering Controls
         item {
             SectionCard(title = "AUDIO & R8 FILTERING") {
@@ -423,10 +467,83 @@ fun SettingsAndSignaturesScreen(
                 )
 
                 SettingSwitchRow(
+                    title = "Pacing Alerts",
+                    subtitle = "A patrol radio still heard after you've driven ¾ mile (and 90 s) is travelling with " +
+                        "you, ahead or behind: its card shows PACING with a timer, and the voice says so once.",
+                    checked = settings.pacingAlertsEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(pacingAlertsEnabled = v) } }
+                )
+
+                SettingSwitchRow(
+                    title = "Seen Before",
+                    subtitle = "Alert cards show earlier encounters with the same radio from your sightings log " +
+                        "(\"SEEN 3× • LAST DEC 16\"): a regular local unit, or a new one.",
+                    checked = settings.seenBeforeEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(seenBeforeEnabled = v) } }
+                )
+
+                SettingSwitchRow(
+                    title = "Scene Alerts",
+                    subtitle = "Two or more patrol cars together (two patrol routers or light-bar controllers), or one " +
+                        "car with two officers' devices around it: a red POLICE SCENE card, said once.",
+                    checked = settings.sceneAlertsEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(sceneAlertsEnabled = v) } }
+                )
+
+                SettingSwitchRow(
+                    title = "Patrol Spot Memory",
+                    subtitle = "Places where police were seen by the road on 2+ different days: an amber PATROL SPOT " +
+                        "AHEAD card within half a mile, said once. It only warns; it never silences anything.",
+                    checked = settings.patrolSpotMemoryEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(patrolSpotMemoryEnabled = v) } }
+                )
+
+                SettingSwitchRow(
+                    title = "On-Foot Hint",
+                    subtitle = "An officer-worn device (body camera, sidearm sensor) heard for 20 s with no car " +
+                        "equipment anywhere around gets an ON FOOT? badge.",
+                    checked = settings.onFootHintEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(onFootHintEnabled = v) } }
+                )
+
+                SettingSwitchRow(
+                    title = "\"What Is It?\" Button",
+                    subtitle = "A HUD button that reads out everything about the top alert: what it is, how sure, " +
+                        "where, how long, and when it was seen before. Tap any alert card for the same details on screen.",
+                    checked = settings.whatIsItButtonEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(whatIsItButtonEnabled = v) } }
+                )
+
+                SettingSwitchRow(
+                    title = "Spoken Readiness Check",
+                    subtitle = "A few seconds after START: \"Sentinel ready\", or what is missing (no GPS yet, R8 not " +
+                        "connected...). Then once when each missing part comes up. Never talks over an alert.",
+                    checked = settings.readinessVoiceEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(readinessVoiceEnabled = v) } }
+                )
+
+                SettingSwitchRow(
+                    title = "Readiness Card",
+                    subtitle = "While scanning, an amber HUD card lists what is not working yet; a green READY card " +
+                        "shows once when everything is up.",
+                    checked = settings.readinessCardEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(readinessCardEnabled = v) } }
+                )
+
+                SettingSwitchRow(
                     title = "Reduced Motion HUD",
                     subtitle = "No radar sweep or pulsing (less distraction, less battery)",
                     checked = settings.reducedMotionHud,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(reducedMotionHud = v) } }
+                )
+
+                SettingSwitchRow(
+                    title = "Heat & Battery Saver",
+                    subtitle = "When the phone runs hot or the battery is low and not charging, scan lighter: calmer " +
+                        "HUD, slower aircraft and crowd polling, then gentler Bluetooth and Wi-Fi scans. Patrol " +
+                        "detection never stops. Full scanning returns a minute after it cools.",
+                    checked = settings.powerGovernorEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(powerGovernorEnabled = v) } }
                 )
 
                 LabeledSlider(
@@ -536,11 +653,11 @@ fun SettingsAndSignaturesScreen(
 
                 LabeledSlider(
                     label = "Lookahead Radius",
-                    valueText = "${"%.1f".format(settings.crowdRadiusMiles)} mi",
+                    valueText = "${String.format(java.util.Locale.US, "%.1f", settings.crowdRadiusMiles)} mi",
                     value = settings.crowdRadiusMiles.toFloat(),
                     valueRange = 1f..5f,
                     enabled = settings.crowdEnabled,
-                    format = { "${"%.1f".format((it * 2f).roundToInt() / 2.0)} mi" },
+                    format = { "${String.format(java.util.Locale.US, "%.1f", (it * 2f).roundToInt() / 2.0)} mi" },
                     onValueChange = { v ->
                         val stepped = (v * 2f).roundToInt() / 2.0
                         onUpdateSettings { it.copy(crowdRadiusMiles = stepped) }
@@ -620,11 +737,11 @@ fun SettingsAndSignaturesScreen(
 
                 LabeledSlider(
                     label = "Max Altitude Ceiling",
-                    valueText = "${"%,d".format(settings.adsbMaxAltitudeFt)} ft",
+                    valueText = "${String.format(java.util.Locale.US, "%,d", settings.adsbMaxAltitudeFt)} ft MSL",
                     value = settings.adsbMaxAltitudeFt.toFloat(),
                     valueRange = 2000f..15000f,
                     enabled = settings.adsbEnabled,
-                    format = { "${"%,d".format(roundTo500(it))} ft" },
+                    format = { "${String.format(java.util.Locale.US, "%,d", roundTo500(it))} ft MSL" },
                     onValueChange = { v ->
                         val ft = SentinelRepository.clampAdsbMaxAltitude(roundTo500(v))
                         onUpdateSettings { it.copy(adsbMaxAltitudeFt = ft) }
@@ -804,8 +921,26 @@ fun SettingsAndSignaturesScreen(
                     }
                 }
                 var driveLogBytes by remember { mutableStateOf(0L) }
+                var confirmDeleteDriveLogs by remember { mutableStateOf(false) }
                 LaunchedEffect(resumeTick) {
                     driveLogBytes = withContext(Dispatchers.IO) { SentinelServiceController.driveLogBytes(context) }
+                }
+                if (confirmDeleteDriveLogs) {
+                    // Drive logs are field evidence that cannot be recreated: one tap no longer deletes them.
+                    ConfirmDeleteDialog(
+                        title = "Delete Drive Logs?",
+                        message = "This permanently deletes every drive log on this phone " +
+                            "(${String.format(java.util.Locale.US, "%.1f", driveLogBytes / (1024.0 * 1024.0))} MB). Share any you need first.",
+                        onConfirm = {
+                            confirmDeleteDriveLogs = false
+                            scope.launch {
+                                val removed = runCatching { SentinelServiceController.deleteDriveLogs(context) }.getOrDefault(0)
+                                driveLogBytes = withContext(Dispatchers.IO) { SentinelServiceController.driveLogBytes(context) }
+                                Toast.makeText(context, "Deleted $removed drive log file(s)", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onDismiss = { confirmDeleteDriveLogs = false }
+                    )
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -813,18 +948,12 @@ fun SettingsAndSignaturesScreen(
                 ) {
                     OutlinedButton(
                         enabled = driveLogBytes > 0L,
-                        onClick = {
-                            scope.launch {
-                                val removed = runCatching { SentinelServiceController.deleteDriveLogs(context) }.getOrDefault(0)
-                                driveLogBytes = withContext(Dispatchers.IO) { SentinelServiceController.driveLogBytes(context) }
-                                Toast.makeText(context, "Deleted $removed drive log file(s)", Toast.LENGTH_SHORT).show()
-                            }
-                        }
+                        onClick = { confirmDeleteDriveLogs = true }
                     ) {
                         Text("DELETE DRIVE LOGS", style = SentinelTextStyles.PillLabel)
                     }
                     Text(
-                        text = "${"%.1f".format(driveLogBytes / (1024.0 * 1024.0))} MB on this phone. Kept: newest 14 days, 200 MB at most.",
+                        text = "${String.format(java.util.Locale.US, "%.1f", driveLogBytes / (1024.0 * 1024.0))} MB on this phone. Kept: newest 14 days, 200 MB at most.",
                         style = SentinelTextStyles.TelemetryMonoSmall,
                         color = SentinelColors.TextMuted
                     )
@@ -888,11 +1017,7 @@ fun SettingsAndSignaturesScreen(
                         SentinelApp.repository.saveCustomSignature(rule.copy(enabled = enabled))
                     }
                 },
-                onDelete = {
-                    scope.launch {
-                        SentinelApp.repository.deleteCustomSignature(rule.id)
-                    }
-                }
+                onDelete = { rulePendingDelete = rule }
             )
         }
 
@@ -911,6 +1036,18 @@ fun SettingsAndSignaturesScreen(
         }
     }
 
+    rulePendingDelete?.let { rule ->
+        ConfirmDeleteDialog(
+            title = "Delete Custom Rule?",
+            message = "\"${rule.label}\" will stop matching. This cannot be undone; switch it off instead to keep it.",
+            onConfirm = {
+                rulePendingDelete = null
+                scope.launch { SentinelApp.repository.deleteCustomSignature(rule.id) }
+            },
+            onDismiss = { rulePendingDelete = null }
+        )
+    }
+
     if (showAddRuleDialog) {
         AddCustomSignatureDialog(
             onDismiss = { showAddRuleDialog = false },
@@ -922,6 +1059,318 @@ fun SettingsAndSignaturesScreen(
             }
         )
     }
+}
+
+@Composable
+private fun ConfirmDeleteDialog(
+    title: String,
+    message: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SentinelColors.ElevatedCard,
+        title = { Text(title, color = SentinelColors.TextPrimary) },
+        text = { Text(message, color = SentinelColors.TextSecondary) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("DELETE", color = SentinelColors.PatrolCrimson) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("CANCEL", color = SentinelColors.TextMuted) }
+        }
+    )
+}
+
+/**
+ * Start scanning when the car's Bluetooth connects, stop after it disconnects, stop after parking.
+ * Each part is off until turned on; the two Bluetooth ones need the car device picked first.
+ */
+@Composable
+private fun CarAutomationSection(
+    settings: SentinelSettings,
+    onUpdateSettings: ((SentinelSettings) -> SentinelSettings) -> Unit
+) {
+    val context = LocalContext.current
+    var showPicker by remember { mutableStateOf(false) }
+    // Turning a Bluetooth automation on with no car picked opens the picker, then applies it.
+    var afterPick by remember { mutableStateOf<((SentinelSettings) -> SentinelSettings)?>(null) }
+    val hasCar = settings.carDeviceAddress.isNotBlank()
+
+    if (showPicker) {
+        CarDevicePickerDialog(
+            devices = remember { pairedBluetoothDevices(context) },
+            selectedAddress = settings.carDeviceAddress,
+            onPick = { device ->
+                showPicker = false
+                val then = afterPick
+                afterPick = null
+                onUpdateSettings { current ->
+                    val picked = if (device == null) {
+                        current.copy(carDeviceAddress = "", carDeviceName = "", autoStartOnCarConnect = false, autoStopOnCarDisconnect = false)
+                    } else {
+                        current.copy(carDeviceAddress = device.address, carDeviceName = device.name)
+                    }
+                    if (device != null && then != null) then(picked) else picked
+                }
+            },
+            onDismiss = {
+                showPicker = false
+                afterPick = null
+            }
+        )
+    }
+
+    SectionCard(title = "CAR AUTOMATION") {
+        Text(
+            text = "Optional. Sentinel can start itself when your phone connects to the car's Bluetooth and stop " +
+                "when you leave. Turn on the Spoken Readiness Check to hear that it started.",
+            style = SentinelTextStyles.TelemetryMonoSmall,
+            color = SentinelColors.TextMuted
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Car Bluetooth", style = SentinelTextStyles.TelemetryMono, color = SentinelColors.TextPrimary)
+                Text(
+                    text = if (hasCar) settings.carDeviceName.ifBlank { settings.carDeviceAddress } else "Not set",
+                    style = SentinelTextStyles.TelemetryMonoSmall,
+                    color = if (hasCar) SentinelColors.FixedAlprCyan else SentinelColors.TextMuted
+                )
+            }
+            OutlinedButton(onClick = { showPicker = true }, shape = RoundedCornerShape(10.dp)) {
+                Text(if (hasCar) "CHANGE" else "CHOOSE", style = SentinelTextStyles.PillLabel, color = SentinelColors.TextPrimary)
+            }
+        }
+        SettingSwitchRow(
+            title = "Start When Car Connects",
+            subtitle = "Starts scanning when the phone connects to the car's Bluetooth. If Android blocks a " +
+                "background start, a notification starts it with one tap.",
+            checked = hasCar && settings.autoStartOnCarConnect,
+            onCheckedChange = { on ->
+                val change: (SentinelSettings) -> SentinelSettings = { it.copy(autoStartOnCarConnect = on) }
+                if (on && !hasCar) {
+                    afterPick = change
+                    showPicker = true
+                } else {
+                    onUpdateSettings(change)
+                }
+            }
+        )
+        SettingSwitchRow(
+            title = "Stop When Car Disconnects",
+            subtitle = "Stops scanning 2 minutes after the car's Bluetooth disconnects, unless it reconnects first.",
+            checked = hasCar && settings.autoStopOnCarDisconnect,
+            onCheckedChange = { on ->
+                val change: (SentinelSettings) -> SentinelSettings = { it.copy(autoStopOnCarDisconnect = on) }
+                if (on && !hasCar) {
+                    afterPick = change
+                    showPicker = true
+                } else {
+                    onUpdateSettings(change)
+                }
+            }
+        )
+        Text(
+            text = "Stop When Parked",
+            style = SentinelTextStyles.TelemetryMonoSmall,
+            color = SentinelColors.TextMuted
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ParkedTimer.MINUTE_CHOICES.forEach { minutes ->
+                AudioModeChip(
+                    label = if (minutes == 0) "OFF" else "$minutes MIN",
+                    selected = settings.autoStopParkedMinutes == minutes,
+                    onClick = { onUpdateSettings { it.copy(autoStopParkedMinutes = minutes) } },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        Text(
+            text = "Parked means GPS below 3 mph for the whole time. It never stops while the car's Bluetooth is " +
+                "connected (engine on, so that's traffic). Without a car picked, a long standstill in traffic " +
+                "counts as parked.",
+            style = SentinelTextStyles.TelemetryMonoSmall,
+            color = SentinelColors.TextMuted
+        )
+    }
+}
+
+@Composable
+private fun DisplaySection(
+    settings: SentinelSettings,
+    onUpdateSettings: ((SentinelSettings) -> SentinelSettings) -> Unit
+) {
+    SectionCard(title = "DISPLAY") {
+        Text(
+            text = "Night Mode",
+            style = SentinelTextStyles.TelemetryMonoSmall,
+            color = SentinelColors.TextMuted
+        )
+        Text(
+            text = "Dims the HUD and turns its whites amber, so it doesn't glare or light up the cabin. " +
+                "AUTO: sunset to sunrise where the car is (7 PM to 7 AM before the first GPS fix).",
+            style = SentinelTextStyles.TelemetryMonoSmall,
+            color = SentinelColors.TextDim
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("OFF" to NightMode.OFF, "AUTO" to NightMode.AUTO, "ALWAYS" to NightMode.ALWAYS)
+                .forEach { (label, mode) ->
+                    AudioModeChip(
+                        label = label,
+                        selected = settings.nightMode == mode,
+                        onClick = { onUpdateSettings { it.copy(nightMode = mode) } },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+        }
+        SettingSwitchRow(
+            title = "Burn-In Shift",
+            subtitle = "While scanning, the HUD moves a few pixels each minute in a slow loop, so the OLED screen " +
+                "doesn't keep a ghost of the pills and rings after long drives.",
+            checked = settings.burnInShiftEnabled,
+            onCheckedChange = { on -> onUpdateSettings { it.copy(burnInShiftEnabled = on) } }
+        )
+        SettingSwitchRow(
+            title = "Alert Brightness Boost",
+            subtitle = "A strong alert (high confidence, or any R8 alert) turns the screen to full brightness until " +
+                "10 s after it clears. At night it only lifts the night dimming.",
+            checked = settings.alertBrightnessBoost,
+            onCheckedChange = { on -> onUpdateSettings { it.copy(alertBrightnessBoost = on) } }
+        )
+    }
+}
+
+@Composable
+private fun StatusBarAndWatchSection(
+    settings: SentinelSettings,
+    onUpdateSettings: ((SentinelSettings) -> SentinelSettings) -> Unit,
+    resumeTick: Int
+) {
+    val context = LocalContext.current
+    val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
+    // Re-read on resume: the driver may have just allowed Live Updates in system settings.
+    val promotionAllowed = remember(resumeTick) {
+        !supported || runCatching {
+            context.getSystemService(android.app.NotificationManager::class.java)?.canPostPromotedNotifications() ?: true
+        }.getOrDefault(true)
+    }
+    SectionCard(title = "STATUS BAR & WATCH") {
+        SettingSwitchRow(
+            title = "Live Update Chip",
+            subtitle = if (supported) {
+                "While an alert is live, a chip next to the clock shows its distance or type (\"0.4 mi\", " +
+                    "\"PATROL\"), even over other apps."
+            } else {
+                "Needs Android 16 or newer."
+            },
+            checked = supported && settings.liveUpdateChipEnabled,
+            onCheckedChange = { on -> if (supported) onUpdateSettings { it.copy(liveUpdateChipEnabled = on) } }
+        )
+        if (supported && settings.liveUpdateChipEnabled && !promotionAllowed) {
+            OutlinedButton(
+                onClick = {
+                    val intent = android.content.Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }.onFailure { openAppSettings(context) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("LIVE UPDATES ARE OFF FOR SENTINEL • ALLOW", style = SentinelTextStyles.PillLabel, color = SentinelColors.RouterAmber)
+            }
+        }
+        SettingSwitchRow(
+            title = "Watch Buzz",
+            subtitle = "Strong patrol alerts also post a short vibrating notification (no sound), which a paired " +
+                "Wear OS watch mirrors. Once per encounter. The phone may vibrate too.",
+            checked = settings.watchBuzzEnabled,
+            onCheckedChange = { on -> onUpdateSettings { it.copy(watchBuzzEnabled = on) } }
+        )
+    }
+}
+
+private data class PairedDevice(val address: String, val name: String, val isCarAudio: Boolean)
+
+/** Paired Bluetooth devices, car audio first; null without the Nearby devices permission or Bluetooth. */
+@SuppressLint("MissingPermission")
+private fun pairedBluetoothDevices(context: Context): List<PairedDevice>? {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+    ) return null
+    val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
+    return runCatching {
+        adapter.bondedDevices.orEmpty().map { d ->
+            val cls = runCatching { d.bluetoothClass?.deviceClass }.getOrNull()
+            PairedDevice(
+                address = d.address,
+                name = runCatching { d.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: d.address,
+                isCarAudio = cls == BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO || cls == BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE
+            )
+        }.sortedWith(compareByDescending<PairedDevice> { it.isCarAudio }.thenBy { it.name.lowercase(java.util.Locale.US) })
+    }.getOrNull()
+}
+
+@Composable
+private fun CarDevicePickerDialog(
+    devices: List<PairedDevice>?,
+    selectedAddress: String,
+    onPick: (PairedDevice?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose your car") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                when {
+                    devices == null -> Text(
+                        "Sentinel R8 needs the Nearby devices permission and Bluetooth on to list paired devices.",
+                        style = SentinelTextStyles.TelemetryMonoSmall
+                    )
+                    devices.isEmpty() -> Text(
+                        "No paired devices. Pair the phone with your car first (Settings > Connected devices).",
+                        style = SentinelTextStyles.TelemetryMonoSmall
+                    )
+                    else -> devices.forEach { device ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onPick(device) }
+                                .background(
+                                    if (device.address.equals(selectedAddress, ignoreCase = true)) SentinelColors.FixedAlprCyanDim
+                                    else SentinelColors.PitchBlack.copy(alpha = 0f)
+                                )
+                                .padding(horizontal = 10.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(device.name, style = SentinelTextStyles.TelemetryMono, modifier = Modifier.weight(1f))
+                            if (device.isCarAudio) {
+                                Text("CAR AUDIO", style = SentinelTextStyles.PillLabel, color = SentinelColors.FixedAlprCyan)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("CANCEL") } },
+        dismissButton = if (selectedAddress.isNotBlank()) {
+            { TextButton(onClick = { onPick(null) }) { Text("CLEAR") } }
+        } else {
+            null
+        }
+    )
 }
 
 @Composable
@@ -1052,7 +1501,8 @@ private fun AdsbApiKeyField(savedKey: String, enabled: Boolean, onSave: (String)
             ) { Text("SAVE KEY", style = SentinelTextStyles.PillLabel) }
             OutlinedButton(
                 onClick = { onSave(""); draft = "" },
-                enabled = enabled && (hasSaved || draft.isNotEmpty())
+                // A saved key can be removed with ADS-B switched off too.
+                enabled = hasSaved || (enabled && draft.isNotEmpty())
             ) { Text("CLEAR", style = SentinelTextStyles.PillLabel) }
         }
         Text(
@@ -1176,6 +1626,18 @@ private fun SignatureRuleRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                // A custom rule saved before the nested-repetition check existed is not run (its
+                // name pattern is skipped); say so instead of letting it silently match nothing.
+                val unsafeRegex = remember(rule.ssidOrNameRegex, rule.isCustom) {
+                    rule.isCustom && rule.ssidOrNameRegex?.let { SignatureMatcher.hasNestedUnboundedRepetition(it) } == true
+                }
+                if (unsafeRegex) {
+                    Text(
+                        text = "Name pattern not used: nested repetition can freeze scanning. Delete and re-add it simplified.",
+                        style = SentinelTextStyles.TelemetryMonoSmall,
+                        color = SentinelColors.PatrolCrimson
+                    )
+                }
             }
 
             if (canDelete) {
@@ -1515,5 +1977,287 @@ private fun hasBluetoothPermissions(context: Context): Boolean {
             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
     } else {
         true
+    }
+}
+
+
+@Composable
+private fun HistorySection(
+    settings: SentinelSettings,
+    onUpdateSettings: ((SentinelSettings) -> SentinelSettings) -> Unit
+) {
+    SectionCard(title = "DRIVE HISTORY & R8 EXTRAS") {
+        SettingSwitchRow(
+            title = "Trip Recorder",
+            subtitle = "Each scanning session becomes a trip: a light GPS trail (about one point per 50 m) and a " +
+                "summary in Logs > TRIPS (time, distance, patrol units, ALPR, R8 alerts). Kept 90 days on this phone.",
+            checked = settings.tripRecorderEnabled,
+            onCheckedChange = { v -> onUpdateSettings { it.copy(tripRecorderEnabled = v) } }
+        )
+        SettingSwitchRow(
+            title = "Encounter Recap",
+            subtitle = "When a patrol unit is gone, a LAST card shows for 90 s: closest distance, how long, when.",
+            checked = settings.encounterRecapEnabled,
+            onCheckedChange = { v -> onUpdateSettings { it.copy(encounterRecapEnabled = v) } }
+        )
+        SettingSwitchRow(
+            title = "R8 Hotspot Memory",
+            subtitle = "Remembers R8 alerts. Where Ka or laser went off on 3+ separate drives the same way, a " +
+                "\"Ka HISTORY AHEAD\" card shows within half a mile and it is said once. Needs the R8 link.",
+            checked = settings.r8HotspotMemoryEnabled,
+            onCheckedChange = { v -> onUpdateSettings { it.copy(r8HotspotMemoryEnabled = v) } }
+        )
+        SettingSwitchRow(
+            title = "R8 + Patrol Confirmation",
+            subtitle = "R8 Ka or laser while a patrol radio is live: both cards get CONFIRMED and \"Ka with patrol " +
+                "signal\" is said once. It waits for the phone to be quiet; it never repeats the R8's own callout.",
+            checked = settings.r8CorroborationEnabled,
+            onCheckedChange = { v -> onUpdateSettings { it.copy(r8CorroborationEnabled = v) } }
+        )
+        SettingSwitchRow(
+            title = "R8 Car Voltage (Experimental)",
+            subtitle = "Shows the car's voltage next to the R8 pill if the R8's telemetry spells one out. Its format " +
+                "is unverified: nothing shows unless a plain voltage reading arrives.",
+            checked = settings.r8VoltageEnabled,
+            onCheckedChange = { v -> onUpdateSettings { it.copy(r8VoltageEnabled = v) } }
+        )
+        SettingSwitchRow(
+            title = "Android Auto Mode",
+            subtitle = "While Android Auto is connected: no floating overlay on the phone, and callouts always use " +
+                "full wording (distance included), since the HUD is out of sight.",
+            checked = settings.androidAutoModeEnabled,
+            onCheckedChange = { v -> onUpdateSettings { it.copy(androidAutoModeEnabled = v) } }
+        )
+        SettingSwitchRow(
+            title = "Remember Police Reports",
+            subtitle = "Keeps the SABRE reports the plugin delivered (place, time, type) on this phone for 90 days, " +
+                "for the history map and trip summaries. Check that this fits your plugin's terms.",
+            checked = settings.crowdReportMemoryEnabled,
+            onCheckedChange = { v -> onUpdateSettings { it.copy(crowdReportMemoryEnabled = v) } }
+        )
+    }
+}
+
+@Composable
+private fun VoiceSection(
+    settings: SentinelSettings,
+    onUpdateSettings: ((SentinelSettings) -> SentinelSettings) -> Unit
+) {
+    val context = LocalContext.current
+    // A local speech engine lists the voices and plays the preview, scanning or not.
+    var voices by remember { mutableStateOf<List<android.speech.tts.Voice>>(emptyList()) }
+    val ttsHolder = remember { arrayOfNulls<android.speech.tts.TextToSpeech>(1) }
+    DisposableEffect(Unit) {
+        var engine: android.speech.tts.TextToSpeech? = null
+        engine = android.speech.tts.TextToSpeech(context.applicationContext) { status ->
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                voices = runCatching {
+                    engine?.voices.orEmpty()
+                        .filter { it.locale.language == "en" && !it.isNetworkConnectionRequired }
+                        .sortedWith(compareBy({ it.locale.country != "US" }, { it.name }))
+                }.getOrDefault(emptyList())
+            }
+        }
+        ttsHolder[0] = engine
+        onDispose {
+            runCatching { engine.stop() }
+            runCatching { engine.shutdown() }
+            ttsHolder[0] = null
+        }
+    }
+    var voiceMenu by remember { mutableStateOf(false) }
+    SectionCard(title = "VOICE") {
+        Text("Voice", style = SentinelTextStyles.TelemetryMonoSmall, color = SentinelColors.TextMuted)
+        Box {
+            OutlinedButton(onClick = { voiceMenu = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
+                Text(
+                    settings.ttsVoiceName.ifEmpty { "System default (US English)" },
+                    style = SentinelTextStyles.TelemetryMonoSmall,
+                    color = SentinelColors.TextPrimary,
+                    maxLines = 1
+                )
+            }
+            DropdownMenu(expanded = voiceMenu, onDismissRequest = { voiceMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text("System default (US English)") },
+                    onClick = {
+                        voiceMenu = false
+                        onUpdateSettings { it.copy(ttsVoiceName = "") }
+                    }
+                )
+                voices.forEach { v ->
+                    DropdownMenuItem(
+                        text = { Text(v.name + " (" + v.locale.displayCountry + ")") },
+                        onClick = {
+                            voiceMenu = false
+                            onUpdateSettings { it.copy(ttsVoiceName = v.name) }
+                        }
+                    )
+                }
+            }
+        }
+        LabeledSlider(
+            label = "Speech Rate",
+            valueText = String.format(Locale.US, "%.2fx", settings.speechRate),
+            value = settings.speechRate,
+            valueRange = 0.7f..1.8f,
+            format = { String.format(Locale.US, "%.2fx", it) },
+            onValueChange = { v -> onUpdateSettings { it.copy(speechRate = (v * 20).roundToInt() / 20f) } }
+        )
+        Text("Wording", style = SentinelTextStyles.TelemetryMonoSmall, color = SentinelColors.TextMuted)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("FULL" to VoiceVerbosity.FULL, "BRIEF" to VoiceVerbosity.BRIEF, "NAME ONLY" to VoiceVerbosity.NAME_ONLY)
+                .forEach { (label, v) ->
+                    AudioModeChip(
+                        label = label,
+                        selected = settings.voiceVerbosity == v,
+                        onClick = { onUpdateSettings { it.copy(voiceVerbosity = v) } },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+        }
+        SettingSwitchRow(
+            title = "Metric Distances",
+            subtitle = "Spoken distances in meters and kilometers (aircraft altitude stays in feet).",
+            checked = settings.spokenMetric,
+            onCheckedChange = { v -> onUpdateSettings { it.copy(spokenMetric = v) } }
+        )
+        Text(
+            "Sound for (off = HUD only, never sounded)",
+            style = SentinelTextStyles.TelemetryMonoSmall,
+            color = SentinelColors.TextMuted
+        )
+        listOf(
+            listOf("PATROL BLE" to ThreatCategory.MOBILE_PATROL_BLE, "ROUTERS" to ThreatCategory.MOBILE_PATROL_ROUTER, "ALPR" to ThreatCategory.FIXED_ALPR),
+            listOf("REPORTS" to ThreatCategory.CROWD_POLICE, "AIRCRAFT" to ThreatCategory.POLICE_AIRCRAFT, "CUSTOM" to ThreatCategory.CUSTOM)
+        ).forEach { row ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { (label, cat) ->
+                    val on = cat !in settings.silencedCategories
+                    AudioModeChip(
+                        label = label,
+                        selected = on,
+                        onClick = {
+                            onUpdateSettings {
+                                it.copy(silencedCategories = if (on) it.silencedCategories + cat else it.silencedCategories - cat)
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = {
+                val engine = ttsHolder[0] ?: return@OutlinedButton
+                runCatching {
+                    val voice = voices.firstOrNull { it.name == settings.ttsVoiceName }
+                    if (voice != null) engine.voice = voice else engine.setLanguage(Locale.US)
+                    engine.setSpeechRate(settings.speechRate)
+                    val phrase = com.sentinelr8.engine.audio.VoicePreview.phrase(
+                        com.sentinelr8.engine.audio.VoiceStyle(settings.voiceVerbosity, settings.spokenMetric)
+                    )
+                    engine.speak(phrase, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "voice-preview")
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp)
+        ) {
+            Text("PREVIEW", style = SentinelTextStyles.PillLabel, color = SentinelColors.TextPrimary)
+        }
+    }
+}
+
+@Composable
+private fun BackupSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingImport by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val text = SentinelApp.repository.exportProfile()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                }
+            }.onSuccess { Toast.makeText(context, "Profile saved", Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)!!.use { input ->
+                        val bytes = input.readBytes()
+                        require(bytes.size <= 4 * 1024 * 1024) { "File too large" }
+                        String(bytes, Charsets.UTF_8)
+                    }
+                }.also { com.sentinelr8.data.ProfileBackups.decode(it) }
+            }.onSuccess { pendingImport = it }
+                .onFailure { Toast.makeText(context, "Import failed: ${it.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
+    SectionCard(title = "BACKUP") {
+        Text(
+            "One file with your settings, GPS lockouts, custom rules, turned-off built-in rules and civilian Wi-Fi list, " +
+                "for a new phone or a reinstall. It stays wherever you save it. The ADS-B key and car Bluetooth pairing are " +
+                "not included. Importing adds to what is here.",
+            style = SentinelTextStyles.TelemetryMonoSmall,
+            color = SentinelColors.TextDim
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(
+                onClick = { exportLauncher.launch("sentinel-r8-profile.json") },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(10.dp)
+            ) { Text("EXPORT", style = SentinelTextStyles.PillLabel, color = SentinelColors.TextPrimary) }
+            OutlinedButton(
+                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(10.dp)
+            ) { Text("IMPORT", style = SentinelTextStyles.PillLabel, color = SentinelColors.TextPrimary) }
+        }
+    }
+    pendingImport?.let { text ->
+        var replaceSettings by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            containerColor = SentinelColors.ElevatedCard,
+            title = { Text("Import profile?", color = SentinelColors.TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Lockouts, custom rules, turned-off rules and civilian Wi-Fi names from the file are added to yours.",
+                        color = SentinelColors.TextSecondary
+                    )
+                    SettingSwitchRow(
+                        title = "Also replace my settings",
+                        subtitle = "Off: your current settings stay exactly as they are.",
+                        checked = replaceSettings,
+                        onCheckedChange = { replaceSettings = it }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingImport = null
+                    scope.launch {
+                        runCatching { SentinelApp.repository.importProfile(text, replaceSettings) }
+                            .onSuccess { (lockouts, rules) ->
+                                // The running scanner reads settings from its own state: bring it in line.
+                                SentinelServiceController.updateSettings { SentinelApp.repository.currentSettings() }
+                                Toast.makeText(context, "Imported: $lockouts lockouts, $rules custom rules", Toast.LENGTH_LONG).show()
+                            }
+                            .onFailure { Toast.makeText(context, "Import failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                    }
+                }) { Text("IMPORT", color = SentinelColors.FixedAlprCyan) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImport = null }) { Text("CANCEL", color = SentinelColors.TextMuted) }
+            }
+        )
     }
 }

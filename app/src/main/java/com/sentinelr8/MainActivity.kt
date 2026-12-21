@@ -19,9 +19,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Map
@@ -43,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -59,6 +66,8 @@ import com.sentinelr8.ui.settings.SettingsAndSignaturesScreen
 import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
 import com.sentinelr8.ui.theme.SentinelTheme
+import com.sentinelr8.ui.display.displayCare
+import com.sentinelr8.ui.display.rememberDisplayCare
 
 private enum class SentinelTab(val label: String, val icon: ImageVector) {
     HUD("HUD", Icons.Rounded.Radar),
@@ -84,10 +93,61 @@ class MainActivity : ComponentActivity() {
                         } else {
                             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         }
+                    },
+                    onWindowBrightness = { level ->
+                        // Only this window: Android restores the user's brightness when Sentinel leaves the screen.
+                        if (window.attributes.screenBrightness != level) {
+                            window.attributes = window.attributes.apply { screenBrightness = level }
+                        }
                     }
                 )
             }
         }
+        if (savedInstanceState == null) handleStartRequest(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleStartRequest(intent)
+    }
+
+    /**
+     * A car-automation notification asks to start scanning ("Car connected" when Android refused a
+     * background start, or "stopped" to undo an auto stop). Opening the app is always allowed to
+     * start the location service, so the tap that opened it starts the scan.
+     */
+    private fun handleStartRequest(intent: Intent?) {
+        intent ?: return
+        // Launcher shortcuts (res/xml/shortcuts.xml). Opening the app is what makes a start allowed.
+        when (intent.action) {
+            ACTION_SHORTCUT_START -> intent.putExtra(EXTRA_START_SCAN, true)
+            ACTION_SHORTCUT_STOP -> SentinelServiceController.stopScanning(this)
+            ACTION_SHORTCUT_MUTE -> {
+                SentinelServiceController.toggleMasterMute()
+                val muted = SentinelServiceController.hudState.value.settings.masterMuted
+                android.widget.Toast.makeText(this, if (muted) "Master Mute on" else "Master Mute off", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            ACTION_SHORTCUT_TEST -> if (SentinelServiceController.hudState.value.isScanning) {
+                SentinelServiceController.triggerTestAlert()
+            } else {
+                android.widget.Toast.makeText(this, "Start scanning first, then run the test alert", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        if (intent.action?.startsWith(SHORTCUT_ACTION_PREFIX) == true) intent.action = Intent.ACTION_MAIN
+        if (!intent.getBooleanExtra(EXTRA_START_SCAN, false)) return
+        intent.removeExtra(EXTRA_START_SCAN)
+        if (hasFineLocation(this) && !SentinelServiceController.hudState.value.isScanning) {
+            SentinelServiceController.startScanning(this)
+        }
+    }
+
+    companion object {
+        const val EXTRA_START_SCAN = "com.sentinelr8.extra.START_SCAN"
+        private const val SHORTCUT_ACTION_PREFIX = "com.sentinelr8.action.SHORTCUT_"
+        const val ACTION_SHORTCUT_START = SHORTCUT_ACTION_PREFIX + "START"
+        const val ACTION_SHORTCUT_STOP = SHORTCUT_ACTION_PREFIX + "STOP"
+        const val ACTION_SHORTCUT_MUTE = SHORTCUT_ACTION_PREFIX + "MUTE"
+        const val ACTION_SHORTCUT_TEST = SHORTCUT_ACTION_PREFIX + "TEST"
     }
 
     // The floating mini-HUD hides while the full Sentinel UI is visible.
@@ -105,14 +165,20 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun SentinelRootApp(
-    onKeepScreenOnChanged: (Boolean) -> Unit
+    onKeepScreenOnChanged: (Boolean) -> Unit,
+    onWindowBrightness: (Float) -> Unit = {}
 ) {
     val context = LocalContext.current
     val hudState by SentinelServiceController.hudState.collectAsStateWithLifecycle()
     // Saveable: rotating a dash-mounted phone must not throw the driver back to the HUD tab.
     var selectedTab by rememberSaveable { mutableStateOf(SentinelTab.HUD) }
-    var pendingStartAfterPermission by remember { mutableStateOf(false) }
-    var permissionProblem by remember { mutableStateOf<String?>(null) }
+    // Saveable: a rotation while the system permission dialog is up recreates this composition,
+    // and the result is then delivered to the new launcher. Losing these flags meant START silently
+    // did nothing after the driver granted the permission.
+    var pendingStartAfterPermission by rememberSaveable { mutableStateOf(false) }
+    var pendingSetupRequest by rememberSaveable { mutableStateOf(false) }
+    var initialPermissionRequestDone by rememberSaveable { mutableStateOf(false) }
+    var permissionProblem by rememberSaveable { mutableStateOf<String?>(null) }
 
     val requiredPermissions = remember { buildRequiredPermissions() }
 
@@ -120,20 +186,39 @@ private fun SentinelRootApp(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
         val wantedStart = pendingStartAfterPermission
+        val fromSetup = pendingSetupRequest
         pendingStartAfterPermission = false
+        pendingSetupRequest = false
+        val activity = context as? Activity
         // Scanning needs precise location: without it Wi-Fi results are empty, BLE results are
         // withheld and the location-type foreground service cannot start.
         if (hasFineLocation(context)) {
             if (wantedStart) SentinelServiceController.startScanning(context)
         } else if (wantedStart) {
-            val activity = context as? Activity
-            val permanentlyDenied = activity != null &&
+            // No rationale means either "denied for good" or "dialog dismissed without answering"
+            // (Android 11+ reports both the same way), so the wording covers both.
+            val maybeBlocked = activity != null &&
                 !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_FINE_LOCATION)
-            permissionProblem = if (permanentlyDenied) {
-                "Precise location was denied. Sentinel R8 needs it to receive BLE and Wi-Fi scan results. " +
-                    "Open App settings > Permissions > Location and choose \"Allow only while using the app\" with Precise on."
+            permissionProblem = if (maybeBlocked) {
+                "Sentinel R8 needs precise location to receive BLE and Wi-Fi scan results. If Android didn't " +
+                    "show a permission dialog, open App settings > Permissions > Location and choose " +
+                    "\"Allow only while using the app\" with Precise on."
             } else {
                 "Precise location is required to scan. Tap START again and allow precise location."
+            }
+        }
+        if (fromSetup && permissionProblem == null && activity != null) {
+            // Android stops showing the dialog after two denials, so GRANT in Setup silently did
+            // nothing. Point the driver at App settings for whatever can no longer be asked for.
+            val blocked = requiredPermissions.filter { perm ->
+                ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED &&
+                    !ActivityCompat.shouldShowRequestPermissionRationale(activity, perm)
+            }
+            if (blocked.isNotEmpty()) {
+                // Same ambiguity as above: a dismissed dialog looks like a permanent denial.
+                permissionProblem = "Still not allowed: " +
+                    blocked.map(::permissionLabel).distinct().joinToString(", ") +
+                    ". If Android didn't show a dialog for them, it will no longer ask: allow them in App settings > Permissions."
             }
         }
     }
@@ -141,7 +226,7 @@ private fun SentinelRootApp(
     permissionProblem?.let { message ->
         AlertDialog(
             onDismissRequest = { permissionProblem = null },
-            title = { Text("Location permission needed") },
+            title = { Text("Permission needed") },
             text = { Text(message) },
             confirmButton = {
                 TextButton(onClick = {
@@ -155,8 +240,12 @@ private fun SentinelRootApp(
         )
     }
 
-    // Request missing permissions once on initial launch for smooth Pixel 10a onboarding
+    // Request missing permissions once on initial launch for smooth Pixel 10a onboarding. The flag
+    // is saveable: a plain LaunchedEffect(Unit) re-ran on every rotation, so a dash-mounted phone
+    // re-opened the permission dialog each time it turned while anything was still denied.
     LaunchedEffect(Unit) {
+        if (initialPermissionRequestDone) return@LaunchedEffect
+        initialPermissionRequestDone = true
         val missing = requiredPermissions.filter { perm ->
             ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
         }
@@ -164,6 +253,9 @@ private fun SentinelRootApp(
             permissionLauncher.launch(missing.toTypedArray())
         }
     }
+
+    // Keeps each tab's saveable state (Setup / Logs scroll position, map camera) across tab switches.
+    val tabStateHolder = rememberSaveableStateHolder()
 
     // Keep the screen awake while scanning on the two driving screens. With the screen off, BLE
     // drops to its reduced filtered scan, so the Map tab timing out cost detection too.
@@ -173,7 +265,21 @@ private fun SentinelRootApp(
         onKeepScreenOnChanged(shouldKeepScreenOn)
     }
     DisposableEffect(Unit) {
-        onDispose { onKeepScreenOnChanged(false) }
+        onDispose {
+            onKeepScreenOnChanged(false)
+            onWindowBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        }
+    }
+
+    // Dash display care (each part optional). The alert boost goes to full brightness by day only:
+    // at night it lifts the HUD's own dimming instead of blinding the driver.
+    val displayCare = rememberDisplayCare(hudState)
+    val fullBrightness = displayCare.boost && !displayCare.night && shouldKeepScreenOn
+    LaunchedEffect(fullBrightness) {
+        onWindowBrightness(
+            if (fullBrightness) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
+            else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        )
     }
 
     Scaffold(
@@ -181,6 +287,9 @@ private fun SentinelRootApp(
             .fillMaxSize()
             .background(SentinelColors.PitchBlack),
         containerColor = SentinelColors.PitchBlack,
+        // Edge-to-edge (targetSdk 35): keep content clear of a landscape camera cutout as well as
+        // the system bars.
+        contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
         bottomBar = {
             Box {
                 HorizontalDivider(color = SentinelColors.BorderSubtle, thickness = 1.dp)
@@ -197,7 +306,8 @@ private fun SentinelRootApp(
                             icon = {
                                 Icon(
                                     imageVector = tab.icon,
-                                    contentDescription = tab.label,
+                                    // The label below already names the tab; TalkBack read it twice.
+                                    contentDescription = null,
                                     modifier = Modifier.size(22.dp)
                                 )
                             },
@@ -224,62 +334,70 @@ private fun SentinelRootApp(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                // The window is not resized for the keyboard edge-to-edge: lift the content above
+                // it (beyond the bottom bar already padded) so the Setup text field stays visible.
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .background(SentinelColors.PitchBlack)
         ) {
-            when (selectedTab) {
-                SentinelTab.HUD -> HudScreen(
-                    hudState = hudState,
-                    onToggleScan = {
-                        if (hudState.isScanning) {
-                            SentinelServiceController.stopScanning(context)
-                        } else {
-                            val missing = requiredPermissions.filter { perm ->
-                                ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+            tabStateHolder.SaveableStateProvider(selectedTab.name) {
+                when (selectedTab) {
+                    SentinelTab.HUD -> HudScreen(
+                        hudState = hudState,
+                        onToggleScan = {
+                            if (hudState.isScanning) {
+                                SentinelServiceController.stopScanning(context)
+                            } else {
+                                val missing = requiredPermissions.filter { perm ->
+                                    ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+                                }
+                                if (missing.isNotEmpty()) {
+                                    pendingStartAfterPermission = true
+                                    permissionLauncher.launch(missing.toTypedArray())
+                                } else if (hasFineLocation(context)) {
+                                    SentinelServiceController.startScanning(context)
+                                }
                             }
-                            if (missing.isNotEmpty()) {
-                                pendingStartAfterPermission = true
-                                permissionLauncher.launch(missing.toTypedArray())
-                            } else if (hasFineLocation(context)) {
-                                SentinelServiceController.startScanning(context)
+                        },
+                        onToggleMasterMute = { SentinelServiceController.toggleMasterMute() },
+                        onToggleCrowd = { enabled -> SentinelServiceController.toggleCrowd(enabled) },
+                        onMuteThreat = { mac -> SentinelServiceController.toggleThreatMute(mac) },
+                        onLockoutThreat = { threat ->
+                            when (SentinelServiceController.lockoutThreat(threat)) {
+                                com.sentinelr8.service.LockoutResult.PENDING_GPS -> android.widget.Toast.makeText(
+                                    context, "No GPS fix yet: lockout will be saved at the next fix", android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                                com.sentinelr8.service.LockoutResult.REMOVED -> android.widget.Toast.makeText(
+                                    context, "Lockout removed", android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                                else -> Unit
                             }
-                        }
-                    },
-                    onToggleMasterMute = { SentinelServiceController.toggleMasterMute() },
-                    onToggleCrowd = { enabled -> SentinelServiceController.toggleCrowd(enabled) },
-                    onMuteThreat = { mac -> SentinelServiceController.toggleThreatMute(mac) },
-                    onLockoutThreat = { threat ->
-                        when (SentinelServiceController.lockoutThreat(threat)) {
-                            com.sentinelr8.service.LockoutResult.PENDING_GPS -> android.widget.Toast.makeText(
-                                context, "No GPS fix yet: lockout will be saved at the next fix", android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                            com.sentinelr8.service.LockoutResult.REMOVED -> android.widget.Toast.makeText(
-                                context, "Lockout removed", android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                            else -> Unit
-                        }
-                    },
-                    onTriggerTestAlert = { SentinelServiceController.triggerTestAlert() },
-                    onMarkNotPolice = { threat ->
-                        if (SentinelServiceController.markSsidNotPolice(threat)) {
-                            android.widget.Toast.makeText(
-                                context, "\"${threat.observedName}\" won't alert again (undo in Settings)", android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                )
+                        },
+                        onTriggerTestAlert = { SentinelServiceController.triggerTestAlert() },
+                        onMarkNotPolice = { threat ->
+                            if (SentinelServiceController.markSsidNotPolice(threat)) {
+                                android.widget.Toast.makeText(
+                                    context, "\"${threat.observedName}\" won't alert again (undo in Settings)", android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        modifier = Modifier.displayCare(displayCare)
+                    )
 
-                SentinelTab.MAP -> RadarMapScreen(hudState = hudState)
+                    SentinelTab.MAP -> RadarMapScreen(hudState = hudState)
 
-                SentinelTab.LOGS -> SightingsLogScreen()
+                    SentinelTab.LOGS -> SightingsLogScreen(onShowOnMap = { selectedTab = SentinelTab.MAP })
 
-                SentinelTab.SETUP -> SettingsAndSignaturesScreen(
-                    hudState = hudState,
-                    onUpdateSettings = { transform -> SentinelServiceController.updateSettings(transform) },
-                    onToggleCrowd = { enabled -> SentinelServiceController.toggleCrowd(enabled) },
-                    onRequestPermissions = {
-                        permissionLauncher.launch(requiredPermissions)
-                    }
-                )
+                    SentinelTab.SETUP -> SettingsAndSignaturesScreen(
+                        hudState = hudState,
+                        onUpdateSettings = { transform -> SentinelServiceController.updateSettings(transform) },
+                        onToggleCrowd = { enabled -> SentinelServiceController.toggleCrowd(enabled) },
+                        onRequestPermissions = {
+                            pendingSetupRequest = true
+                            permissionLauncher.launch(requiredPermissions)
+                        }
+                    )
+                }
             }
         }
     }
@@ -293,6 +411,14 @@ fun openAppSettings(context: Context) {
     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
+}
+
+private fun permissionLabel(permission: String): String = when (permission) {
+    Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION -> "Location"
+    Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
+    Manifest.permission.NEARBY_WIFI_DEVICES -> "Nearby devices"
+    Manifest.permission.POST_NOTIFICATIONS -> "Notifications"
+    else -> permission.substringAfterLast('.')
 }
 
 private fun buildRequiredPermissions(): Array<String> {

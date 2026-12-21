@@ -49,7 +49,13 @@ data class RawFix(
     /** Monotonic receive time (elapsedRealtime) in ms. */
     val elapsedMs: Long,
     /** Wall-clock receive time in ms. */
-    val wallMs: Long
+    val wallMs: Long,
+    /**
+     * Monotonic time (elapsedRealtime ms) the fix was computed, from
+     * [Location.getElapsedRealtimeNanos]; null when unknown. Older than [elapsedMs] when the
+     * provider delivers late or hands over a cached position.
+     */
+    val fixElapsedMs: Long? = null
 )
 
 /**
@@ -60,10 +66,17 @@ data class RawFix(
 class LocationFixMerger(
     private val gpsPreferenceWindowMs: Long = 5_000L,
     private val speedHoldMs: Long = 10_000L,
-    private val headingMinMph: Float = 5f
+    private val headingMinMph: Float = 5f,
+    /** A fix computed longer ago than this is useless as "where the car is" and is dropped. */
+    private val maxFixAgeMs: Long = GpsFreshness.POSITION_GRACE_MS
 ) {
+    /** Receive time of the last GPS fix (the preference window is about arrival, not fix time). */
     private var lastGpsElapsedMs: Long? = null
     private var lastAccepted: RawFix? = null
+    /** Fix time ([fixTimeOf]) of the newest accepted fix per provider. */
+    private val lastFixTimeByProvider = HashMap<String, Long>()
+    /** Fix time of the seeded last-known position: nothing older replaces it. */
+    private var seedFixTimeMs: Long? = null
     private var lastSpeedMph: Float = 0f
     private var lastSpeedElapsedMs: Long? = null
     private var lastBearing: Float? = null
@@ -71,30 +84,60 @@ class LocationFixMerger(
     fun reset() {
         lastGpsElapsedMs = null
         lastAccepted = null
+        lastFixTimeByProvider.clear()
+        seedFixTimeMs = null
         lastSpeedMph = 0f
         lastSpeedElapsedMs = null
         lastBearing = null
     }
 
+    /**
+     * A position was published from outside the merger (the last-known seed) with this fix time
+     * (elapsedRealtime ms): a live fix that is not newer must not replace it.
+     */
+    fun noteSeed(fixTimeMs: Long) {
+        seedFixTimeMs = maxOf(seedFixTimeMs ?: fixTimeMs, fixTimeMs)
+    }
+
     /** Returns the merged update, or null when the fix should be ignored. */
     fun accept(fix: RawFix): LocationUpdate? {
+        val fixTime = fixTimeOf(fix)
+        val ageMs = fix.elapsedMs - fixTime
+        // A cached or late position: too old to describe where the car is.
+        if (ageMs > maxFixAgeMs) return null
+        // Not newer than what this provider (or the seed) already gave: a repeat or out of order.
+        seedFixTimeMs?.let { if (fixTime <= it) return null }
+        lastFixTimeByProvider[fix.provider]?.let { if (fixTime <= it) return null }
+
         val isGps = fix.provider == LocationManager.GPS_PROVIDER
-        val gpsAge = lastGpsElapsedMs?.let { fix.elapsedMs - it }
-        if (!isGps && gpsAge != null && gpsAge in 0..gpsPreferenceWindowMs) {
-            return null
+        if (!isGps) {
+            // Computed before the GPS fix already shown (delivered late): it would move the car
+            // back. Only network fixes are dropped on this cross-clock comparison, never GPS ones.
+            lastFixTimeByProvider[LocationManager.GPS_PROVIDER]?.let { if (fixTime <= it) return null }
+            val gpsAge = lastGpsElapsedMs?.let { fix.elapsedMs - it }
+            if (gpsAge != null && gpsAge in 0..gpsPreferenceWindowMs) return null
         }
 
-        val prev = lastAccepted
+        val prev = lastAccepted?.takeIf { it.provider == fix.provider }
+        val prevTime = prev?.let { fixTimeOf(it) }
+        val fixAcc = fix.accuracyMeters?.takeIf { !it.isNaN() } ?: 50f
+        val prevAcc = prev?.accuracyMeters?.takeIf { !it.isNaN() } ?: 50f
         val measuredMph: Float? = when {
-            fix.speedMps != null -> (fix.speedMps * MPS_TO_MPH).coerceAtLeast(0f)
-            prev != null && (fix.elapsedMs - prev.elapsedMs) in 500L..10_000L &&
-                (fix.accuracyMeters ?: 50f) <= 25f && (prev.accuracyMeters ?: 50f) <= 25f -> {
+            fix.speedMps != null && !fix.speedMps.isNaN() -> (fix.speedMps * MPS_TO_MPH).coerceAtLeast(0f)
+            prev != null && prevTime != null && (fixTime - prevTime) in 500L..10_000L &&
+                fixAcc <= 25f && prevAcc <= 25f -> {
                 val meters = GeoMath.distanceMeters(prev.latitude, prev.longitude, fix.latitude, fix.longitude)
-                val seconds = (fix.elapsedMs - prev.elapsedMs) / 1000.0
-                (meters / seconds * MPS_TO_MPH).toFloat()
+                // A jump inside the fixes' own error is noise, not travel: parked Wi-Fi fixes
+                // wandering 20 m in 2 s are not 22 mph.
+                if (meters > maxOf(fixAcc, prevAcc)) {
+                    (meters / ((fixTime - prevTime) / 1000.0) * MPS_TO_MPH).toFloat()
+                } else {
+                    null
+                }
             }
             else -> null
         }
+        val heldSince = lastSpeedElapsedMs
         val speedMph: Float = when {
             measuredMph != null -> {
                 lastSpeedMph = measuredMph
@@ -102,25 +145,29 @@ class LocationFixMerger(
                 measuredMph
             }
             // No speed in this fix: hold the last measured speed briefly instead of reporting 0.
-            lastSpeedElapsedMs != null && fix.elapsedMs - lastSpeedElapsedMs!! <= speedHoldMs -> lastSpeedMph
+            heldSince != null && fix.elapsedMs - heldSince <= speedHoldMs -> lastSpeedMph
             else -> 0f
         }
 
-        if (fix.bearingDegrees != null && speedMph >= headingMinMph) {
-            lastBearing = ((fix.bearingDegrees % 360f) + 360f) % 360f
+        val bearing = fix.bearingDegrees?.takeIf { !it.isNaN() }
+        if (bearing != null && speedMph >= headingMinMph) {
+            lastBearing = ((bearing % 360f) + 360f) % 360f
         }
         val headingValid = lastBearing != null && speedMph >= headingMinMph
 
         if (isGps) lastGpsElapsedMs = fix.elapsedMs
         lastAccepted = fix
+        lastFixTimeByProvider[fix.provider] = fixTime
 
         return LocationUpdate(
             latitude = fix.latitude,
             longitude = fix.longitude,
             speedMph = speedMph,
             bearingDegrees = lastBearing ?: 0f,
-            accuracyMeters = fix.accuracyMeters ?: 50f,
-            timestampMs = fix.wallMs,
+            accuracyMeters = fixAcc,
+            // When the fix was taken, not when it arrived: freshness checks and the location
+            // history then place a late delivery correctly.
+            timestampMs = fix.wallMs - ageMs,
             headingValid = headingValid,
             provider = fix.provider
         )
@@ -128,6 +175,15 @@ class LocationFixMerger(
 
     companion object {
         const val MPS_TO_MPH = 2.2369363f
+        /** Fix times this far after the receive time are a broken clock base; use the receive time. */
+        private const val FUTURE_TOLERANCE_MS = 1_000L
+
+        /** Monotonic time the fix describes: its own fix time when plausible, else when it arrived. */
+        fun fixTimeOf(fix: RawFix): Long {
+            val t = fix.fixElapsedMs ?: return fix.elapsedMs
+            if (t <= 0L || t > fix.elapsedMs + FUTURE_TOLERANCE_MS) return fix.elapsedMs
+            return minOf(t, fix.elapsedMs)
+        }
     }
 }
 
@@ -203,12 +259,7 @@ class LocationTracker(
     fun isLocationServiceEnabled(): Boolean {
         val manager = locationManager ?: return false
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                manager.isLocationEnabled
-            } else {
-                manager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
-                    manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
-            }
+            manager.isLocationEnabled
         } catch (_: Throwable) {
             false
         }
@@ -221,7 +272,13 @@ class LocationTracker(
      */
     fun start(onUpdate: ((LocationUpdate) -> Unit)? = null): Boolean {
         runOnMain {
-            if (wanted) return@runOnMain
+            if (wanted) {
+                // Already tracking: take the new callback and retry any provider that could not be
+                // registered before (e.g. permission granted since the first start).
+                onUpdateCallback = onUpdate
+                refreshProviders()
+                return@runOnMain
+            }
             wanted = true
             onUpdateCallback = onUpdate
             merger.reset()
@@ -335,7 +392,9 @@ class LocationTracker(
             val best = pickBetterLocation(lastGps, lastNet) ?: return
             // Only seed position; a stale seed must not look like a fresh fix, so it carries its
             // original fix time and no speed.
-            val ageMs = (SystemClock.elapsedRealtimeNanos() - best.elapsedRealtimeNanos) / 1_000_000L
+            val nowElapsedMs = SystemClock.elapsedRealtime()
+            val fixElapsedMs = best.elapsedRealtimeNanos / 1_000_000L
+            val ageMs = if (fixElapsedMs in 1..nowElapsedMs) nowElapsedMs - fixElapsedMs else 0L
             val update = LocationUpdate(
                 latitude = best.latitude,
                 longitude = best.longitude,
@@ -346,6 +405,8 @@ class LocationTracker(
                 headingValid = false,
                 provider = best.provider ?: LocationManager.NETWORK_PROVIDER
             )
+            // A live fix older than the seed must not replace it.
+            if (fixElapsedMs in 1..nowElapsedMs) merger.noteSeed(fixElapsedMs)
             _location.value = update
             onUpdateCallback?.invoke(update)
         } catch (t: Throwable) {
@@ -361,7 +422,8 @@ class LocationTracker(
         bearingDegrees = if (hasBearing()) bearing else null,
         accuracyMeters = if (hasAccuracy()) accuracy else null,
         elapsedMs = SystemClock.elapsedRealtime(),
-        wallMs = System.currentTimeMillis()
+        wallMs = System.currentTimeMillis(),
+        fixElapsedMs = (elapsedRealtimeNanos / 1_000_000L).takeIf { it > 0L }
     )
 
     private fun pickBetterLocation(a: Location?, b: Location?): Location? {

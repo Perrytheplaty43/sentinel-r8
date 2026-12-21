@@ -66,15 +66,20 @@ object CrowdAlertProjector {
         speedMph: Float = 0f,
         lastHeadingDegrees: Float? = null
     ): List<DetectedThreat> {
-        val maxDistanceMeters = radiusMiles.coerceIn(MIN_RADIUS_MILES, MAX_RADIUS_MILES) * METERS_PER_MILE
+        val maxDistanceMeters = (if (radiusMiles.isNaN()) MAX_RADIUS_MILES else radiusMiles)
+            .coerceIn(MIN_RADIUS_MILES, MAX_RADIUS_MILES) * METERS_PER_MILE
+        // A non-finite heading is no heading: NaN would silently pass every corridor comparison.
+        val liveHeadingValid = headingValid && vehicleHeadingDegrees.isFinite()
+        val retainedHeading = lastHeadingDegrees?.takeIf { it.isFinite() }
         val results = mutableListOf<DetectedThreat>()
 
         for (alert in raw) {
             val distMeters = GeoMath.distanceMeters(userLat, userLng, alert.latitude, alert.longitude)
-            if (distMeters > maxDistanceMeters) continue
+            // NaN (bad fix) would pass the radius check and then crash roundToInt() below.
+            if (!distMeters.isFinite() || distMeters > maxDistanceMeters) continue
 
             val compassBearing = GeoMath.bearingDegrees(userLat, userLng, alert.latitude, alert.longitude)
-            val relativeBearing = if (headingValid) {
+            val relativeBearing = if (liveHeadingValid) {
                 computeRelativeBearing(compassBearing, vehicleHeadingDegrees.toDouble())
             } else {
                 null
@@ -121,12 +126,12 @@ object CrowdAlertProjector {
                 relativeBearing = relativeBearing,
                 compassBearing = compassBearing,
                 vehicleHeadingDegrees = vehicleHeadingDegrees,
-                headingValid = headingValid,
+                headingValid = liveHeadingValid,
                 alertHeadingDegrees = alert.headingDegrees,
                 currentRoadName = currentRoadName,
                 alertStreet = alert.street,
                 speedMph = speedMph,
-                lastHeadingDegrees = lastHeadingDegrees
+                lastHeadingDegrees = retainedHeading
             ) == RouteRelevance.OFF_ROUTE_MUTED
 
             results.add(
@@ -142,7 +147,8 @@ object CrowdAlertProjector {
                     smoothedRssi = syntheticRssi,
                     signalBars = bars,
                     trend = trend,
-                    firstSeenMs = if (alert.pubMillis > 0L) alert.pubMillis else nowMs,
+                    // A report "from the future" (plugin clock or unit mix-up) is shown as reported now.
+                    firstSeenMs = if (alert.pubMillis in 1L..nowMs) alert.pubMillis else nowMs,
                     lastSeenMs = nowMs,
                     latitude = alert.latitude,
                     longitude = alert.longitude,

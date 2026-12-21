@@ -36,6 +36,18 @@ class LosslessSerialWorkerTest {
     }
 
     @Test
+    fun workSubmittedAfterTheIdleThreadExitedStillRunsInOrder() {
+        // The thread exits when idle (no shutdown needed when scanning stops) and must come back.
+        val worker = LosslessSerialWorker("test-idle", idleSeconds = 1L)
+        val seen = java.util.Collections.synchronizedList(ArrayList<Int>())
+        repeat(10) { i -> worker.submit { seen.add(i) } }
+        Thread.sleep(1_600L)
+        repeat(10) { i -> worker.submit { seen.add(10 + i) } }
+        assertTrue(worker.drainAndShutdown(10_000L))
+        assertEquals((0 until 20).toList(), seen.toList())
+    }
+
+    @Test
     fun aBurstOfPacketsReachesTheRawCaptureBufferComplete() {
         val worker = LosslessSerialWorker("test-parse")
         val recorder = RawRfRecorder()

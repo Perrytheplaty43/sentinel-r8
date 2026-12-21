@@ -2,14 +2,19 @@ package com.sentinelr8.engine.aircraft
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -56,26 +61,39 @@ data class AdsbParseResult(
 object AdsbJsonParser {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    /** @throws IllegalArgumentException when [body] is not a JSON object with an `ac` array (or null `ac`). */
+    /**
+     * @throws IllegalArgumentException when [body] is not a JSON object with an `ac` array. A missing
+     * or null `ac` is an empty sky only when `msg` is absent or "No error": a 200 that carries an
+     * error message instead of aircraft (quota, maintenance) must fail over, not read as clear sky.
+     */
     fun parse(body: String): AdsbParseResult {
         val root = json.parseToJsonElement(body) as? JsonObject
             ?: throw IllegalArgumentException("ADS-B response is not a JSON object")
         val now = (root["now"] as? JsonPrimitive)?.let { it.longOrNull ?: it.doubleOrNull?.toLong() }
         val ac = root["ac"]
-        val list = when (ac) {
-            is JsonArray -> ac.mapNotNull { (it as? JsonObject)?.let(::parseAircraft) }
-            null -> if (root.containsKey("msg")) emptyList() else throw IllegalArgumentException("No 'ac' array")
-            else -> if (ac is JsonPrimitive && ac.content == "null") emptyList()
-                else throw IllegalArgumentException("'ac' is not an array")
+        val list: List<AdsbAircraft> = when {
+            ac is JsonArray -> ac.mapNotNull { (it as? JsonObject)?.let(::parseAircraft) }
+            ac == null && !root.containsKey("msg") -> throw IllegalArgumentException("No 'ac' array")
+            ac == null || ac is JsonNull -> {
+                val msg = root.str("msg")?.trim()
+                if (msg == null || msg.isEmpty() || msg.equals(NO_ERROR_MSG, ignoreCase = true)) emptyList()
+                else throw IllegalArgumentException("ADS-B error: ${msg.take(80)}")
+            }
+            else -> throw IllegalArgumentException("'ac' is not an array")
         }
         return AdsbParseResult(now, list)
     }
+
+    private const val NO_ERROR_MSG = "No error"
 
     fun parseAircraft(o: JsonObject): AdsbAircraft? {
         val hex = o.str("hex")?.trim()?.ifBlank { null } ?: return null
         val altEl = o["alt_baro"] as? JsonPrimitive
         val onGround = altEl != null && altEl.isString && altEl.content.equals("ground", ignoreCase = true)
-        val alt = if (altEl == null || onGround) null else altEl.doubleOrNull?.roundToInt()
+        // alt_baro is missing on some MLAT / UAT targets that still carry alt_geom: use it so the
+        // ceiling filter and the callout still have an altitude.
+        val alt = if (onGround) null else (altEl?.doubleOrNull?.takeIf { it.isFinite() } ?: o.num("alt_geom"))
+            ?.takeIf { it.isFinite() }?.roundToInt()
         return AdsbAircraft(
             hex = hex,
             callsign = o.str("flight")?.trim()?.ifBlank { null },
@@ -100,7 +118,7 @@ object AdsbJsonParser {
         (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private fun JsonObject.num(key: String): Double? =
-        (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { !it.isNaN() }
+        (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it.isFinite() }
 }
 
 /** A catalog/heuristic hit with the ADS-B state it was seen in. */
@@ -133,28 +151,96 @@ fun interface AdsbHttp {
 
 data class AdsbHttpResponse(val code: Int, val body: String, val retryAfterSec: Long? = null)
 
-/** java.net implementation (no extra dependency). */
+/**
+ * java.net implementation (no extra dependency). gzip is negotiated and decoded transparently by
+ * Android's HttpURLConnection, so no Accept-Encoding header is set here.
+ *
+ *  - Redirects are followed by hand (at most [MAX_REDIRECTS], never https -> http) so the
+ *    `x-api-key` header is dropped when a redirect leaves the original host: the key only ever
+ *    goes to the host it was configured for.
+ *  - Only 2xx bodies are read, capped at [maxBodyBytes]; a larger reply comes back as an empty
+ *    body (it then fails to parse, i.e. "Bad data") instead of exhausting memory.
+ *  - [totalTimeoutMs] bounds the whole exchange: the read timeout alone restarts on every byte,
+ *    so a server trickling a reply could otherwise hold the poll loop for minutes. Each hop's
+ *    connect and read timeouts are clamped to the time left; a read that started just before the
+ *    deadline can still finish (overrun at most one read, itself no longer than the time left).
+ */
 class UrlConnectionAdsbHttp(
     private val connectTimeoutMs: Int = 10_000,
-    private val readTimeoutMs: Int = 12_000
+    private val readTimeoutMs: Int = 12_000,
+    private val totalTimeoutMs: Long = 30_000L,
+    private val maxBodyBytes: Int = MAX_BODY_BYTES
 ) : AdsbHttp {
     override fun get(url: String, headers: Map<String, String>): AdsbHttpResponse {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        try {
-            conn.connectTimeout = connectTimeoutMs
-            conn.readTimeout = readTimeoutMs
-            conn.requestMethod = "GET"
-            conn.instanceFollowRedirects = true
-            conn.setRequestProperty("Accept", "application/json")
-            headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            val retryAfter = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
-            return AdsbHttpResponse(code, body, retryAfter)
-        } finally {
-            conn.disconnect()
+        val deadlineNs = System.nanoTime() + totalTimeoutMs * 1_000_000L
+        var target = URL(url)
+        var sendHeaders = headers
+        var lastCode = -1
+        for (hop in 0..MAX_REDIRECTS) {
+            checkDeadline(deadlineNs)
+            val conn = target.openConnection() as HttpURLConnection
+            try {
+                // Every blocking step (connect, response code, each read) is bounded by what is
+                // left of the total budget, so the deadline holds even across redirect hops.
+                val remainingMs = ((deadlineNs - System.nanoTime()) / 1_000_000L).coerceAtLeast(1L)
+                conn.connectTimeout = minOf(connectTimeoutMs.toLong(), remainingMs).toInt()
+                conn.readTimeout = minOf(readTimeoutMs.toLong(), remainingMs).toInt()
+                conn.requestMethod = "GET"
+                conn.instanceFollowRedirects = false
+                conn.useCaches = false
+                conn.setRequestProperty("Accept", "application/json")
+                sendHeaders.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+                val code = conn.responseCode
+                lastCode = code
+                val retryAfter = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
+                if (code in REDIRECT_CODES) {
+                    val location = conn.getHeaderField("Location") ?: return AdsbHttpResponse(code, "", retryAfter)
+                    val next = URL(target, location)
+                    val downgrade = target.protocol.equals("https", ignoreCase = true) &&
+                        !next.protocol.equals("https", ignoreCase = true)
+                    if (downgrade) return AdsbHttpResponse(code, "", retryAfter)
+                    if (!next.host.equals(target.host, ignoreCase = true)) {
+                        sendHeaders = sendHeaders.filterKeys { !it.equals(AdsbAircraftClient.API_KEY_HEADER, ignoreCase = true) }
+                    }
+                    target = next
+                    continue
+                }
+                if (code !in 200..299) return AdsbHttpResponse(code, "", retryAfter)
+                val declared = conn.contentLengthLong
+                if (declared > maxBodyBytes) return AdsbHttpResponse(code, "", retryAfter)
+                val body = conn.inputStream.use { readCapped(it, deadlineNs) }.orEmpty()
+                return AdsbHttpResponse(code, body, retryAfter)
+            } finally {
+                conn.disconnect()
+            }
         }
+        // Too many redirects.
+        return AdsbHttpResponse(lastCode, "")
+    }
+
+    /** The body as UTF-8, or null when it exceeds [maxBodyBytes]. */
+    private fun readCapped(stream: InputStream, deadlineNs: Long): String? {
+        val out = ByteArrayOutputStream(16 * 1024)
+        val buf = ByteArray(8 * 1024)
+        while (true) {
+            val n = stream.read(buf)
+            if (n < 0) break
+            if (out.size() + n > maxBodyBytes) return null
+            out.write(buf, 0, n)
+            checkDeadline(deadlineNs)
+        }
+        return String(out.toByteArray(), Charsets.UTF_8)
+    }
+
+    private fun checkDeadline(deadlineNs: Long) {
+        if (System.nanoTime() - deadlineNs > 0) throw SocketTimeoutException("ADS-B request exceeded ${totalTimeoutMs} ms")
+    }
+
+    companion object {
+        const val MAX_REDIRECTS = 3
+        /** A 25 nm reply over a busy metro is ~100-300 KB; 2 MB is far past anything legitimate. */
+        const val MAX_BODY_BYTES = 2 * 1024 * 1024
+        private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
     }
 }
 
@@ -173,7 +259,8 @@ class UrlConnectionAdsbHttp(
  *  - The car's position is rounded to 0.01 degrees (~1 km) before it leaves the phone: the search
  *    circle is 5-25 nm, so this costs nothing and leaks less.
  *
- * Not thread-safe: call [poll] from one coroutine.
+ * [poll] and [resetBackoff] are serialised: a scan restart can briefly leave the old poll loop
+ * finishing its request while the new one starts, and the backoff state must not be torn.
  */
 class AdsbAircraftClient(
     private val http: AdsbHttp = UrlConnectionAdsbHttp(),
@@ -192,6 +279,7 @@ class AdsbAircraftClient(
     private var fallbackFailures = 0
 
     /** Blocking: call on an IO dispatcher. */
+    @Synchronized
     fun poll(
         lat: Double,
         lon: Double,
@@ -219,12 +307,21 @@ class AdsbAircraftClient(
         val unreachable = mutableListOf<Boolean>()
         var anyReply = false
 
+        val key = apiKey.trim()
         for (primary in attempts) {
             val base = if (primary) primaryBaseUrl else fallbackBaseUrl!!
+            if (primary && key.isNotEmpty() && !isValidApiKey(key)) {
+                // A header value with spaces, control or non-ASCII characters (a bad paste) makes
+                // the HTTP stack throw, which would read as "endpoint unreachable" forever. Report
+                // it as a rejected key and use the keyless fallback, as for a 401.
+                onFailure(true, nowMs, null)
+                lastStatus = STATUS_BAD_KEY
+                continue
+            }
             val url = buildUrl(base, lat, lon, radiusNm)
             val headers = buildMap {
                 put("User-Agent", userAgent)
-                if (primary && apiKey.isNotBlank()) put(API_KEY_HEADER, apiKey.trim())
+                if (primary && key.isNotEmpty()) put(API_KEY_HEADER, key)
             }
             val response = try {
                 http.get(url, headers)
@@ -284,7 +381,7 @@ class AdsbAircraftClient(
                 }
             }
         }
-        if (!anyReply) {
+        if (!anyReply && unreachable.isNotEmpty()) {
             // Nothing answered: the phone is offline or between networks. No backoff, flat retry.
             return AdsbPollResult(STATUS_OFFLINE, ok = false, matched = emptyList(), nextPollDelayMs = LOCAL_RETRY_MS)
         }
@@ -293,6 +390,7 @@ class AdsbAircraftClient(
     }
 
     /** Clears backoff state (scanning restarted or the API key changed). */
+    @Synchronized
     fun resetBackoff() {
         primaryBackoffUntilMs = 0L
         primaryFailures = 0
@@ -359,7 +457,26 @@ class AdsbAircraftClient(
         const val STATUS_BAD_DATA = "ADS-B Bad data"
         const val STATUS_BAD_KEY = "ADS-B Key rejected"
 
-        fun radiusNm(radiusMiles: Double): Int = (radiusMiles * NM_PER_MILE).roundToInt().coerceIn(5, 25)
+        const val MIN_RADIUS_NM = 5
+        const val MAX_RADIUS_NM = 25
+        /** Worst-case shift of the search centre from rounding the car to 0.01 degrees (~750 m). */
+        const val POSITION_ROUNDING_NM = 0.41
+
+        /**
+         * Search radius sent to the aggregator, in whole nautical miles. Rounded up and widened so
+         * the circle around the rounded position still covers everything the projector shows (the
+         * user's radius plus [AircraftProjector.RADIUS_SLACK]): rounding 15 mi down to 13 nm
+         * from a centre up to 750 m off dropped edge aircraft, and aircraft in the slack band
+         * stopped being refreshed and sat frozen on the HUD until their cache entry expired.
+         */
+        fun radiusNm(radiusMiles: Double): Int {
+            if (radiusMiles.isNaN()) return MIN_RADIUS_NM
+            val nm = radiusMiles.coerceIn(0.0, 1_000.0) * AircraftProjector.RADIUS_SLACK * NM_PER_MILE + POSITION_ROUNDING_NM
+            return ceil(nm).toInt().coerceIn(MIN_RADIUS_NM, MAX_RADIUS_NM)
+        }
+
+        /** Printable ASCII without spaces: anything else cannot be sent as an HTTP header value. */
+        fun isValidApiKey(key: String): Boolean = key.isNotEmpty() && key.all { it in '!'..'~' }
 
         fun buildUrl(base: String, lat: Double, lon: Double, radiusNm: Int): String =
             String.format(Locale.US, "%s/v2/point/%.2f/%.2f/%d", base.trimEnd('/'), lat, lon, radiusNm)

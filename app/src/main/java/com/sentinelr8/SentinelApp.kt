@@ -2,7 +2,15 @@ package com.sentinelr8
 
 import android.app.Application
 import com.sentinelr8.data.SentinelRepository
+import com.sentinelr8.service.QuickStatus
 import com.sentinelr8.service.SentinelServiceController
+import com.sentinelr8.service.SentinelWidgetProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
 
 class SentinelApp : Application() {
@@ -13,6 +21,14 @@ class SentinelApp : Application() {
         // Load persisted settings, lockouts and rules before any screen or the service reads them.
         SentinelServiceController.bind(repository)
 
+        // Home-screen widget: redrawn only when its text changes (a no-op with no widget placed).
+        appScope.launch {
+            SentinelServiceController.hudState
+                .map { QuickStatus.of(it) }
+                .distinctUntilChanged()
+                .collect { SentinelWidgetProvider.refresh(this@SentinelApp, it) }
+        }
+
         val osmConfig = Configuration.getInstance()
         osmConfig.userAgentValue = "SentinelR8/1.0 ($packageName)"
         osmConfig.osmdroidBasePath = filesDir
@@ -21,6 +37,10 @@ class SentinelApp : Application() {
         // Keep osmdroid's in-memory tile cache small: the map is a secondary screen, and the
         // scanner (plus the SABRE plugin) must survive alongside a navigation app.
         osmConfig.cacheMapTileCount = 9
+        // Bound the on-disk tile cache (osmdroid's default is ~600 MB, and filesDir is never purged
+        // by the system): trim to 160 MB once it passes 200 MB.
+        osmConfig.tileFileSystemCacheMaxBytes = 200L shl 20
+        osmConfig.tileFileSystemCacheTrimBytes = 160L shl 20
     }
 
     /**
@@ -34,6 +54,9 @@ class SentinelApp : Application() {
             com.sentinelr8.domain.signatures.SignatureMatcher.trimCache()
         }
     }
+
+    /** Lives as long as the process. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     companion object {
         lateinit var repository: SentinelRepository

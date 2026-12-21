@@ -109,15 +109,78 @@ class AdsbAircraftClientTest {
 
     @Test
     fun radiusAndUrl() {
-        assertEquals(13, AdsbAircraftClient.radiusNm(15.0))
+        assertEquals(15, AdsbAircraftClient.radiusNm(15.0))
         assertEquals(5, AdsbAircraftClient.radiusNm(2.0))
-        assertEquals(22, AdsbAircraftClient.radiusNm(25.0))
+        assertEquals(25, AdsbAircraftClient.radiusNm(25.0))
         assertEquals(25, AdsbAircraftClient.radiusNm(40.0))
+        assertEquals("NaN never reaches roundToInt", 5, AdsbAircraftClient.radiusNm(Double.NaN))
+        assertEquals(25, AdsbAircraftClient.radiusNm(Double.POSITIVE_INFINITY))
         assertEquals(
             "Position rounded to ~1 km before it leaves the phone",
             "https://api.adsb.lol/v2/point/47.61/-122.33/13",
             AdsbAircraftClient.buildUrl("https://api.adsb.lol/", 47.61234, -122.33456, 13)
         )
+    }
+
+    @Test
+    fun searchCircleCoversTheShownRadiusFromTheRoundedPosition() {
+        // Field gap: 15 mi was sent as 13 nm (14.96 mi) around a centre up to ~750 m off, so edge
+        // aircraft were missed and those in the projector's slack band were never refreshed.
+        for (miles in 5..25) {
+            val requestedM = AdsbAircraftClient.radiusNm(miles.toDouble()) * 1852.0
+            val neededM = miles * 1609.344 * AircraftProjector.RADIUS_SLACK + 750.0
+            assertTrue("$miles mi: $requestedM m < $neededM m", requestedM >= neededM)
+        }
+    }
+
+    @Test
+    fun aReplyWithAnErrorMessageAndNoAircraftIsNotAnEmptySky() {
+        assertTrue(runCatching { AdsbJsonParser.parse("""{"msg":"You have exceeded your quota","now":1}""") }.isFailure)
+        assertTrue(runCatching { AdsbJsonParser.parse("""{"ac":null,"msg":"rate limited"}""") }.isFailure)
+        assertTrue(AdsbJsonParser.parse("""{"msg":"No error","now":1}""").aircraft.isEmpty())
+
+        // ...so it fails over to the other aggregator instead of reporting a clear sky.
+        val http = FakeHttp { url, _ ->
+            if (url.contains("adsb.lol")) AdsbHttpResponse(200, """{"msg":"quota exceeded"}""") else AdsbHttpResponse(200, liveJson)
+        }
+        val r = client(http).poll(47.61, -122.33, 15.0, 8000, "", catalog, 0L)
+        assertTrue(r.ok)
+        assertEquals(AdsbAircraftClient.STATUS_OK_FALLBACK, r.status)
+        assertEquals(1, r.matched.size)
+    }
+
+    @Test
+    fun altitudeFallsBackToGeometricAndNonFiniteNumbersAreDropped() {
+        val ac = AdsbJsonParser.parse(
+            """{"ac":[{"hex":"a1b2c3","alt_geom":2150,"lat":47.6,"lon":-122.3}],"msg":"No error"}"""
+        ).aircraft.single()
+        assertEquals(2150, ac.altBaroFt)
+        assertFalse(ac.onGround)
+        val ground = AdsbJsonParser.parse(
+            """{"ac":[{"hex":"a1b2c3","alt_baro":"ground","alt_geom":350}],"msg":"No error"}"""
+        ).aircraft.single()
+        assertTrue(ground.onGround)
+        assertNull(ground.altBaroFt)
+    }
+
+    @Test
+    fun anUnsendableApiKeyIsReportedAndTheFallbackStillAnswers() {
+        assertTrue(AdsbAircraftClient.isValidApiKey("abc-123_XYZ"))
+        assertFalse(AdsbAircraftClient.isValidApiKey("abc 123"))
+        assertFalse(AdsbAircraftClient.isValidApiKey("k\u00e9y"))
+        assertFalse(AdsbAircraftClient.isValidApiKey("a\nb"))
+
+        val http = FakeHttp { _, _ -> AdsbHttpResponse(200, liveJson) }
+        val r = client(http).poll(47.61, -122.33, 15.0, 8000, "bad key", catalog, 0L)
+        assertTrue(r.ok)
+        assertEquals(AdsbAircraftClient.STATUS_OK_FALLBACK, r.status)
+        assertEquals("The bad key was never put on the wire", 1, http.calls.size)
+        assertFalse(http.calls.single().second.containsKey(AdsbAircraftClient.API_KEY_HEADER))
+
+        val primaryOnly = AdsbAircraftClient(http = FakeHttp { _, _ -> AdsbHttpResponse(200, liveJson) }, fallbackBaseUrl = null)
+        val bad = primaryOnly.poll(47.61, -122.33, 15.0, 8000, "bad key", catalog, 0L)
+        assertFalse(bad.ok)
+        assertEquals(AdsbAircraftClient.STATUS_BAD_KEY, bad.status)
     }
 
     @Test
@@ -133,7 +196,7 @@ class AdsbAircraftClientTest {
         assertEquals(AircraftMatchKind.HEX_DB, m.match.kind)
         assertEquals("Position time = now - seen_pos", now - 2_000L, m.positionTimeMs)
         assertEquals(AdsbAircraftClient.POLL_INTERVAL_MS, r.nextPollDelayMs)
-        assertEquals("https://api.adsb.lol/v2/point/47.61/-122.33/13", http.calls.single().first)
+        assertEquals("https://api.adsb.lol/v2/point/47.61/-122.33/15", http.calls.single().first)
         assertFalse("No key: no header", http.calls.single().second.containsKey(AdsbAircraftClient.API_KEY_HEADER))
     }
 

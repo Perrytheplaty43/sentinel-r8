@@ -44,9 +44,14 @@ object R8Commands {
     /** A fresh copy each call, so no caller can alter the payload. */
     fun muteAlertPayload(): ByteArray = MUTE_ALERT.toByteArray(StandardCharsets.US_ASCII)
 
-    /** The R8's report that the Mute request took effect, on the command-response characteristic. */
+    private const val MUTE_CONFIRMATION = "RDrptMUTE:1=1"
+
+    /**
+     * The R8's report that the Mute request took effect, on the command-response characteristic.
+     * One notification may carry several responses (`RDrespACK\r\nRDrptMUTE:1=1`): any line counts.
+     */
     fun isMuteConfirmation(response: String): Boolean =
-        response.replace("\u0000", "").trim() == "RDrptMUTE:1=1"
+        response.split('\u0000', '\r', '\n').any { it.trim() == MUTE_CONFIRMATION }
 }
 
 enum class R8MuteTrigger {
@@ -74,6 +79,7 @@ enum class R8MuteSkip(val label: String) {
     ALREADY_SENT("already sent for this alert"),
     RATE_LIMITED("sent one moments ago"),
     BUSY("a mute request is in progress"),
+    ALERT_CHANGED("the R8 alert changed before sending"),
     WRITE_FAILED("Bluetooth write failed")
 }
 
@@ -102,7 +108,9 @@ object R8MutePolicy {
         frameAgeMs: Long,
         nowMs: Long,
         lastSendMs: Long?,
-        sentEncounterKeys: Set<String>
+        sentEncounterKeys: Set<String>,
+        /** True for an alert already sent a Mute this encounter (see [R8MuteEncounters]). */
+        alreadySent: (UnidenR8PacketParser.R8Slot) -> Boolean = { false }
     ): R8MuteDecision {
         if (frame == null || !frame.isValid || frameAgeMs < 0 || frameAgeMs > MAX_FRAME_AGE_MS) {
             return R8MuteDecision.Skip(R8MuteSkip.NO_LIVE_FRAME)
@@ -128,11 +136,33 @@ object R8MutePolicy {
             return R8MuteDecision.Skip(R8MuteSkip.LASER_NOT_AUTO_MUTED)
         }
         val key = encounterKey(priority)
-        if (key in sentEncounterKeys) return R8MuteDecision.Skip(R8MuteSkip.ALREADY_SENT)
+        if (key in sentEncounterKeys || alreadySent(priority)) return R8MuteDecision.Skip(R8MuteSkip.ALREADY_SENT)
         if (lastSendMs != null && nowMs - lastSendMs in 0 until MIN_SEND_INTERVAL_MS) {
             return R8MuteDecision.Skip(R8MuteSkip.RATE_LIMITED)
         }
         return R8MuteDecision.Send(priority, key)
+    }
+
+    /**
+     * Last check, made by the Bluetooth queue just before the write goes out (the decision may have
+     * waited behind another GATT operation): true only while the newest frame is still the one the
+     * decision rested on, or a newer one in which the policy would again send for the same alert.
+     */
+    fun stillValidAtWrite(
+        target: R8MuteTarget,
+        trigger: R8MuteTrigger,
+        decision: R8MuteDecision.Send,
+        decisionFrame: UnidenR8PacketParser.R8Frame,
+        latestFrame: UnidenR8PacketParser.R8Frame?
+    ): Boolean {
+        if (latestFrame == null) return false
+        if (latestFrame === decisionFrame) return true
+        // A newer frame: decide again on it (it is fresher than the one already accepted). The
+        // once-per-alert bookkeeping already holds this alert, so it is left out of the re-check.
+        val again = decide(target, trigger, latestFrame, 0L, 0L, null, emptySet())
+        return again is R8MuteDecision.Send &&
+            again.slot.band == decision.slot.band &&
+            matches(again.slot, R8MuteTarget(decision.slot.band, decision.slot.frequencyGhz))
     }
 
     /**
@@ -166,6 +196,73 @@ object R8MutePolicy {
             it.band == sent.band && it.muteCode == R8MuteCodes.MUTED &&
                 matches(it, R8MuteTarget(sent.band, sent.frequencyGhz))
         }
+}
+
+/**
+ * The alerts already sent a Mute, so each gets at most one per encounter. Matched by band and
+ * frequency within [R8MutePolicy.FREQUENCY_TOLERANCE_GHZ] and following the alert's drift, so a
+ * K-band reading that wanders across a 10 MHz boundary is still the same alert. An entry ends only
+ * after frames have shown its alert gone for longer than [graceMs]: a one-frame dropout is the same
+ * encounter, while the alert coming back later is a new one that may be muted again. Thread-safe.
+ */
+class R8MuteEncounters(private val graceMs: Long = DEFAULT_GRACE_MS) {
+    private class Entry(val band: String, var frequencyGhz: Double?, var absentSinceMs: Long?)
+
+    private val entries = ArrayList<Entry>()
+
+    /** Records [slot] as sent; the returned token can undo exactly this record ([forget]). */
+    @Synchronized
+    fun record(slot: UnidenR8PacketParser.R8Slot): Any =
+        Entry(slot.band, slot.frequencyGhz, null).also { entries += it }
+
+    /**
+     * Undoes one [record]. Only for a write the Bluetooth queue refused before any byte went out
+     * (the R8 alert had changed): a re-tap is then a first send, not a retry.
+     */
+    @Synchronized
+    fun forget(token: Any) {
+        entries.removeAll { it === token }
+    }
+
+    @Synchronized
+    fun contains(slot: UnidenR8PacketParser.R8Slot, nowMs: Long): Boolean = entries.any { e ->
+        val gone = e.absentSinceMs
+        (gone == null || nowMs - gone <= graceMs) && matches(e, slot)
+    }
+
+    /** Follows each recorded alert through a new slot-format frame. */
+    @Synchronized
+    fun onFrame(frame: UnidenR8PacketParser.R8Frame, nowMs: Long) {
+        if (!frame.isValid || !frame.isSlotFormat) return
+        val iter = entries.iterator()
+        while (iter.hasNext()) {
+            val e = iter.next()
+            val gone = e.absentSinceMs
+            val live = frame.slots.firstOrNull { matches(e, it) }
+            when {
+                // Gone for longer than the grace period: whatever shows now is a new encounter.
+                gone != null && nowMs - gone > graceMs -> iter.remove()
+                live != null -> {
+                    e.frequencyGhz = live.frequencyGhz
+                    e.absentSinceMs = null
+                }
+                gone == null -> e.absentSinceMs = nowMs
+            }
+        }
+    }
+
+    @Synchronized
+    fun clear() = entries.clear()
+
+    @Synchronized
+    fun size(): Int = entries.size
+
+    private fun matches(e: Entry, slot: UnidenR8PacketParser.R8Slot): Boolean =
+        slot.band == e.band && R8MutePolicy.matches(slot, R8MuteTarget(e.band, e.frequencyGhz))
+
+    companion object {
+        const val DEFAULT_GRACE_MS = 3_000L
+    }
 }
 
 /**

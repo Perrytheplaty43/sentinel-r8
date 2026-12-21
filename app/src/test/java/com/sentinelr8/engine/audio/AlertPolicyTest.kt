@@ -9,6 +9,7 @@ import com.sentinelr8.domain.model.DirectionSource
 import com.sentinelr8.domain.model.RelativeDirection
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -168,5 +169,65 @@ class AlertPolicyTest {
         assertFalse("Streak reset after off-route dip", p.shouldAnnounce(onRoute, 3_000))
         assertFalse(p.shouldAnnounce(onRoute, 4_000))
         assertTrue(p.shouldAnnounce(onRoute, 5_000))
+    }
+
+    @Test
+    fun flickeringBarsAndTrendDoNotReannounceEveryTenSeconds() {
+        // A re-announcement made while the signal had dipped used to lower the bar for the next
+        // one: 6 bars, then "approaching" at 2 bars, then 4 bars counted as +2 again, and so on.
+        val p = AlertPolicy()
+        p.markAnnounced(threat(bars = 6), 0)
+        val dipApproaching = threat(bars = 2, trend = ApproachTrend.APPROACHING)
+        assertTrue(p.shouldAnnounce(dipApproaching, 12_000))
+        p.markAnnounced(dipApproaching, 12_000)
+        assertFalse("4 bars is not above the 6 already announced", p.shouldAnnounce(threat(bars = 4), 24_000))
+        assertTrue("8 bars is", p.shouldAnnounce(threat(bars = 8), 36_000))
+    }
+
+    @Test
+    fun confidenceThatDropsAndRecoversIsNotAnEscalation() {
+        val p = AlertPolicy()
+        p.markAnnounced(threat(conf = ConfidenceLevel.HIGH), 0)
+        val dip = threat(conf = ConfidenceLevel.LOW, trend = ApproachTrend.APPROACHING)
+        assertTrue(p.shouldAnnounce(dip, 12_000))
+        p.markAnnounced(dip, 12_000)
+        assertFalse("HIGH was already announced", p.shouldAnnounce(threat(conf = ConfidenceLevel.HIGH), 24_000))
+    }
+
+    @Test
+    fun faintChirpOnlyRouterGetsNoGeigerTrain() {
+        val p = AlertPolicy()
+        val faint = threat().copy(smoothedRssi = -90.0)
+        p.markAnnounced(faint, 0)
+        assertFalse("One chirp, no beeps after it", p.beepsAllowed(faint, 1_000))
+        assertTrue("Approaching: voiced and beeps", p.beepsAllowed(faint.copy(trend = ApproachTrend.APPROACHING), 2_000))
+    }
+
+    @Test
+    fun aChirpOnlyRouterIsNeverSpokenAsLost() {
+        val p = AlertPolicy()
+        val faint = threat().copy(smoothedRssi = -90.0)
+        p.markAnnounced(faint, 0)
+        assertTrue("It was never voiced", p.takeLost(emptySet(), 46_000).isEmpty())
+
+        val q = AlertPolicy()
+        q.markAnnounced(faint, 0)
+        q.markAnnounced(threat().copy(smoothedRssi = -70.0, signalBars = 5), 12_000)
+        assertEquals("Voiced once it got stronger", 1, q.takeLost(emptySet(), 60_000).size)
+    }
+
+    @Test
+    fun aWallClockStepBackDoesNotStallCooldownsOrTheBeepCutoff() {
+        val p = AlertPolicy()
+        p.markAnnounced(threat(bars = 3), 1_000_000)
+        assertFalse(p.shouldAnnounce(threat(bars = 3), 1_005_000))
+        // Network time correction: the clock jumps back ten minutes.
+        assertFalse("Still inside the 10 s floor", p.shouldAnnounce(threat(bars = 5), 410_000))
+        assertTrue("10 s of real time later the escalation is announced", p.shouldAnnounce(threat(bars = 5), 416_000))
+
+        val q = AlertPolicy()
+        q.markAnnounced(threat(), 1_000_000)
+        assertTrue(q.beepsAllowed(threat(), 400_000))
+        assertFalse("Steady for 35 s of real time: beeps stop", q.beepsAllowed(threat(), 435_000))
     }
 }

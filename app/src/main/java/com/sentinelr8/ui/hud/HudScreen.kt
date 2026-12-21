@@ -31,7 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -62,21 +62,24 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import com.sentinelr8.service.SentinelServiceController
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -90,6 +93,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -106,6 +110,7 @@ import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.engine.intelligence.ThreatFusionEngine
+import com.sentinelr8.engine.readiness.ReadinessCheck
 import com.sentinelr8.engine.r8.R8MuteCodes
 import com.sentinelr8.ui.logs.captureAndShareRawRf
 import com.sentinelr8.ui.theme.SentinelColors
@@ -113,6 +118,7 @@ import com.sentinelr8.ui.theme.SentinelTextStyles
 import com.sentinelr8.ui.theme.accentColor
 import com.sentinelr8.ui.theme.dimBackgroundColor
 import com.sentinelr8.ui.theme.shortLabel
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -138,10 +144,25 @@ fun HudScreen(
         (hudState.activeThreats + hudState.crowdAlerts + hudState.aircraftAlerts)
             .sortedWith(ThreatFusionEngine.HUD_DISPLAY_COMPARATOR)
     }
-    val reducedMotion = hudState.settings.reducedMotionHud
+    val reducedMotion = hudState.settings.reducedMotionHud || hudState.powerState.plan.reducedMotion
     // Off-route crowd reports stay in the list (dimmed) but never take over the banner.
     val bannerThreat = hudState.topThreat?.takeIf { it.routeRelevance != RouteRelevance.OFF_ROUTE_MUTED }
     var showThrottleGuide by remember { mutableStateOf(false) }
+    // Alert detail sheet: the id of the card that was tapped, while that alert is still listed.
+    var detailId by remember { mutableStateOf<String?>(null) }
+    val detailThreat = detailId?.let { id -> combinedThreats.firstOrNull { it.id == id } }
+    LaunchedEffect(detailId, detailThreat == null) {
+        if (detailId != null && detailThreat == null) detailId = null
+    }
+    detailThreat?.let { t ->
+        ThreatDetailSheet(
+            threat = t,
+            hudState = hudState,
+            onSayIt = { SentinelServiceController.speakWhatIsIt(t.id) },
+            onDismiss = { detailId = null }
+        )
+    }
+    val openDetails: (DetectedThreat) -> Unit = { detailId = it.id }
     val openThrottleGuide = { showThrottleGuide = true }
     if (showThrottleGuide) {
         WifiThrottleGuideDialog(
@@ -175,6 +196,12 @@ fun HudScreen(
                     reducedMotion = reducedMotion
                 )
                 HudNotices(hudState = hudState, context = context)
+                ReadinessNotice(hudState = hudState, context = context)
+                PowerNotice(hudState = hudState)
+                SceneNotice(hudState = hudState)
+                PatrolSpotNotice(hudState = hudState)
+                R8HistoryNotices(hudState = hudState)
+                WhatIsItButton(hudState = hudState)
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -216,7 +243,10 @@ fun HudScreen(
                     reducedMotion = reducedMotion,
                     modifier = Modifier.weight(1f),
                     onMarkNotPolice = onMarkNotPolice,
-                    r8MuteStatus = hudState.r8MuteStatus
+                    r8MuteStatus = hudState.r8MuteStatus,
+                    onOpenDetails = openDetails,
+                    seenBefore = if (hudState.settings.seenBeforeEnabled) hudState.seenBefore else emptyMap(),
+                    onFootIds = hudState.onFootIds
                 )
             }
         }
@@ -236,6 +266,12 @@ fun HudScreen(
                 reducedMotion = reducedMotion
             )
             HudNotices(hudState = hudState, context = context)
+            ReadinessNotice(hudState = hudState, context = context)
+            PowerNotice(hudState = hudState)
+            SceneNotice(hudState = hudState)
+            PatrolSpotNotice(hudState = hudState)
+            R8HistoryNotices(hudState = hudState)
+            WhatIsItButton(hudState = hudState)
 
             Row(
                 modifier = Modifier
@@ -279,7 +315,10 @@ fun HudScreen(
                 reducedMotion = reducedMotion,
                 modifier = Modifier.weight(1f),
                 onMarkNotPolice = onMarkNotPolice,
-                r8MuteStatus = hudState.r8MuteStatus
+                r8MuteStatus = hudState.r8MuteStatus,
+                onOpenDetails = openDetails,
+                seenBefore = if (hudState.settings.seenBeforeEnabled) hudState.seenBefore else emptyMap(),
+                onFootIds = hudState.onFootIds
             )
         }
     }
@@ -293,9 +332,14 @@ private fun TopThreatBanner(
     compact: Boolean,
     reducedMotion: Boolean = false
 ) {
+    // A silent RF track fades: it is still listed (it may come back) but is no longer live.
+    val staleTop = topThreat?.isStale == true
     // The pulse is a State read only inside draw lambdas, so it re-draws each frame without
-    // recomposing the whole banner 60 times a second.
-    val pulse: State<Float> = if (reducedMotion) {
+    // recomposing the whole banner 60 times a second. It only runs while something reads it (a
+    // live threat, or the ARMED dot while scanning): an idle STANDBY banner or a stale track
+    // must not keep requesting frames.
+    val pulseNeeded = !reducedMotion && (if (topThreat != null) !staleTop else isScanning)
+    val pulse: State<Float> = if (!pulseNeeded) {
         remember { mutableFloatStateOf(1f) }
     } else {
         val infiniteTransition = rememberInfiniteTransition(label = "bannerPulse")
@@ -325,8 +369,6 @@ private fun TopThreatBanner(
     val threatBg = topThreat?.category?.dimBackgroundColor()
     val borderWidth = if (topThreat != null) 2.dp else 1.dp
 
-    // A silent RF track fades: it is still listed (it may come back) but is no longer live.
-    val staleTop = topThreat?.isStale == true
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -408,7 +450,8 @@ private fun TopThreatBanner(
                     R8ArrowCluster(
                         direction = topThreat.direction,
                         accent = accent,
-                        reducedMotion = reducedMotion
+                        // A track silent for 8 s+ is not "fast closing" any more: no urgent pulse.
+                        reducedMotion = reducedMotion || staleTop
                     )
 
                     Column(
@@ -450,6 +493,20 @@ private fun TopThreatBanner(
                                 }
                                 if (topThreat.isOrbiting) {
                                     OrbitingBadge(reducedMotion = reducedMotion)
+                                }
+                                if (topThreat.enforcementCorroborated) {
+                                    StatusBadge(
+                                        text = "CONFIRMED",
+                                        color = SentinelColors.PitchBlack,
+                                        bg = SentinelColors.PatrolCrimson
+                                    )
+                                }
+                                topThreat.pacingForMs?.let {
+                                    StatusBadge(
+                                        text = HudStatusText.pacingLabel(it),
+                                        color = SentinelColors.PitchBlack,
+                                        bg = SentinelColors.PatrolCrimson
+                                    )
                                 }
                                 if (topThreat.passed) {
                                     StatusBadge(
@@ -619,99 +676,107 @@ private fun R8ArrowCluster(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Canvas(
+            Spacer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-            ) {
-                val cx = size.width / 2f
-                val cy = size.height / 2f
-                val minDim = size.width.coerceAtMost(size.height)
-                val pad = 1.dp.toPx()
-                val p = pulseState.value
-                val dimOutline = SentinelColors.BorderActive.copy(alpha = 0.5f)
-                val litColor = accent
+                    // The arrow geometry depends only on the size: it is built once per size here,
+                    // not re-allocated on every frame of the fast-closing / pacing pulse.
+                    .drawWithCache {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val minDim = size.width.coerceAtMost(size.height)
+                        val pad = 1.dp.toPx()
+                        val dimOutline = SentinelColors.BorderActive.copy(alpha = 0.5f)
+                        val litColor = accent
 
-                // Density-independent arrow dimensions scaled to fit the cluster cleanly at any DPI.
-                val arrowDepth = (minDim * 0.27f).coerceIn(6.dp.toPx(), 10.dp.toPx())
-                val arrowHalfBase = arrowDepth * 0.72f
-                val glowStroke = 3.dp.toPx()
-                val dimStroke = 1.dp.toPx()
+                        // Density-independent arrow dimensions scaled to fit the cluster cleanly at any DPI.
+                        val arrowDepth = (minDim * 0.27f).coerceIn(6.dp.toPx(), 10.dp.toPx())
+                        val arrowHalfBase = arrowDepth * 0.72f
+                        val glowStroke = 3.dp.toPx()
+                        val dimStroke = 1.dp.toPx()
 
-                // Up arrow (12 o'clock)
-                val upPath = Path().apply {
-                    moveTo(cx, pad)
-                    lineTo(cx + arrowHalfBase, pad + arrowDepth)
-                    lineTo(cx - arrowHalfBase, pad + arrowDepth)
-                    close()
-                }
-                drawR8Arrow(upPath, lit = litUp, color = litColor, alphaScale = p, dimColor = dimOutline, glowWidth = glowStroke, dimWidth = dimStroke)
+                        // Up arrow (12 o'clock)
+                        val upPath = Path().apply {
+                            moveTo(cx, pad)
+                            lineTo(cx + arrowHalfBase, pad + arrowDepth)
+                            lineTo(cx - arrowHalfBase, pad + arrowDepth)
+                            close()
+                        }
+                        // Down arrow (6 o'clock)
+                        val downPath = Path().apply {
+                            moveTo(cx, size.height - pad)
+                            lineTo(cx + arrowHalfBase, size.height - pad - arrowDepth)
+                            lineTo(cx - arrowHalfBase, size.height - pad - arrowDepth)
+                            close()
+                        }
+                        // Left arrow (9 o'clock)
+                        val leftPath = Path().apply {
+                            moveTo(pad, cy)
+                            lineTo(pad + arrowDepth, cy - arrowHalfBase)
+                            lineTo(pad + arrowDepth, cy + arrowHalfBase)
+                            close()
+                        }
+                        // Right arrow (3 o'clock)
+                        val rightPath = Path().apply {
+                            moveTo(size.width - pad, cy)
+                            lineTo(size.width - pad - arrowDepth, cy - arrowHalfBase)
+                            lineTo(size.width - pad - arrowDepth, cy + arrowHalfBase)
+                            close()
+                        }
 
-                // Down arrow (6 o'clock)
-                val downPath = Path().apply {
-                    moveTo(cx, size.height - pad)
-                    lineTo(cx + arrowHalfBase, size.height - pad - arrowDepth)
-                    lineTo(cx - arrowHalfBase, size.height - pad - arrowDepth)
-                    close()
-                }
-                // BEHIND is steady glow (alphaScale = 1f)
-                drawR8Arrow(downPath, lit = litDown, color = litColor, alphaScale = 1f, dimColor = dimOutline, glowWidth = glowStroke, dimWidth = dimStroke)
+                        // Center indicator geometry: amber ↕ for PACING
+                        val tipDepth = (minDim * 0.12f).coerceIn(2.5.dp.toPx(), 4.5.dp.toPx())
+                        val tipHalfW = tipDepth * 0.85f
+                        val innerClearHalf = ((size.height / 2f) - (pad + arrowDepth) - 2.dp.toPx()).coerceAtLeast(tipDepth)
+                        val topY = cy - innerClearHalf
+                        val botY = cy + innerClearHalf
+                        val paceLineWidth = 2.dp.toPx()
+                        val upTip = Path().apply {
+                            moveTo(cx, topY)
+                            lineTo(cx + tipHalfW, topY + tipDepth)
+                            lineTo(cx - tipHalfW, topY + tipDepth)
+                            close()
+                        }
+                        val downTip = Path().apply {
+                            moveTo(cx, botY)
+                            lineTo(cx + tipHalfW, botY - tipDepth)
+                            lineTo(cx - tipHalfW, botY - tipDepth)
+                            close()
+                        }
+                        val unknownDotRadius = (minDim * 0.09f).coerceIn(2.dp.toPx(), 3.5.dp.toPx())
 
-                // Left arrow (9 o'clock)
-                val leftPath = Path().apply {
-                    moveTo(pad, cy)
-                    lineTo(pad + arrowDepth, cy - arrowHalfBase)
-                    lineTo(pad + arrowDepth, cy + arrowHalfBase)
-                    close()
-                }
-                drawR8Arrow(leftPath, lit = litLeft, color = litColor, alphaScale = p, dimColor = dimOutline, glowWidth = glowStroke, dimWidth = dimStroke)
+                        onDrawBehind {
+                            // The only per-frame read: redraws without rebuilding the cache above.
+                            val p = pulseState.value
+                            drawR8Arrow(upPath, lit = litUp, color = litColor, alphaScale = p, dimColor = dimOutline, glowWidth = glowStroke, dimWidth = dimStroke)
+                            // BEHIND is steady glow (alphaScale = 1f)
+                            drawR8Arrow(downPath, lit = litDown, color = litColor, alphaScale = 1f, dimColor = dimOutline, glowWidth = glowStroke, dimWidth = dimStroke)
+                            drawR8Arrow(leftPath, lit = litLeft, color = litColor, alphaScale = p, dimColor = dimOutline, glowWidth = glowStroke, dimWidth = dimStroke)
+                            drawR8Arrow(rightPath, lit = litRight, color = litColor, alphaScale = p, dimColor = dimOutline, glowWidth = glowStroke, dimWidth = dimStroke)
 
-                // Right arrow (3 o'clock)
-                val rightPath = Path().apply {
-                    moveTo(size.width - pad, cy)
-                    lineTo(size.width - pad - arrowDepth, cy - arrowHalfBase)
-                    lineTo(size.width - pad - arrowDepth, cy + arrowHalfBase)
-                    close()
-                }
-                drawR8Arrow(rightPath, lit = litRight, color = litColor, alphaScale = p, dimColor = dimOutline, glowWidth = glowStroke, dimWidth = dimStroke)
-
-                // Center indicator: pulsing amber ↕ for PACING, or dim center dot for UNKNOWN
-                if (isPacing) {
-                    val amber = SentinelColors.RouterAmber.copy(alpha = p)
-                    val tipDepth = (minDim * 0.12f).coerceIn(2.5.dp.toPx(), 4.5.dp.toPx())
-                    val tipHalfW = tipDepth * 0.85f
-                    val innerClearHalf = ((size.height / 2f) - (pad + arrowDepth) - 2.dp.toPx()).coerceAtLeast(tipDepth)
-                    val topY = cy - innerClearHalf
-                    val botY = cy + innerClearHalf
-                    drawLine(
-                        color = amber,
-                        start = Offset(cx, topY + tipDepth * 0.6f),
-                        end = Offset(cx, botY - tipDepth * 0.6f),
-                        strokeWidth = 2.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    val upTip = Path().apply {
-                        moveTo(cx, topY)
-                        lineTo(cx + tipHalfW, topY + tipDepth)
-                        lineTo(cx - tipHalfW, topY + tipDepth)
-                        close()
+                            // Center indicator: pulsing amber ↕ for PACING, or dim center dot for UNKNOWN
+                            if (isPacing) {
+                                val amber = SentinelColors.RouterAmber.copy(alpha = p)
+                                drawLine(
+                                    color = amber,
+                                    start = Offset(cx, topY + tipDepth * 0.6f),
+                                    end = Offset(cx, botY - tipDepth * 0.6f),
+                                    strokeWidth = paceLineWidth,
+                                    cap = StrokeCap.Round
+                                )
+                                drawPath(upTip, color = amber)
+                                drawPath(downTip, color = amber)
+                            } else if (isUnknown) {
+                                drawCircle(
+                                    color = SentinelColors.TextMuted.copy(alpha = 0.7f),
+                                    radius = unknownDotRadius,
+                                    center = Offset(cx, cy)
+                                )
+                            }
+                        }
                     }
-                    val downTip = Path().apply {
-                        moveTo(cx, botY)
-                        lineTo(cx + tipHalfW, botY - tipDepth)
-                        lineTo(cx - tipHalfW, botY - tipDepth)
-                        close()
-                    }
-                    drawPath(upTip, color = amber)
-                    drawPath(downTip, color = amber)
-                } else if (isUnknown) {
-                    drawCircle(
-                        color = SentinelColors.TextMuted.copy(alpha = 0.7f),
-                        radius = (minDim * 0.09f).coerceIn(2.dp.toPx(), 3.5.dp.toPx()),
-                        center = Offset(cx, cy)
-                    )
-                }
-            }
+            )
 
             Text(
                 text = sourceTag,
@@ -821,7 +886,8 @@ private fun TrendBadge(trend: ApproachTrend) {
  */
 @Composable
 private fun LiveHeartbeatPill(label: String, ble: Boolean, active: Boolean, modifier: Modifier = Modifier) {
-    val counters by SentinelServiceController.scanCounters.collectAsState()
+    // Lifecycle-aware: no collection (or recomposition) while the activity is in the background.
+    val counters by SentinelServiceController.scanCounters.collectAsStateWithLifecycle()
     HeartbeatPill(
         label = label,
         count = if (ble) counters.blePackets else counters.wifiScans,
@@ -836,8 +902,8 @@ private fun TacticalRadarCanvas(
     threats: List<DetectedThreat>,
     topThreatId: String?,
     headingDegrees: Float,
-    reducedMotion: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    reducedMotion: Boolean = false
 ) {
     // The sweep and blip pulse only run while scanning with motion allowed: an idle radar must
     // not request a frame 60 times a second.
@@ -875,8 +941,15 @@ private fun TacticalRadarCanvas(
 
     // The sweep redraws this canvas at the display's refresh rate. Everything that does not
     // change between frames is built once here instead of being allocated on every frame.
+    val density = LocalDensity.current.density
     val ringDash = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
-    val sectorDash = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f) }
+    // Dashes for the dp-wide strokes (range ring, orbit ring, PACING arcs) are in dp too: 6-8 px
+    // dashes under a 12-15 px round-capped stroke merge into a solid line, and PACING's dashed
+    // arcs looked the same as a solid BESIDE arc.
+    val rangeDash = remember(density) { PathEffect.dashPathEffect(floatArrayOf(6f * density, 4f * density), 0f) }
+    val sectorDash = remember(density) { PathEffect.dashPathEffect(floatArrayOf(8f * density, 9f * density), 0f) }
+    // One scratch path, re-filled for each marker, instead of new Path objects on every frame.
+    val markerPath = remember { Path() }
     val sweepBrush = remember {
         Brush.sweepGradient(
             0.0f to Color.Transparent,
@@ -944,16 +1017,16 @@ private fun TacticalRadarCanvas(
                 }
             }
 
-            // Center vehicle dot
+            // Center vehicle dot (dp-sized like the markers around it, so it reads at a glance)
             drawCircle(
                 color = SentinelColors.TextPrimary,
-                radius = 4.5f,
+                radius = 3.5f * density,
                 center = center
             )
 
             // 4-Mode Honest Threat Rendering
             val pulseNow = if (reducedMotion) 1f else blipPulse
-            val unknownDash = ringDash
+            val unknownDash = rangeDash
             visibleThreats.forEach { threat ->
                 val ringNorm = (1f - ((threat.signalBars.coerceIn(1, 8) - 1) / 7f) * 0.78f).coerceIn(0.18f, 0.94f)
                 val ringRadius = radius * ringNorm
@@ -1002,7 +1075,7 @@ private fun TacticalRadarCanvas(
                         // Nose points along the aircraft's track relative to the car's heading.
                         val noseDeg = threat.trackDegrees?.let { (it - headingDegrees).toFloat() } ?: 0f
                         rotate(degrees = noseDeg, pivot = blipPos) {
-                            val plane = aircraftGlyphPath(blipPos, glyph)
+                            val plane = markerPath.setAircraftGlyph(blipPos, glyph)
                             drawPath(plane, color = Color(0xFF05070A).copy(alpha = muteScale), style = Stroke(width = 3.5f * density))
                             drawPath(plane, color = color.copy(alpha = muteScale))
                         }
@@ -1044,7 +1117,8 @@ private fun TacticalRadarCanvas(
                             threat.category == ThreatCategory.FIXED_ALPR -> {
                                 // Cyan diamond camera marker with white center
                                 val h = (if (isTop) 8f else 7f) * density
-                                fun diamond(r: Float) = Path().apply {
+                                fun diamond(r: Float) = markerPath.apply {
+                                    reset()
                                     moveTo(blipPos.x, blipPos.y - r)
                                     lineTo(blipPos.x + r, blipPos.y)
                                     lineTo(blipPos.x, blipPos.y + r)
@@ -1097,7 +1171,7 @@ private fun TacticalRadarCanvas(
                             useCenter = false,
                             topLeft = arcTopLeft,
                             size = arcSize,
-                            style = Stroke(width = if (isTop) 4.5f else 3f, cap = StrokeCap.Round)
+                            style = Stroke(width = (if (isTop) 4.5f else 3.5f) * density, cap = StrokeCap.Round)
                         )
                         val rad = centerAngle * (PI / 180.0)
                         val midPos = Offset(
@@ -1106,7 +1180,7 @@ private fun TacticalRadarCanvas(
                         )
                         drawCircle(
                             color = color.copy(alpha = 0.55f * muteScale),
-                            radius = if (isTop) 5.5f else 4f,
+                            radius = (if (isTop) 5.5f else 4.5f) * density,
                             center = midPos
                         )
                     }
@@ -1158,7 +1232,8 @@ private fun TacticalRadarCanvas(
                                 // 110° forward arc centered at -90° (10 to 2 o'clock) + 12 o'clock chevron
                                 drawSectorArc(startAngle = -145f, sweepAngle = 110f)
                                 val tipY = (center.y - ringRadius - 8f * density).coerceAtLeast(2f * density)
-                                val chevron = Path().apply {
+                                val chevron = markerPath.apply {
+                                    reset()
                                     moveTo(center.x, tipY)
                                     lineTo(center.x + 10f * density, tipY + 13f * density)
                                     lineTo(center.x, tipY + 9f * density)
@@ -1202,7 +1277,7 @@ private fun TacticalRadarCanvas(
                             radius = ringRadius,
                             center = center,
                             style = Stroke(
-                                width = if (isTop) 3.5f else 2.2f,
+                                width = (if (isTop) 3.5f else 2.5f) * density,
                                 pathEffect = unknownDash
                             )
                         )
@@ -1263,7 +1338,7 @@ private fun SpeedAndHeartbeatColumn(
                         color = SentinelColors.TextMuted
                     )
                     Text(
-                        text = if (hudState.headingValid) headingToCardinal(hudState.headingDegrees) else "—",
+                        text = if (hudState.headingValid) HudStatusText.cardinal(hudState.headingDegrees) else "—",
                         style = SentinelTextStyles.TelemetryMonoSmall,
                         color = SentinelColors.FixedAlprCyan
                     )
@@ -1272,15 +1347,21 @@ private fun SpeedAndHeartbeatColumn(
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    // One line each: at 100+ mph on a 360 dp phone "MPH" would otherwise wrap into a
+                    // letter-per-line column and push the fixed-height card out of shape.
                     Text(
-                        text = hudState.speedMph.roundToInt().toString(),
+                        text = HudStatusText.speedLabel(hudState.speedMph),
                         style = SentinelTextStyles.SpeedReadout,
-                        color = SentinelColors.TextPrimary
+                        color = SentinelColors.TextPrimary,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Text(
                         text = "MPH",
                         style = SentinelTextStyles.SpeedUnit,
                         color = SentinelColors.TextMuted,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
@@ -1327,7 +1408,7 @@ private fun SpeedAndHeartbeatColumn(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 R8StatusPill(
-                    state = HudStatusText.r8Pill(hudState.settings.unidenR8Enabled, hudState.unidenR8Status),
+                    state = HudStatusText.withVoltage(HudStatusText.r8Pill(hudState.settings.unidenR8Enabled, hudState.unidenR8Status), hudState.r8Voltage),
                     modifier = Modifier.weight(1.3f)
                 )
                 R8StatusPill(
@@ -1396,14 +1477,14 @@ private fun TelemetryAndControlsStrip(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = hudState.speedMph.roundToInt().toString(),
+                        text = HudStatusText.speedLabel(hudState.speedMph),
                         style = SentinelTextStyles.SpeedReadout.copy(fontSize = 26.sp, lineHeight = 28.sp),
                         color = SentinelColors.TextPrimary,
                         maxLines = 1,
                         softWrap = false
                     )
                     Text(
-                        text = "MPH ${if (hudState.headingValid) headingToCardinal(hudState.headingDegrees) else "—"}",
+                        text = "MPH ${if (hudState.headingValid) HudStatusText.cardinal(hudState.headingDegrees) else "—"}",
                         style = SentinelTextStyles.SpeedUnit,
                         color = SentinelColors.TextMuted,
                         maxLines = 1,
@@ -1425,7 +1506,7 @@ private fun TelemetryAndControlsStrip(
                 modifier = Modifier.weight(1f)
             )
             R8StatusPill(
-                state = HudStatusText.r8Pill(hudState.settings.unidenR8Enabled, hudState.unidenR8Status),
+                state = HudStatusText.withVoltage(HudStatusText.r8Pill(hudState.settings.unidenR8Enabled, hudState.unidenR8Status), hudState.r8Voltage),
                 modifier = Modifier.weight(1.3f)
             )
             R8StatusPill(
@@ -1697,19 +1778,34 @@ private fun pillDimColor(level: PillLevel, okDim: Color): Color = when (level) {
 private const val STALE_ALPHA = 0.55f
 private const val OFF_ROUTE_ALPHA = 0.72f
 
-/** Top-down plane silhouette (nose up) centred on [c], [r] px from nose to tail. */
-private fun aircraftGlyphPath(c: Offset, r: Float): Path = Path().apply {
-    fun pt(x: Float, y: Float) = Offset(c.x + x * r, c.y + y * r)
-    val right = listOf(
-        0.00f to -1.00f, 0.14f to -0.55f, 0.16f to -0.15f, 1.00f to 0.35f,
-        1.00f to 0.55f, 0.16f to 0.25f, 0.12f to 0.70f, 0.48f to 0.92f,
-        0.48f to 1.00f, 0.00f to 0.88f
-    )
-    val first = pt(right.first().first, right.first().second)
-    moveTo(first.x, first.y)
-    right.drop(1).forEach { (x, y) -> pt(x, y).let { lineTo(it.x, it.y) } }
-    right.drop(1).dropLast(1).asReversed().forEach { (x, y) -> pt(-x, y).let { lineTo(it.x, it.y) } }
+/** Right half of a top-down plane silhouette (nose up), as x,y pairs in units of the glyph size. */
+private val AIRCRAFT_GLYPH_RIGHT = floatArrayOf(
+    0.00f, -1.00f, 0.14f, -0.55f, 0.16f, -0.15f, 1.00f, 0.35f,
+    1.00f, 0.55f, 0.16f, 0.25f, 0.12f, 0.70f, 0.48f, 0.92f,
+    0.48f, 1.00f, 0.00f, 0.88f
+)
+
+/**
+ * Re-fills this path with the plane silhouette (nose up) centred on [c], [r] px from nose to
+ * tail: the right half, then the left half mirrored. No allocation, so it can run every frame.
+ */
+private fun Path.setAircraftGlyph(c: Offset, r: Float): Path {
+    reset()
+    val pts = AIRCRAFT_GLYPH_RIGHT
+    moveTo(c.x + pts[0] * r, c.y + pts[1] * r)
+    var i = 2
+    while (i < pts.size) {
+        lineTo(c.x + pts[i] * r, c.y + pts[i + 1] * r)
+        i += 2
+    }
+    // Mirror every point except the nose and the tail centre, from the tail back to the nose.
+    i = pts.size - 4
+    while (i >= 2) {
+        lineTo(c.x - pts[i] * r, c.y + pts[i + 1] * r)
+        i -= 2
+    }
     close()
+    return this
 }
 
 /** Pulsing "ORBITING" badge for circling aircraft. */
@@ -1771,7 +1867,7 @@ private fun HeartbeatPill(
             }
             Spacer(Modifier.width(4.dp))
             Text(
-                text = formatCompactCount(count),
+                text = HudStatusText.compactCount(count),
                 style = SentinelTextStyles.TelemetryMonoSmall,
                 color = SentinelColors.TextMuted,
                 maxLines = 1,
@@ -1788,11 +1884,14 @@ private fun ActiveThreatsFeed(
     isScanning: Boolean,
     onMuteThreat: (String) -> Unit,
     onLockoutThreat: (DetectedThreat) -> Unit,
-    reducedMotion: Boolean = false,
     modifier: Modifier = Modifier,
+    reducedMotion: Boolean = false,
     onMarkNotPolice: (DetectedThreat) -> Unit = {},
     /** Outcome of the last R8 hardware mute request, shown on R8 alert cards. */
-    r8MuteStatus: String? = null
+    r8MuteStatus: String? = null,
+    onOpenDetails: (DetectedThreat) -> Unit = {},
+    seenBefore: Map<String, com.sentinelr8.engine.intelligence.SeenBefore> = emptyMap(),
+    onFootIds: Set<String> = emptySet()
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -1841,12 +1940,32 @@ private fun ActiveThreatsFeed(
                 }
             }
         } else {
+            // A repeated key crashes LazyColumn, so repeats are made unique instead of trusted.
+            val keys = remember(threats) { HudStatusText.uniqueKeys(threats.map { it.id }) }
+            val listState = rememberLazyListState()
+            // LazyColumn keeps the first visible item's key in place across data changes. The feed
+            // is re-sorted by priority every second, so a threat that sorts above the current first
+            // card (new, or now stronger) would be inserted above the viewport, out of sight. While
+            // the driver has not scrolled away from the top, keep the top of the list in view. This
+            // runs during composition, before the list measures the new order; the scroll position
+            // is read without subscribing, so scrolling does not recompose the feed.
+            val firstKey = keys.firstOrNull()
+            remember(firstKey) {
+                Snapshot.withoutReadObservation {
+                    if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+                        listState.requestScrollToItem(0)
+                    }
+                }
+                firstKey
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 6.dp)
             ) {
-                items(threats, key = { it.id }) { threat ->
+                items(count = threats.size, key = { index -> keys[index] }) { index ->
+                    val threat = threats[index]
                     ThreatFeedCard(
                         threat = threat,
                         // Sentinel's mute key: the radio id, or band plus frequency for an R8 alert.
@@ -1854,7 +1973,10 @@ private fun ActiveThreatsFeed(
                         onLockout = { onLockoutThreat(threat) },
                         reducedMotion = reducedMotion,
                         onMarkNotPolice = { onMarkNotPolice(threat) },
-                        r8MuteStatus = if (threat.source == SignalSource.UNIDEN_R8) r8MuteStatus else null
+                        r8MuteStatus = if (threat.source == SignalSource.UNIDEN_R8) r8MuteStatus else null,
+                        onOpenDetails = { onOpenDetails(threat) },
+                        seen = seenBefore[threat.id],
+                        onFoot = threat.id in onFootIds
                     )
                 }
             }
@@ -1869,7 +1991,10 @@ private fun ThreatFeedCard(
     onLockout: () -> Unit,
     reducedMotion: Boolean = false,
     onMarkNotPolice: () -> Unit = {},
-    r8MuteStatus: String? = null
+    r8MuteStatus: String? = null,
+    onOpenDetails: () -> Unit = {},
+    seen: com.sentinelr8.engine.intelligence.SeenBefore? = null,
+    onFoot: Boolean = false
 ) {
     val accent = threat.category.accentColor()
     // The R8's own mute state, as it reports it. Sentinel never changes it back.
@@ -1884,6 +2009,7 @@ private fun ThreatFeedCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClickLabel = "Alert details", onClick = onOpenDetails)
             .alpha(
                 when {
                     threat.isStale -> STALE_ALPHA
@@ -1968,6 +2094,18 @@ private fun ThreatFeedCard(
                             // Seen at this spot on separate occasions: offer the lockout button.
                             StatusBadge("LIKELY FIXED • LOCK OUT?", SentinelColors.PitchBlack, SentinelColors.FixedAlprCyan)
                         }
+                        if (threat.enforcementCorroborated) {
+                            StatusBadge("CONFIRMED", SentinelColors.PitchBlack, SentinelColors.PatrolCrimson)
+                        }
+                        threat.pacingForMs?.let {
+                            StatusBadge(HudStatusText.pacingLabel(it), SentinelColors.PitchBlack, SentinelColors.PatrolCrimson)
+                        }
+                        if (onFoot) {
+                            StatusBadge("ON FOOT?", SentinelColors.PitchBlack, SentinelColors.RouterAmber)
+                        }
+                        seen?.let {
+                            StatusBadge(com.sentinelr8.engine.intelligence.AlertInsights.seenBadge(it), SentinelColors.TextSecondary, SentinelColors.BorderSubtle)
+                        }
                         if (threat.passed) {
                             StatusBadge("PASSED", SentinelColors.PitchBlack, SentinelColors.TextSecondary)
                         }
@@ -1999,8 +2137,8 @@ private fun ThreatFeedCard(
                     )
                     val dirGlyph = threat.direction.relative.compactGlyph()
                     val distLabel = threat.distanceEstimate?.formatDisplay()
-                        ?: if ((threat.source == SignalSource.CROWD || threat.source == SignalSource.LOCAL_MAP) && threat.distanceMeters != null) {
-                            "${"%.1f".format(threat.distanceMeters / 1609.34)} mi"
+                        ?: if (threat.source == SignalSource.CROWD || threat.source == SignalSource.LOCAL_MAP) {
+                            HudStatusText.exactDistanceLabel(threat.distanceMeters)
                         } else {
                             null
                         }
@@ -2174,6 +2312,207 @@ private fun HudNotices(hudState: SentinelHudState, context: Context) {
     }
 }
 
+/**
+ * Readiness card (optional, Settings > Audio): while scanning, what the driver turned on that is not
+ * working yet, e.g. "NOT READY • GPS: NO FIX YET • R8: SEARCHING". Shown after a short grace
+ * period (everything is still connecting right after START), and once as a green READY line the
+ * first time everything is up. Location off and lost GPS already have their own notices above.
+ */
+@Composable
+private fun ReadinessNotice(hudState: SentinelHudState, context: Context) {
+    val enabled = hudState.settings.readinessCardEnabled && hudState.isScanning
+    var graceOver by remember { mutableStateOf(false) }
+    var readyShown by remember { mutableStateOf(false) }
+    var showReady by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) {
+        graceOver = false
+        readyShown = false
+        showReady = false
+        if (enabled) {
+            delay(READINESS_GRACE_MS)
+            graceOver = true
+        }
+    }
+    if (!enabled) return
+    val readiness = ReadinessCheck.evaluate(hudState, System.currentTimeMillis())
+    val allReady = readiness.allReady
+    LaunchedEffect(allReady, readyShown) {
+        if (allReady && !readyShown) {
+            readyShown = true
+            showReady = true
+            delay(READY_CARD_MS)
+            showReady = false
+        }
+    }
+    val shown = readiness.missing.filter { it.problem != "Location is off" && it.problem != "signal lost" }
+    val (text, color, dim, action) = when {
+        showReady && allReady -> Quad("READY • ALL SYSTEMS ONLINE", SentinelColors.ArmedGreen, SentinelColors.ArmedGreenDim, null)
+        graceOver && shown.isNotEmpty() -> Quad(
+            "NOT READY • " + shown.joinToString(" • ") { "${it.part.label}: ${it.problem.orEmpty()}" }.uppercase(java.util.Locale.US),
+            SentinelColors.RouterAmber,
+            SentinelColors.RouterAmberDim,
+            if (shown.any { it.problem == "Bluetooth scan off" }) {
+                { launchSettings(context, Settings.ACTION_BLUETOOTH_SETTINGS) }
+            } else {
+                null
+            }
+        )
+        else -> return
+    }
+    Surface(
+        modifier = if (action != null) Modifier.fillMaxWidth().clickable(onClick = action) else Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = dim,
+        border = BorderStroke(1.dp, color)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                if (allReady) Icons.Rounded.Shield else Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(text = text, style = SentinelTextStyles.PillLabel, color = color, maxLines = 2)
+        }
+    }
+}
+
+/** Red card while several police units are together ahead (scene alerts, opt-in). */
+@Composable
+private fun SceneNotice(hudState: SentinelHudState) {
+    val scene = hudState.scene ?: return
+    if (!hudState.isScanning || !hudState.settings.sceneAlertsEnabled) return
+    val text = if (scene.units >= 2) "POLICE SCENE • ${scene.units} UNITS" else "POLICE SCENE • OFFICERS OUT"
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = SentinelColors.PatrolCrimsonDim,
+        border = BorderStroke(1.dp, SentinelColors.PatrolCrimson)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = SentinelColors.PatrolCrimson, modifier = Modifier.size(16.dp))
+            Text(text = text, style = SentinelTextStyles.PillLabel, color = SentinelColors.PatrolCrimson, maxLines = 1)
+        }
+    }
+}
+
+/** R8 history ahead, the last encounter's recap and the Android Auto state (each opt-in). */
+@Composable
+private fun R8HistoryNotices(hudState: SentinelHudState) {
+    if (!hudState.isScanning) return
+    val settings = hudState.settings
+    hudState.r8HotspotAhead?.takeIf { settings.r8HotspotMemoryEnabled }?.let { ahead ->
+        val h = ahead.hotspot
+        val band = com.sentinelr8.engine.trip.TripSummaries.bandLabel(h.band).uppercase(java.util.Locale.US)
+        val count = h.passes?.let { "${h.occasions} OF $it PASSES" } ?: "${h.occasions}×"
+        HistoryNotice(
+            text = "$band HISTORY AHEAD • " +
+                com.sentinelr8.service.LiveUpdateChip.shortDistance(ahead.meters).uppercase(java.util.Locale.US) + " • " + count,
+            color = SentinelColors.RadarBandMagenta,
+            dim = SentinelColors.RadarBandMagentaDim
+        )
+    }
+    hudState.lastRecap?.takeIf { settings.encounterRecapEnabled }?.let { recap ->
+        HistoryNotice(text = recap.text(), color = SentinelColors.TextSecondary, dim = SentinelColors.SurfaceDark)
+    }
+    if (settings.androidAutoModeEnabled && hudState.androidAutoConnected) {
+        HistoryNotice(text = "ANDROID AUTO • FULL CALLOUTS, NO OVERLAY", color = SentinelColors.CrowdBlue, dim = SentinelColors.CrowdBlueDim)
+    }
+}
+
+@Composable
+private fun HistoryNotice(text: String, color: androidx.compose.ui.graphics.Color, dim: androidx.compose.ui.graphics.Color) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = dim,
+        border = BorderStroke(1.dp, color)
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            style = SentinelTextStyles.PillLabel,
+            color = color,
+            maxLines = 2
+        )
+    }
+}
+
+/** Amber card while a recurring patrol spot is ahead (patrol spot memory, opt-in). */
+@Composable
+private fun PatrolSpotNotice(hudState: SentinelHudState) {
+    val ahead = hudState.patrolSpotAhead ?: return
+    if (!hudState.isScanning || !hudState.settings.patrolSpotMemoryEnabled) return
+    val text = "PATROL SPOT AHEAD • " + com.sentinelr8.service.LiveUpdateChip.shortDistance(ahead.meters).uppercase(java.util.Locale.US) +
+        " • SEEN ${ahead.spot.days} DAYS"
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = SentinelColors.RouterAmberDim,
+        border = BorderStroke(1.dp, SentinelColors.RouterAmber)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = SentinelColors.RouterAmber, modifier = Modifier.size(16.dp))
+            Text(text = text, style = SentinelTextStyles.PillLabel, color = SentinelColors.RouterAmber, maxLines = 1)
+        }
+    }
+}
+
+/** Reads out everything about the top alert (opt-in button). */
+@Composable
+private fun WhatIsItButton(hudState: SentinelHudState) {
+    if (!hudState.isScanning || !hudState.settings.whatIsItButtonEnabled) return
+    androidx.compose.material3.OutlinedButton(
+        onClick = { SentinelServiceController.speakWhatIsIt(null) },
+        modifier = Modifier.fillMaxWidth().height(40.dp),
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, SentinelColors.BorderActive)
+    ) {
+        Text("WHAT IS IT?", style = SentinelTextStyles.PillLabel, color = SentinelColors.TextPrimary)
+    }
+}
+
+/** Amber card while the power governor has scanning turned down. */
+@Composable
+private fun PowerNotice(hudState: SentinelHudState) {
+    if (!hudState.isScanning) return
+    val text = com.sentinelr8.engine.power.PowerGovernor.hudText(hudState.powerState, hudState.batteryPercent) ?: return
+    val critical = hudState.powerState.level == com.sentinelr8.engine.power.PowerLevel.CRITICAL
+    val color = if (critical) SentinelColors.PatrolCrimson else SentinelColors.RouterAmber
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = SentinelColors.RouterAmberDim,
+        border = BorderStroke(1.dp, color)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+            Text(text = text, style = SentinelTextStyles.PillLabel, color = color, maxLines = 1)
+        }
+    }
+}
+
+private data class Quad(val text: String, val color: Color, val dim: Color, val action: (() -> Unit)?)
+
+private const val READINESS_GRACE_MS = 8_000L
+private const val READY_CARD_MS = 5_000L
+
 @Composable
 private fun WifiThrottleGuideDialog(onOpenDevOptions: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
@@ -2220,18 +2559,6 @@ fun StatusBadge(text: String, color: Color, bg: Color) {
             softWrap = false
         )
     }
-}
-
-private fun headingToCardinal(degrees: Float): String {
-    val dirs = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
-    val idx = (((degrees % 360f) + 360f) % 360f / 45f).roundToInt() % 8
-    return dirs[idx]
-}
-
-private fun formatCompactCount(count: Long): String = when {
-    count >= 10_000 -> "${count / 1000}k"
-    count >= 1_000 -> "${"%.1f".format(count / 1000.0)}k"
-    else -> count.toString()
 }
 
 fun openDeveloperOptions(context: Context) {

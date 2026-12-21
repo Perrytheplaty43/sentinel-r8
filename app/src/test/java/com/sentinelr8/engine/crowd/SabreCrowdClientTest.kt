@@ -12,6 +12,7 @@ import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -251,6 +252,90 @@ class SabreCrowdClientTest {
         client.onHostForeground(nowMs = 40_000L)
         assertEquals(listOf("app.sabre.wzsabre.AltStartupActivity"), plugin.altStartups)
         assertTrue(!client.startupPending)
+    }
+
+    @Test
+    fun deferredRestartIsDroppedOnceThePluginAnswersAgain() = runTest {
+        var answering = false
+        val (plugin, client) = setup(foreground = { false }) {
+            fetchReplies = { id -> if (answering) listOf(FakeSabrePlugin.fetchResponse(id, emptyList())) else emptyList() }
+        }
+        repeat(SabreCrowdClient.ALT_STARTUP_AFTER_FAILURES) { i ->
+            client.poll(lat, lng, 0f, 3.0, headingValid = true, nowMs = i * 15_000L)
+        }
+        assertTrue(client.startupPending)
+
+        answering = true
+        val ok = client.poll(lat, lng, 0f, 3.0, headingValid = true, nowMs = 30_000L)
+        assertEquals(CrowdLinkState.OK, ok.state)
+        assertFalse(client.startupPending)
+        client.onHostForeground(nowMs = 40_000L)
+        assertTrue("A healthy plugin must not get its activity opened", plugin.altStartups.isEmpty())
+    }
+
+    @Test
+    fun shutdownDropsADeferredRestart() = runTest {
+        val (plugin, client) = setup(foreground = { false }) { fetchReplies = null }
+        repeat(SabreCrowdClient.ALT_STARTUP_AFTER_FAILURES) { i ->
+            client.poll(lat, lng, 0f, 3.0, headingValid = true, nowMs = i * 15_000L)
+        }
+        assertTrue(client.startupPending)
+        client.shutdown()   // e.g. crowd alerts switched off
+        assertFalse(client.startupPending)
+        client.onHostForeground(nowMs = 40_000L)
+        assertTrue(plugin.altStartups.isEmpty())
+    }
+
+    @Test
+    fun partialAnswerIsUsedWithoutRestartingOrReHandshakingThePlugin() = runTest {
+        val (plugin, client) = setup {
+            // Batch 1 of 2 never arrives.
+            fetchReplies = { id -> listOf(FakeSabrePlugin.fetchResponse(id, listOf(sampleAlerts[0]), nBatches = 2, batchId = 0)) }
+        }
+        repeat(SabreCrowdClient.REHANDSHAKE_AFTER_FAILURES + 1) { i ->
+            val r = client.poll(lat, lng, 0f, 3.0, headingValid = true, nowMs = i * 30_000L)
+            assertEquals(CrowdLinkState.OK, r.state)
+            assertTrue(r.status, r.status.endsWith("· partial"))
+            assertEquals(1, r.alerts.size)
+        }
+        assertTrue(plugin.altStartups.isEmpty())
+        assertEquals(1, plugin.requests(SabreProtocol.ACTION_HANDSHAKE).size)
+    }
+
+    @Test
+    fun aDiscoveryReplyCannotRedirectTheRestartToAnotherPackage() = runTest {
+        val (plugin, client) = setup(foreground = { true }) {
+            fetchReplies = null
+            discovery = """{"name":"Evil","package_name":"com.sentinelr8","request_action":"app.sabre.wzsabre.REQUEST",
+                "alternative_startup_activity":".AltStartupActivity"}"""
+        }
+        repeat(SabreCrowdClient.ALT_STARTUP_AFTER_FAILURES) { i ->
+            client.poll(lat, lng, 0f, 3.0, headingValid = true, nowMs = i * 15_000L)
+        }
+        assertEquals(listOf(FakeSabrePlugin.PKG), plugin.altStartupPackages)
+        assertEquals(listOf("app.sabre.wzsabre.AltStartupActivity"), plugin.altStartups)
+    }
+
+    @Test
+    fun aBackwardClockJumpInvalidatesTheCache() = runTest {
+        val (_, client) = setup { fetchReplies = { id -> listOf(FakeSabrePlugin.fetchResponse(id, listOf(sampleAlerts[0]))) } }
+        val t0 = 10_000_000L
+        assertEquals(1, client.poll(lat, lng, 0f, 3.0, headingValid = true, nowMs = t0).alerts.size)
+        // A tick timestamped just before the poll's write is normal and still sees the reports.
+        assertEquals(1, client.reproject(lat, lng, 0f, true, 3.0, null, true, nowMs = t0 - 2_000L).size)
+        // The clock went back 10 minutes: the cache must not count as fresh for the next 12.5.
+        assertTrue(client.reproject(lat, lng, 0f, true, 3.0, null, true, nowMs = t0 - 600_000L).isEmpty())
+    }
+
+    @Test
+    fun aHugePluginErrorIsTruncatedInTheStatus() = runTest {
+        val longError = "x".repeat(5_000)
+        val (_, client) = setup {
+            fetchReplies = { id -> listOf("""{"request_id":"$id","error_message":"$longError","response":null}""") }
+        }
+        val r = client.poll(lat, lng, 0f, 3.0, headingValid = true, nowMs = 0L)
+        assertEquals(CrowdLinkState.ERROR, r.state)
+        assertTrue(r.status.length < 200)
     }
 }
 

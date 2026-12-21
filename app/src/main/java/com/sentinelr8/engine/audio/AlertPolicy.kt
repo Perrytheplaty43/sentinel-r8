@@ -12,15 +12,17 @@ import com.sentinelr8.domain.model.ThreatCategory
  * Encounter-based alert policy (pure Kotlin, unit tested).
  *
  *  - A threat is announced once per encounter.
- *  - It is announced again only on escalation: +2 bars over the last announcement, a change to
- *    APPROACHING, or a confidence increase; never more often than [minRepeatMs].
+ *  - It is announced again only on escalation: +2 bars over the strongest announcement so far, a
+ *    change to APPROACHING, or confidence above any announced so far; never more often than
+ *    [minRepeatMs]. Measuring against the peak (not the last callout) keeps a signal whose bars and
+ *    trend flicker from being re-announced every [minRepeatMs] for as long as it is around.
  *  - An encounter ends after the threat has been absent for [encounterGapMs].
  *  - Geiger beeps run while the signal is escalating or approaching and stop once it has been
  *    steady for [steadyBeepCutoffMs], so a camera at a red light does not beep forever.
  *  - "Passing": announced once per encounter when a MEDIUM+ patrol track either moves AHEAD ->
  *    BESIDE (HIGH only, needs a direction) or shows an RSSI peak-then-drop ([DetectedThreat.passed]),
  *    which works for sparse Wi-Fi routers that never get a direction.
- *  - "Signal lost": [takeLost] reports an announced RF patrol track once it has been silent for
+ *  - "Signal lost": [takeLost] reports an announced (voiced, not chirp-only) RF patrol track once it has been silent for
  *    [wifiLostSilenceMs] (Wi-Fi) / [bleLostSilenceMs] (BLE). A track that drops off the list and
  *    comes back sooner continues the same encounter, silently: in the field, sparse Wi-Fi scans made
  *    one bus "lost" and re-announced four times in two minutes. After "lost", a re-acquisition
@@ -28,6 +30,9 @@ import com.sentinelr8.domain.model.ThreatCategory
  *  - Police aircraft (ADS-B, keyed by ICAO hex): at most one callout per [aircraftCooldownMs],
  *    then only on escalation; early only when it starts circling or first comes inside 3 miles.
  *    No Geiger beeps beyond [AIRCRAFT_BEEP_MAX_M].
+ *  - A faint, steady router that only gets a chirp ([voiceAllowed] false) gets no Geiger train either.
+ *  - Times are wall-clock; if the clock steps back (network / GPS time correction) the stored
+ *    times are shifted with it so cooldowns and the steady-beep cutoff do not stall for the jump.
  */
 class AlertPolicy(
     private val encounterGapMs: Long = 60_000L,
@@ -55,14 +60,18 @@ class AlertPolicy(
         var lastThreat: DetectedThreat? = null,
         var lostAnnounced: Boolean = false,
         var announcedOrbiting: Boolean = false,
-        var announcedDistanceM: Double? = null
+        var announcedDistanceM: Double? = null,
+        /** At least one announcement was spoken rather than only chirped. */
+        var voiced: Boolean = false
     )
 
     private val encounters = LinkedHashMap<String, Encounter>()
+    private var lastNowMs = Long.MIN_VALUE
 
     /** Updates encounter state; returns true if the threat should be (re-)announced now. */
     @Synchronized
     fun shouldAnnounce(threat: DetectedThreat, nowMs: Long): Boolean {
+        followClock(nowMs)
         if (isRouteSuppressed(threat)) {
             // Keep existing encounters alive while suppressed so repeated blips >60 s apart do not
             // restart a brand-new encounter, and clear any unconfirmed onset streak.
@@ -122,6 +131,7 @@ class AlertPolicy(
 
     @Synchronized
     fun markAnnounced(threat: DetectedThreat, nowMs: Long) {
+        followClock(nowMs)
         val e = touch(threat, nowMs)
         val wasAhead = e.announced && (
             e.announcedDirection == RelativeDirection.AHEAD ||
@@ -132,11 +142,18 @@ class AlertPolicy(
             e.passingTransitionAnnounced = true
         }
         e.lastThreat = threat
+        // Peak values: a re-announcement made while the signal had dipped must not lower the bar
+        // for the next one, or flickering bars / trend re-announce the same unit every 10 s.
+        e.announcedBars = if (e.announced) maxOf(e.announcedBars, threat.signalBars) else threat.signalBars
+        e.announcedConfidence = if (e.announced && rank(e.announcedConfidence) > rank(threat.confidence)) {
+            e.announcedConfidence
+        } else {
+            threat.confidence
+        }
+        if (voiceAllowed(threat)) e.voiced = true
         e.announced = true
         e.announcedAtMs = nowMs
-        e.announcedBars = threat.signalBars
         e.announcedTrend = threat.trend
-        e.announcedConfidence = threat.confidence
         e.announcedDirection = threat.direction.relative
         e.announcedOrbiting = threat.isOrbiting
         e.announcedDistanceM = threat.distanceMeters
@@ -161,6 +178,9 @@ class AlertPolicy(
     fun beepsAllowed(threat: DetectedThreat, nowMs: Long): Boolean {
         if (isRouteSuppressed(threat)) return false
         if (threat.direction.relative == RelativeDirection.BEHIND || threat.passed) return false
+        // A faint, steady router gets one soft chirp, not a Geiger train after it.
+        if (!voiceAllowed(threat)) return false
+        followClock(nowMs)
         // A distant aircraft gets one chime and a callout, never a Geiger train.
         if (threat.category == ThreatCategory.POLICE_AIRCRAFT &&
             (threat.distanceMeters ?: Double.MAX_VALUE) > AIRCRAFT_BEEP_MAX_M
@@ -184,6 +204,7 @@ class AlertPolicy(
      */
     @Synchronized
     fun takeLost(activeIds: Set<String>, nowMs: Long): List<DetectedThreat> {
+        followClock(nowMs)
         val out = mutableListOf<DetectedThreat>()
         for ((id, e) in encounters) {
             if (id in activeIds) {
@@ -204,7 +225,8 @@ class AlertPolicy(
             val needMs = if (t.source == SignalSource.WIFI) wifiLostSilenceMs else bleLostSilenceMs
             if (silenceMs < needMs) continue
             e.lostAnnounced = true
-            out += t
+            // A faint router that only ever chirped was never spoken: no spoken "signal lost" for it.
+            if (e.voiced) out += t
         }
         return out
     }
@@ -219,7 +241,10 @@ class AlertPolicy(
     }
 
     @Synchronized
-    fun clear() = encounters.clear()
+    fun clear() {
+        encounters.clear()
+        lastNowMs = Long.MIN_VALUE
+    }
 
     companion object {
         /** 3 miles: inside this a police aircraft may re-announce early and Geiger beeps are allowed. */
@@ -227,6 +252,9 @@ class AlertPolicy(
         const val AIRCRAFT_BEEP_MAX_M = 4_800.0
         /** After the cooldown, an aircraft is re-announced if it came a mile closer (or confidence rose). */
         const val AIRCRAFT_REANNOUNCE_CLOSER_M = 1_609.0
+
+        /** A wall-clock step back larger than this is treated as a clock correction. */
+        const val CLOCK_STEP_BACK_TOLERANCE_MS = 5_000L
 
         /** A MEDIUM router-only Wi-Fi hit is voiced only at or above this level (or approaching). */
         const val ROUTER_VOICE_MIN_RSSI = -85.0
@@ -264,6 +292,24 @@ class AlertPolicy(
         /** Crowd reports off the car's road / direction never speak or beep (shown dimmed only). */
         fun isRouteSuppressed(threat: DetectedThreat): Boolean =
             threat.routeRelevance == RouteRelevance.OFF_ROUTE_MUTED
+    }
+
+    /**
+     * Shifts every stored time when the wall clock steps back by more than a few seconds, so a
+     * cooldown is not stretched (and a steady-beep cutoff not postponed) by the size of the jump.
+     * Small steps back are normal: callers on different threads sample the clock at different times.
+     */
+    private fun followClock(nowMs: Long) {
+        val last = lastNowMs
+        lastNowMs = nowMs
+        if (last == Long.MIN_VALUE || nowMs >= last - CLOCK_STEP_BACK_TOLERANCE_MS) return
+        val shift = nowMs - last
+        for (e in encounters.values) {
+            e.lastSeenMs += shift
+            if (e.lastOnRouteMs != 0L) e.lastOnRouteMs += shift
+            if (e.announced) e.announcedAtMs += shift
+            e.lastEscalationMs += shift
+        }
     }
 
     private fun isPatrolCategory(category: ThreatCategory): Boolean =

@@ -40,6 +40,14 @@ enum class AudioMode {
 @Serializable
 enum class OverlayMode { OFF, ALERTS_ONLY, ALWAYS_WHILE_SCANNING }
 
+/** Dash display night mode: off, from sunset to sunrise at the car's position, or always (to try it by day). */
+@Serializable
+enum class NightMode { OFF, AUTO, ALWAYS }
+
+/** How much a callout says: "Axon ahead, about 150 feet" / "Axon ahead" / "Axon". */
+@Serializable
+enum class VoiceVerbosity { FULL, BRIEF, NAME_ONLY }
+
 @Serializable
 enum class SignalSource {
     BLE,
@@ -122,10 +130,10 @@ data class DistanceEstimate(
         val miles = meters / 1609.34
         if (coarse && !isExact) return band.label
         return if (isExact) {
-            if (miles >= 0.25) "%.1f mi".format(miles)
+            if (miles >= 0.25) String.format(java.util.Locale.US, "%.1f mi", miles)
             else "${((feet / 10.0).toInt().coerceAtLeast(1) * 10)} ft"
         } else {
-            if (miles >= 0.5) "~%.1f mi".format(miles)
+            if (miles >= 0.5) String.format(java.util.Locale.US, "~%.1f mi", miles)
             else if (feet < 100.0) "~${((feet / 25.0).toInt().coerceAtLeast(1) * 25)} ft"
             else "~${((feet / 50.0).toInt().coerceAtLeast(1) * 50)} ft"
         }
@@ -267,7 +275,13 @@ data class DetectedThreat(
      */
     val r8MuteCode: Int? = null,
     /** Uniden R8 alerts only: the alert's frequency in GHz (null for laser or when not reported). */
-    val r8FrequencyGhz: Double? = null
+    val r8FrequencyGhz: Double? = null,
+    /** How long this unit has been travelling with us (pacing detection, opt-in), or null. */
+    val pacingForMs: Long? = null,
+    /** An R8 Ka/laser alert and a live patrol radio together (R8 + patrol corroboration, opt-in). */
+    val enforcementCorroborated: Boolean = false,
+    /** RSSI over the last few minutes, (time, dBm) at most one point per 2 s (alert detail sheet). */
+    val signalHistory: List<Pair<Long, Int>> = emptyList()
 ) {
     /** RF track not heard for a while: the HUD fades it and shows "last heard Ns". */
     val isStale: Boolean get() = silentForMs >= STALE_DISPLAY_MS
@@ -308,8 +322,15 @@ data class SightingRecord(
     /** Relative direction class when logged (AHEAD, BESIDE, ...). */
     val directionClass: String? = null,
     /** A pass (peak then drop) had been detected when logged. */
-    val passed: Boolean? = null
+    val passed: Boolean? = null,
+    /** The driver's own verdict from encounter review ([UserLabel] name), or null. */
+    val userLabel: String? = null,
+    /** Signal over the encounter, [com.sentinelr8.engine.intelligence.RssiTrace] encoded, or null. */
+    val rssiTrace: String? = null
 )
+
+/** Encounter review verdicts (stored by name on the sighting). */
+enum class UserLabel { POLICE, NOT_POLICE, WRONG_DIRECTION }
 
 @Serializable
 data class SentinelSettings(
@@ -365,7 +386,65 @@ data class SentinelSettings(
     /** Voice fire / EMS vehicle routers (by default they are listed on the HUD only). */
     val voiceEmergencyRouters: Boolean = false,
     /** Router SSIDs the user marked "not police" (bus / fleet), stored normalized. Never alert. */
-    val civilianSsids: Set<String> = emptySet()
+    val civilianSsids: Set<String> = emptySet(),
+    /** Spoken readiness check after START ("Sentinel ready" / what is missing), then once per part that comes up. */
+    val readinessVoiceEnabled: Boolean = false,
+    /** HUD card listing what is not working yet while scanning (GPS, R8, crowd, aircraft, scanners). */
+    val readinessCardEnabled: Boolean = false,
+    /** The car's Bluetooth device (head unit) picked in Setup, for the car automations below. */
+    val carDeviceAddress: String = "",
+    val carDeviceName: String = "",
+    /** Start scanning when the phone connects to [carDeviceAddress]. */
+    val autoStartOnCarConnect: Boolean = false,
+    /** Stop scanning 2 minutes after [carDeviceAddress] disconnects (unless it reconnects). */
+    val autoStopOnCarDisconnect: Boolean = false,
+    /** Stop scanning after this many minutes parked (GPS below 3 mph); 0 = off. */
+    val autoStopParkedMinutes: Int = 0,
+    /** Android 16+: show the live alert as a status-bar chip (promoted scan notification). */
+    val liveUpdateChipEnabled: Boolean = false,
+    /** Vibrating notification for strong patrol alerts, mirrored to a paired Wear OS watch. */
+    val watchBuzzEnabled: Boolean = false,
+    /** Turn scanning down when the phone runs hot or the battery runs low (see PowerGovernor). */
+    val powerGovernorEnabled: Boolean = false,
+    /** Shift the HUD a few pixels every minute against OLED burn-in. */
+    val burnInShiftEnabled: Boolean = false,
+    val nightMode: NightMode = NightMode.OFF,
+    /** Full screen brightness while a strong alert is live (by day; at night it lifts the night dimming). */
+    val alertBrightnessBoost: Boolean = false,
+    /** Flag (and say once) a patrol radio that keeps up with the car for minutes. */
+    val pacingAlertsEnabled: Boolean = false,
+    /** Alert cards show earlier encounters with the same radio, from the sightings log. */
+    val seenBeforeEnabled: Boolean = false,
+    /** Flag (and say once) several units together: a traffic stop or a crash scene. */
+    val sceneAlertsEnabled: Boolean = false,
+    /** Flag worn devices heard with no car equipment around: maybe an officer on foot. */
+    val onFootHintEnabled: Boolean = false,
+    /** HUD button that reads out everything about the top alert. */
+    val whatIsItButtonEnabled: Boolean = false,
+    /** Warn when approaching a place where police were seen on several different days. */
+    val patrolSpotMemoryEnabled: Boolean = false,
+    /** Trip recorder: GPS breadcrumb per scanning session and a trip summary in Logs. */
+    val tripRecorderEnabled: Boolean = false,
+    /** Remember R8 alerts and warn before places where Ka or laser keeps going off. */
+    val r8HotspotMemoryEnabled: Boolean = false,
+    /** "Ka with patrol signal": R8 Ka or laser while a patrol radio is live. */
+    val r8CorroborationEnabled: Boolean = false,
+    /** Experimental: car voltage from R8 telemetry, only when the R8 sends it as text. */
+    val r8VoltageEnabled: Boolean = false,
+    /** A "LAST: ..." card when a patrol encounter ends: closest distance, how long, when. */
+    val encounterRecapEnabled: Boolean = false,
+    /** While Android Auto is connected: no floating overlay, full callout wording. */
+    val androidAutoModeEnabled: Boolean = false,
+    /** Keep police reports SABRE delivered on this phone (history map, trip summary). */
+    val crowdReportMemoryEnabled: Boolean = false,
+    /** TTS voice name; empty = the system's US English voice. */
+    val ttsVoiceName: String = "",
+    val speechRate: Float = 1.12f,
+    val voiceVerbosity: VoiceVerbosity = VoiceVerbosity.FULL,
+    /** Spoken distances in meters / kilometers. */
+    val spokenMetric: Boolean = false,
+    /** Alert types shown on the HUD but never sounded. */
+    val silencedCategories: Set<ThreatCategory> = emptySet()
 ) {
     companion object {
         val ADSB_RADIUS_RANGE = 5.0..25.0
@@ -378,6 +457,25 @@ data class ScanCounters(val blePackets: Long = 0, val wifiScans: Long = 0)
 
 data class SentinelHudState(
     val isScanning: Boolean = false,
+    /** Thermal / power governor level (NORMAL when the governor is off). */
+    val powerState: com.sentinelr8.engine.power.PowerState = com.sentinelr8.engine.power.PowerState.NORMAL,
+    val batteryPercent: Int? = null,
+    /** Earlier encounters, by threat id (seen-before history, opt-in). */
+    val seenBefore: Map<String, com.sentinelr8.engine.intelligence.SeenBefore> = emptyMap(),
+    /** Several units together right now (scene alerts, opt-in). */
+    val scene: com.sentinelr8.engine.intelligence.SceneInfo? = null,
+    /** Threat ids that may be an officer on foot (opt-in). */
+    val onFootIds: Set<String> = emptySet(),
+    /** Nearest R8 Ka/laser hotspot ahead (R8 hotspot memory, opt-in). */
+    val r8HotspotAhead: com.sentinelr8.engine.intelligence.R8HotspotAhead? = null,
+    /** The last finished patrol encounter (encounter recap, opt-in), shown for a minute and a half. */
+    val lastRecap: com.sentinelr8.engine.intelligence.EncounterRecap? = null,
+    /** Car voltage read from R8 telemetry (experimental), or null. */
+    val r8Voltage: Double? = null,
+    /** Android Auto is connected (Android Auto mode, opt-in). */
+    val androidAutoConnected: Boolean = false,
+    /** Nearest recurring patrol spot ahead (patrol spot memory, opt-in). */
+    val patrolSpotAhead: com.sentinelr8.engine.intelligence.PatrolSpotAhead? = null,
     val bleActive: Boolean = false,
     val wifiActive: Boolean = false,
     val wifiThrottledDetected: Boolean = false,

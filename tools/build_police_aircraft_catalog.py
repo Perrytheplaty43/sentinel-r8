@@ -7,16 +7,37 @@ Sources:
      registrants whose name says police / sheriff / highway or state patrol / public safety /
      trooper / law enforcement. Fills gaps plane-alert-db leaves (King County, Snohomish, OSP...).
 
-usage: python -I build_catalog.py <plane-alert-db.csv> <MASTER.txt> <ACFTREF.txt> <out.csv>
+usage: python -I build_police_aircraft_catalog.py <plane-alert-db.csv> <MASTER.txt> <ACFTREF.txt> <out.csv>
+
+The app splits rows on commas (it also understands RFC 4180 quotes), so every field is
+written plain: commas, quotes and line breaks are replaced by spaces.
 """
 import csv
 import re
 import sys
 from datetime import date
 
+if len(sys.argv) != 5:
+    sys.exit(__doc__)
 pad_path, master_path, ref_path, out_path = sys.argv[1:5]
 
 US_LO, US_HI = 0xA00001, 0xADF7C7
+HEX6 = re.compile(r"^[0-9A-F]{6}$")
+
+
+def us_hex(s):
+    """'a3323a ' -> 'A3323A' when it is a 6-digit hex in the US block, else None."""
+    h = (s or "").strip().upper()
+    if not HEX6.match(h) or not (US_LO <= int(h, 16) <= US_HI):
+        return None
+    return h
+
+
+def plain(s):
+    """One CSV-safe field: no commas, quotes or line breaks, single spaces."""
+    return re.sub(r"\s+", " ", re.sub(r'[,"\r\n]', " ", s or "")).strip()
+
+
 LE_KW = re.compile(
     r"POLICE|SHERIFF|SHERRIF|HIGHWAY PATROL|STATE PATROL|PUBLIC SAFETY|TROOPER|LAW ENFORCEMENT|"
     r"STATE POLICE|AIR SUPPORT UNIT", re.I)
@@ -156,47 +177,47 @@ def clean_operator(parts, state):
 
 rows = {}
 
-# 1. plane-alert-db
-with open(pad_path, encoding="utf-8") as f:
+# 1. plane-alert-db (utf-8-sig: a BOM would otherwise rename the first column to "\ufeff$ICAO")
+with open(pad_path, encoding="utf-8-sig", newline="") as f:
     for r in csv.DictReader(f):
-        hexs = r["$ICAO"].strip().upper()
-        try:
-            v = int(hexs, 16)
-        except ValueError:
+        hexs = us_hex(r.get("$ICAO"))
+        if hexs is None:
             continue
-        if not (US_LO <= v <= US_HI):
-            continue
-        op = r["$Operator"].strip()
-        cat = r["Category"].strip()
+        op = (r.get("$Operator") or "").strip()
+        cat = (r.get("Category") or "").strip()
         if op in PAD_EXCLUDE_OPERATORS or NOT_LE.search(op):
             continue
         if cat != "Police Forces" and not (cat == "Papers Please" and op in PAD_EXTRA_OPERATORS):
             continue
-        rows[hexs] = dict(hex=hexs, registration=r["$Registration"].strip(),
-                          type=(r["$ICAO Type"].strip() or r["$Type"].strip())[:12],
+        rows[hexs] = dict(hex=hexs, registration=(r.get("$Registration") or "").strip(),
+                          type=((r.get("$ICAO Type") or "").strip() or (r.get("$Type") or "").strip())[:12],
                           operator=op, tag="plane-alert-db")
 pad_count = len(rows)
 
 # 2. FAA registry
-with open(ref_path, encoding="utf-8-sig", errors="replace") as f:
+with open(ref_path, encoding="utf-8-sig", errors="replace", newline="") as f:
     rd = csv.reader(f)
     next(rd)
-    ref = {x[0].strip(): (x[1].strip(), x[2].strip(), x[3].strip()) for x in rd}
+    ref = {x[0].strip(): (x[1].strip(), x[2].strip(), x[3].strip()) for x in rd if len(x) >= 4}
 
 faa_added = 0
-with open(master_path, encoding="utf-8-sig", errors="replace") as f:
+with open(master_path, encoding="utf-8-sig", errors="replace", newline="") as f:
     rd = csv.reader(f)
     hdr = [h.strip() for h in next(rd)]
     ix = {h: i for i, h in enumerate(hdr)}
+    need = max(ix[k] for k in ("TYPE REGISTRANT", "STATUS CODE", "NAME", "OTHER NAMES(1)", "OTHER NAMES(2)",
+                               "MODE S CODE HEX", "MFR MDL CODE", "N-NUMBER", "STATE"))
     for row in rd:
+        if len(row) <= need:
+            continue  # truncated line
         if row[ix["TYPE REGISTRANT"]].strip() != "5" or row[ix["STATUS CODE"]].strip() != "V":
             continue
         parts = [row[ix[k]].strip() for k in ("NAME", "OTHER NAMES(1)", "OTHER NAMES(2)")]
         joined = " | ".join(p for p in parts if p)
         if not LE_KW.search(joined) or NOT_LE.search(joined):
             continue
-        hexs = row[ix["MODE S CODE HEX"]].strip().upper()
-        if len(hexs) != 6 or hexs in rows:
+        hexs = us_hex(row[ix["MODE S CODE HEX"]])
+        if hexs is None or hexs in rows:
             continue
         mfr, model, acft = ref.get(row[ix["MFR MDL CODE"]].strip(), ("", "", ""))
         if acft not in ("4", "5", "6") or DRONE_MFR.search(mfr):
@@ -216,6 +237,6 @@ with open(out_path, "w", encoding="utf-8", newline="\n") as f:
     w.writerow(["hex", "registration", "type", "operator", "tag"])
     for k in sorted(rows):
         r = rows[k]
-        w.writerow([r["hex"], r["registration"], r["type"], r["operator"].replace(",", " "), r["tag"]])
+        w.writerow([r["hex"], plain(r["registration"]), plain(r["type"]), plain(r["operator"]), plain(r["tag"])])
 
 print("plane-alert-db", pad_count, "faa", faa_added, "total", len(rows))

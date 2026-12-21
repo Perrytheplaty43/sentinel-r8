@@ -109,6 +109,59 @@ class SabreProtocolTest {
     }
 
     @Test
+    fun discoveryReplyCannotRenameThePluginPackageAndBlankFieldsAreDropped() {
+        val info = SabreProtocol.parseDiscoveryResponse(
+            "app.sabre.wzsabre",
+            """{"name":"  ","package_name":"com.sentinelr8","request_action":"app.sabre.wzsabre.REQUEST",
+                "shutdown_action":"","alternative_startup_activity":".AltStartupActivity"}"""
+        )!!
+        assertEquals("app.sabre.wzsabre", info.packageName)
+        assertEquals("app.sabre.wzsabre", info.name)
+        assertNull(info.shutdownAction)
+        assertEquals("app.sabre.wzsabre.AltStartupActivity", info.alternativeStartupActivity)
+        assertNull(SabreProtocol.parseDiscoveryResponse("app.sabre.x", """{"request_action":"  "}"""))
+    }
+
+    @Test
+    fun zeroConfirmTsIsNotAConfirmation() {
+        fun confirmed(fields: String) = SabreProtocol.parseFetchResponse(
+            FakeSabrePlugin.fetchResponse(
+                "r1",
+                listOf("""{"alert_source":"waze","alert_id":"c","type":"POLICE_VISIBLE","lat":47.6,"lon":-122.2$fields}""")
+            )
+        )!!.policeAlerts.single().confirmed
+        assertFalse(confirmed(""","confirm_ts":0"""))
+        assertFalse(confirmed(""","confirm_ts":null,"n_confirmations":0"""))
+        assertTrue(confirmed(""","confirm_ts":1700000100"""))
+        assertTrue("Quoted numbers, as in the spec's examples", confirmed(",\"n_confirmations\":\"2\""))
+    }
+
+    @Test
+    fun reportTsInSecondsOrMillisecondsBothBecomeMillis() {
+        fun pub(ts: String) = SabreProtocol.parseFetchResponse(
+            FakeSabrePlugin.fetchResponse(
+                "r1",
+                listOf("""{"alert_source":"waze","alert_id":"t","type":"POLICE_VISIBLE","lat":47.6,"lon":-122.2,"report_ts":$ts}""")
+            )
+        )!!.policeAlerts.single().pubMillis
+        assertEquals(1_700_000_000_000L, pub("1700000000"))
+        assertEquals(1_700_000_000_000L, pub("1700000000000"))
+        assertEquals(1_700_000_000_000L, pub("\"1700000000\""))
+        assertEquals(1_700_000_000_000L, pub("1700000000.5"))
+        assertEquals(0L, pub("0"))
+        assertEquals(0L, pub("-5"))
+    }
+
+    @Test
+    fun batchFieldsSentAsFloatsOrStringsAreRead() {
+        val b = SabreProtocol.parseFetchResponse(
+            """{"request_id":"r","response":{"n_batches":2.0,"batch_id":"1","alerts":[]}}"""
+        )!!
+        assertEquals(2, b.nBatches)
+        assertEquals(1, b.batchId)
+    }
+
+    @Test
     fun policeTypeIsPrefixMatched() {
         assertTrue(SabreProtocol.isPoliceType("POLICE"))
         assertTrue(SabreProtocol.isPoliceType("police_with_mobile_camera"))

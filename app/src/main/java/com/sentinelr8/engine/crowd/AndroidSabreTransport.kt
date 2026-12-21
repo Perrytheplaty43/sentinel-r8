@@ -82,7 +82,12 @@ class AndroidSabreTransport(
         val filter = IntentFilter().apply { actions.forEach(::addAction) }
         val r = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
-                onBroadcast(intent?.action, intent?.getStringExtra(SabreProtocol.EXTRA_DATA))
+                // The receiver is exported: a malformed sender (e.g. extras holding a Parcelable
+                // class we cannot unmarshal, which throws BadParcelableException) must not crash
+                // the scan service's process from the main thread.
+                runCatching {
+                    onBroadcast(intent?.action, intent?.getStringExtra(SabreProtocol.EXTRA_DATA))
+                }.onFailure { Log.w(TAG, "SABRE reply ${intent?.action} dropped", it) }
             }
         }
         ContextCompat.registerReceiver(context, r, filter, ContextCompat.RECEIVER_EXPORTED)

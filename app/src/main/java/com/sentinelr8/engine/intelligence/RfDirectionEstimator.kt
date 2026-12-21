@@ -52,7 +52,12 @@ data class QuadraticFit(
     val residualStd: Double,
     val sampleCount: Int,
     val spanSec: Double,
-    val seC2: Double = Double.POSITIVE_INFINITY
+    val seC2: Double = Double.POSITIVE_INFINITY,
+    /**
+     * Distinct receive bursts in the window (samples >= 1 s apart). For Wi-Fi this is the number
+     * of scans: sibling radios of one AP report within a scan, so 4 samples can be only 2 scans.
+     */
+    val scanCount: Int = sampleCount
 )
 
 /**
@@ -85,6 +90,7 @@ object RfDirectionEstimator {
     /** 5 s at 8 Hz and 5 dB fading gives ~0.55 dB/s slope SE: approach slopes of ~2 dB/s become visible. */
     private const val LINEAR_WINDOW_SEC = 5.0
     private const val MIN_BLE_WINDOW_SAMPLES = 6
+    private const val MIN_QUADRATIC_SAMPLES = 4
     private const val CURVATURE_T = 2.0
     private const val PACING_WINDOW_SEC = 12.0
     private const val PACING_MIN_SPAN_SEC = 8.0
@@ -102,6 +108,13 @@ object RfDirectionEstimator {
     private const val WIFI_MIN_CHANGE_DB = 6.0
     private const val WIFI_LINEAR_T = 2.5
     private const val WIFI_MIN_MEAN_RSSI_DBM = -90.0
+    /**
+     * Wi-Fi results closer together than this belong to one scan: the 2.4 / 5 / 6 GHz radios of a
+     * multi-band router all report from the same scan, while scans themselves are >= ~2 s apart.
+     */
+    private const val WIFI_SCAN_GAP_MS = 1_000L
+    /** "3+ scans" (README): a slope through two scans' worth of sibling-radio samples is a 2-point line. */
+    private const val WIFI_MIN_SCANS = 3
     const val WIFI_SPARSE_CONFIDENCE = 0.55f
     private const val CURVE_WINDOW_MS = 25_000L
     private const val CURVE_BIN_MS = 500L
@@ -148,7 +161,7 @@ object RfDirectionEstimator {
      * Weighted 3x3 quadratic regression of RSSI vs centered time `u = (t - tMean) / 1000.0`:
      *   rssi(u) = c0 + c1 * u + c2 * u^2
      * where `c1` is the slope (dB/s) and `c2` is the quadratic curvature term (dB/s^2).
-     * Falls back to weighted linear regression if N < 3 or the 3x3 normal matrix is ill-conditioned.
+     * Falls back to weighted linear regression if N < 4 or the 3x3 normal matrix is ill-conditioned.
      */
     fun fitWeightedQuadratic(samples: List<RfSample>, windowSec: Double): QuadraticFit? {
         if (samples.size < 2) return null
@@ -215,7 +228,10 @@ object RfDirectionEstimator {
         val inv22: Double
         val paramCount: Int
 
-        val det3 = if (n >= 3) {
+        // Three samples fit a parabola exactly: zero residual degrees of freedom, so the residual std
+        // (and every SE / t-statistic) would collapse to the 0.35 dB floor and claim significance
+        // from nothing. The quadratic needs at least one spare sample; otherwise fit a line.
+        val det3 = if (n >= MIN_QUADRATIC_SAMPLES) {
             s0 * (s2 * s4 - s3 * s3) - s1 * (s1 * s4 - s3 * s2) + s2 * (s1 * s3 - s2 * s2)
         } else {
             0.0
@@ -223,7 +239,7 @@ object RfDirectionEstimator {
 
         // Relative conditioning test: a tiny absolute det is fine when the time spread is tiny too.
         val det3Scale = s0 * s2 * s4
-        if (n >= 3 && det3Scale > 0.0 && det3 > 1e-7 * det3Scale) {
+        if (n >= MIN_QUADRATIC_SAMPLES && det3Scale > 0.0 && det3 > 1e-7 * det3Scale) {
             // Symmetric 3x3 cofactor inverse
             val m00 = s2 * s4 - s3 * s3
             val m01 = -(s1 * s4 - s2 * s3)
@@ -284,23 +300,62 @@ object RfDirectionEstimator {
             residualStd = rawStd,
             sampleCount = n,
             spanSec = spanSec,
-            seC2 = seC2
+            seC2 = seC2,
+            scanCount = burstCount(window, Long.MIN_VALUE, WIFI_SCAN_GAP_MS)
         )
+    }
+
+    /**
+     * Number of receive bursts among [samples] (time-ordered) at or after [fromMs]: a sample less
+     * than [gapMs] after the previous one belongs to the same burst. With [gapMs] = 0 every sample
+     * is its own burst.
+     */
+    private fun burstCount(samples: List<RfSample>, fromMs: Long, gapMs: Long): Int {
+        var count = 0
+        var prev = 0L
+        for (s in samples) {
+            if (s.tsMs < fromMs) continue
+            if (count == 0 || s.tsMs - prev >= gapMs) count++
+            prev = s.tsMs
+        }
+        return count
+    }
+
+    /** Distinct Wi-Fi scans in the newest [windowSec] (sibling-radio results of one scan count once). */
+    fun wifiScanCount(samples: List<RfSample>, windowSec: Double): Int {
+        if (samples.isEmpty()) return 0
+        return burstCount(samples, samples.last().tsMs - (windowSec * 1000.0).toLong(), WIFI_SCAN_GAP_MS)
     }
 
     /**
      * True when the newest [windowSec] holds at least half the samples this track's own median
      * inter-sample interval predicts (i.e. the signal is not fading in and out of the floor).
+     *
+     * With [mergeGapMs] > 0, samples closer than that are counted as one burst first. Wi-Fi needs
+     * this: a dual-band router reports both radios from one scan (~0.1-1 s apart, then ~3.5 s to
+     * the next scan), so the raw median interval flips between the two and the check fails at random.
      */
-    fun windowDensityOk(samples: List<RfSample>, windowSec: Double): Boolean {
+    fun windowDensityOk(samples: List<RfSample>, windowSec: Double, mergeGapMs: Long = 0L): Boolean {
         if (samples.size < 3) return false
-        val intervals = LongArray(samples.size - 1) { i -> samples[i + 1].tsMs - samples[i].tsMs }
+        val times = if (mergeGapMs > 0L) {
+            val out = ArrayList<Long>(samples.size)
+            var prev = 0L
+            for (s in samples) {
+                if (out.isEmpty() || s.tsMs - prev >= mergeGapMs) out += s.tsMs
+                prev = s.tsMs
+            }
+            out
+        } else {
+            samples.map { it.tsMs }
+        }
+        if (times.size < 3) return false
+        val intervals = LongArray(times.size - 1) { i -> times[i + 1] - times[i] }
         intervals.sort()
         val medianDt = intervals[intervals.size / 2].coerceAtLeast(1L).toDouble()
         val tEnd = samples.last().tsMs
         val windowMs = windowSec * 1000.0
         val effectiveMs = min(windowMs, (tEnd - samples.first().tsMs).toDouble())
-        val inWindow = samples.count { it.tsMs >= tEnd - windowMs.toLong() }
+        val inWindow = times.count { it >= tEnd - windowMs.toLong() }
         val expected = effectiveMs / medianDt + 1.0
         return inWindow >= 0.5 * expected
     }
@@ -380,8 +435,9 @@ object RfDirectionEstimator {
         var fit = fitWeightedQuadratic(samples, windowSec)
         var fitWindowSec = windowSec
         // Fall back to a wider window when the first one is too thin, not only when it is empty:
-        // a 2-sample fit is non-null and used to hit the NONE gate below.
-        if ((fit == null || fit.sampleCount < 3) && source == SignalSource.WIFI) {
+        // a 2-sample fit is non-null and used to hit the NONE gate below. Thin = under 3 scans: two
+        // scans of a dual-band router are 4 samples but still only a 2-point line.
+        if ((fit == null || fit.sampleCount < 3 || fit.scanCount < WIFI_MIN_SCANS) && source == SignalSource.WIFI) {
             val fallbackFit = fitWeightedQuadratic(samples, WIFI_FALLBACK_WINDOW_SEC)
             if (fallbackFit != null) {
                 fit = fallbackFit
@@ -405,14 +461,20 @@ object RfDirectionEstimator {
         // Near the receiver's sensitivity floor only upward fades get reported, so a sparse window
         // carries a strong truncation bias (we saw "AHEAD" 200 m after passing a camera in
         // simulation). Abstain unless the window is about as dense as this track normally is.
-        val minFitSamples = if (source == SignalSource.WIFI) 4 else MIN_BLE_WINDOW_SAMPLES
-        val densityOk = windowDensityOk(samples, fitWindowSec)
+        val isWifi = source == SignalSource.WIFI
+        val minFitSamples = if (isWifi) 4 else MIN_BLE_WINDOW_SAMPLES
+        val densityMergeGapMs = if (isWifi) WIFI_SCAN_GAP_MS else 0L
+        val densityOk = windowDensityOk(samples, fitWindowSec, densityMergeGapMs)
+        // Wi-Fi slope classes need 3+ distinct scans in their window (README), not just 3+ samples.
+        fun enoughScans(windowSecs: Double) = !isWifi || wifiScanCount(samples, windowSecs) >= WIFI_MIN_SCANS
         // Wi-Fi near the sensitivity floor: only upward fades get reported (truncation bias), so
         // no slope class is trustworthy there. RTT below may still classify.
-        val wifiNearFloor = source == SignalSource.WIFI &&
+        val wifiNearFloor = isWifi &&
             windowMeanRssi(samples, max(fitWindowSec, fit?.spanSec ?: 0.0)) < WIFI_MIN_MEAN_RSSI_DBM
 
-        if (!wifiNearFloor && densityOk && fit != null && fit.sampleCount >= minFitSamples && fit.spanSec >= 1.0) {
+        if (!wifiNearFloor && densityOk && fit != null && fit.sampleCount >= minFitSamples && fit.spanSec >= 1.0 &&
+            (!isWifi || fit.scanCount >= WIFI_MIN_SCANS)
+        ) {
             val c1 = fit.c1
             val c2 = fit.c2
             val t1 = fit.t1
@@ -457,10 +519,15 @@ object RfDirectionEstimator {
         // Wi-Fi sparse-sample detector: 3+ scans over 4+ s with a clear, significant change give a
         // LOW-confidence AHEAD/BEHIND sector arc for the HUD. Confidence stays under the TTS
         // directional threshold (0.65), so it is never spoken as a direction.
-        if (relative == RelativeDirection.UNKNOWN && source == SignalSource.WIFI && !wifiNearFloor) {
-            val lin = fitLinearSlope(samples, windowSec)?.takeIf { it.sampleCount >= WIFI_MIN_LINEAR_SAMPLES }
-                ?: fitLinearSlope(samples, WIFI_FALLBACK_WINDOW_SEC)
-            if (lin != null && lin.sampleCount >= WIFI_MIN_LINEAR_SAMPLES && lin.spanSec >= WIFI_MIN_LINEAR_SPAN_SEC) {
+        if (relative == RelativeDirection.UNKNOWN && isWifi && !wifiNearFloor) {
+            // Widen to the fallback window when the main one is too thin in samples, span or scans
+            // (not only when it is under 3 samples: 3 results within 3 s used to block the fallback).
+            fun usable(l: LinearSlope?, windowSecs: Double) = l != null &&
+                l.sampleCount >= WIFI_MIN_LINEAR_SAMPLES && l.spanSec >= WIFI_MIN_LINEAR_SPAN_SEC &&
+                enoughScans(windowSecs)
+            val lin = fitLinearSlope(samples, windowSec).takeIf { usable(it, windowSec) }
+                ?: fitLinearSlope(samples, WIFI_FALLBACK_WINDOW_SEC).takeIf { usable(it, WIFI_FALLBACK_WINDOW_SEC) }
+            if (lin != null) {
                 val changeDb = lin.slope * lin.spanSec
                 val tLin = lin.slope / lin.seSlope
                 if (changeDb >= WIFI_MIN_CHANGE_DB && tLin >= WIFI_LINEAR_T) {
@@ -479,9 +546,12 @@ object RfDirectionEstimator {
         // unweighted linear fit over the same window estimates it with far lower variance than the
         // quadratic's extrapolated end-slope (which under 5 dB fading is often +/-4 dB/s of noise).
         // A stricter t threshold compensates for the linear fit ignoring curvature.
-        if (relative == RelativeDirection.UNKNOWN && !wifiNearFloor && windowDensityOk(samples, LINEAR_WINDOW_SEC)) {
-            val lin = fitLinearSlope(samples, max(windowSec, LINEAR_WINDOW_SEC))
-            if (lin != null && lin.sampleCount >= max(6, minFitSamples) && lin.spanSec >= 1.5) {
+        if (relative == RelativeDirection.UNKNOWN && !wifiNearFloor &&
+            windowDensityOk(samples, LINEAR_WINDOW_SEC, densityMergeGapMs)
+        ) {
+            val linWindowSec = max(windowSec, LINEAR_WINDOW_SEC)
+            val lin = fitLinearSlope(samples, linWindowSec)
+            if (lin != null && lin.sampleCount >= max(6, minFitSamples) && lin.spanSec >= 1.5 && enoughScans(linWindowSec)) {
                 val tLin = lin.slope / lin.seSlope
                 if (lin.slope >= 1.2 && tLin >= LINEAR_SLOPE_T) {
                     relative = RelativeDirection.AHEAD
@@ -501,7 +571,7 @@ object RfDirectionEstimator {
         // A fixed site can never pace us: a small slope from one only means it is far away (and
         // floor truncation flattens far-field RSSI further).
         if (relative == RelativeDirection.UNKNOWN && !isStationary && !wifiNearFloor &&
-            windowDensityOk(samples, PACING_WINDOW_SEC)
+            windowDensityOk(samples, PACING_WINDOW_SEC, densityMergeGapMs) && enoughScans(PACING_WINDOW_SEC)
         ) {
             val lin = fitLinearSlope(samples, PACING_WINDOW_SEC)
             if (lin != null && lin.spanSec >= PACING_MIN_SPAN_SEC &&
@@ -541,14 +611,17 @@ object RfDirectionEstimator {
                     }
                 }
                 abs(vClose) < 1.5 && speedMph >= HIGHWAY_SPEED_MPH -> {
-                    val target = if (freshRtt.rawDistanceMeters in 0.1..20.0) {
-                        RelativeDirection.BESIDE
-                    } else {
-                        RelativeDirection.PACING
+                    // Only a true 802.11mc range is an absolute distance: a one-sided (non-mc) range
+                    // carries the AP's unknown turnaround offset, which d/dt cancels but a "< 20 m"
+                    // test does not. And a fixed site can never pace us (see PACING above).
+                    val target = when {
+                        freshRtt.isTrue80211mc && freshRtt.rawDistanceMeters in 0.1..20.0 -> RelativeDirection.BESIDE
+                        isStationary -> null
+                        else -> RelativeDirection.PACING
                     }
                     if (relative == RelativeDirection.PACING || relative == RelativeDirection.BESIDE) {
                         confidence = (confidence + 0.15f).coerceAtMost(0.92f)
-                    } else if (relative == RelativeDirection.UNKNOWN) {
+                    } else if (relative == RelativeDirection.UNKNOWN && target != null) {
                         relative = target
                         uncertainty = if (target == RelativeDirection.BESIDE) 45.0 else 75.0
                         confidence = if (freshRtt.isTrue80211mc) 0.78f else 0.65f
@@ -866,8 +939,16 @@ object RfDirectionEstimator {
         var fusedMeters = dRssi
         var hasKinematicScale = false
 
+        // Same evidence bar as the direction classifier: a thin window (e.g. three Wi-Fi scans, or two
+        // scans of a dual-band router) gives a meaningless t1, and a kinematic scale also lifts an
+        // uncalibrated Wi-Fi estimate from a band to a "~N ft" figure.
+        val fitUsable = fit != null && fit.spanSec >= 1.0 && if (source == SignalSource.WIFI) {
+            fit.sampleCount >= 4 && fit.scanCount >= WIFI_MIN_SCANS
+        } else {
+            fit.sampleCount >= MIN_BLE_WINDOW_SAMPLES
+        }
         if (isStationary && gpsFresh && speedMph >= MIN_SPEED_MPH &&
-            fit != null && abs(fit.c1) >= 1.0 && abs(fit.t1) >= 2.0
+            fitUsable && fit != null && fit.c1.isFinite() && abs(fit.c1) >= 1.0 && abs(fit.t1) >= 2.0
         ) {
             val dKin = ((10.0 * n * speedMps) / (LN_10 * abs(fit.c1))).coerceIn(5.0, 600.0)
             // Geometric mean in log-space reduces sensitivity to single-frame RSSI fading.

@@ -81,6 +81,7 @@ object CivilianSsidFilter {
     private val POLICE_DEPT_TOKEN = Regex("^[a-z]{1,3}pd$")
 
     private val NON_ALNUM = Regex("[^\\p{L}\\p{N}]+")
+    private val WORD = Regex("[\\p{L}\\p{N}]+")
 
     fun isGenericRouterRule(ruleId: String): Boolean = ruleId in GENERIC_ROUTER_RULE_IDS
 
@@ -93,24 +94,62 @@ object CivilianSsidFilter {
         /** SSIDs the user marked "not police" (normalized with [normalizeUserSsid]). */
         userCivilian: Set<String> = emptySet()
     ): RouterSsidClass {
-        val raw = ssid?.trim().orEmpty()
+        val raw = cleaned(ssid)
         if (raw.isEmpty()) return RouterSsidClass.HIDDEN
         if (userCivilian.isNotEmpty() && normalizeUserSsid(raw) in userCivilian) return RouterSsidClass.CIVILIAN
         val lower = raw.lowercase(Locale.US)
         val tokens = tokensOf(raw, lower)
         if (isPolice(lower, tokens)) return RouterSsidClass.POLICE
+        if (isDefaultModelName) {
+            // A factory name ends in random MAC hex ("IBR900-bfd", "PEPLINK_CAFE") that can spell
+            // "fd", "efd", "cafe"... Judge only the descriptive words, or 1 in ~150 factory names
+            // would be silenced as a fire router or dropped as a cafe. Only words shaped like a
+            // factory suffix are skipped: joined by '-' or '_' and in one case, so a name someone
+            // typed ("Pepwave Cafe", "Pepwave_Cafe") is still read.
+            val descriptive = descriptiveWords(raw).joinToString(" ")
+            val descLower = descriptive.lowercase(Locale.US)
+            val descTokens = tokensOf(descriptive, descLower)
+            if (isCivilianText(descLower, descTokens)) return RouterSsidClass.CIVILIAN
+            if (isEmergency(descLower, descTokens)) return RouterSsidClass.EMERGENCY_SERVICES
+            return RouterSsidClass.DEFAULT_MODEL
+        }
         if (isCivilianText(lower, tokens)) return RouterSsidClass.CIVILIAN
         if (isEmergency(lower, tokens)) return RouterSsidClass.EMERGENCY_SERVICES
-        if (isDefaultModelName) return RouterSsidClass.DEFAULT_MODEL
         return RouterSsidClass.OTHER_NAMED
     }
 
     /** The form a user-muted SSID is stored and compared in: trimmed, lower case. */
     fun normalizeUserSsid(ssid: String): String = ssid.trim().lowercase(Locale.US)
 
+    /**
+     * Trimmed of whitespace and control characters. An SSID made only of NUL bytes is how some
+     * APs hide their name; it must classify as hidden, not as a named (HUD-only) fleet router.
+     */
+    private fun cleaned(ssid: String?): String =
+        ssid?.trim { it.isWhitespace() || it.isISOControl() }.orEmpty()
+
+    private fun isHexOnly(s: String): Boolean =
+        s.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+
+    /** The words of a factory-model SSID minus the MAC-derived hex suffix words. */
+    private fun descriptiveWords(raw: String): List<String> {
+        val words = mutableListOf<String>()
+        var prevEnd = 0
+        for (m in WORD.findAll(raw)) {
+            val word = m.value
+            val separator = raw.substring(prevEnd, m.range.first)
+            prevEnd = m.range.last + 1
+            val oneCase = word.none { it.isLowerCase() } || word.none { it.isUpperCase() }
+            val factorySuffix = words.isNotEmpty() && isHexOnly(word) && oneCase &&
+                separator.isNotEmpty() && separator.all { it == '-' || it == '_' }
+            if (!factorySuffix) words += word
+        }
+        return words
+    }
+
     /** True when [ssid] reads as a civilian bus / retail / business network (dropped outright). */
     fun isCivilian(ssid: String?): Boolean {
-        val raw = ssid?.trim().orEmpty()
+        val raw = cleaned(ssid)
         if (raw.isEmpty()) return false
         val lower = raw.lowercase(Locale.US)
         val tokens = tokensOf(raw, lower)

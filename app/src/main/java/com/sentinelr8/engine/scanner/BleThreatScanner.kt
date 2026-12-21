@@ -66,7 +66,8 @@ class BleThreatScanner(
     /**
      * Advertisements are parsed here, not on the main thread: in dense traffic the UUID strings,
      * lists and raw-capture records built per packet competed with the HUD for the UI thread.
-     * Ordered and lossless, so the Raw RF Capture buffer still sees every packet.
+     * Ordered and lossless, so the Raw RF Capture buffer still sees every packet (packets are
+     * dropped only past [MAX_PARSE_BACKLOG], a memory guard no real traffic reaches).
      */
     private val parser = LosslessSerialWorker("SentinelBleParse")
 
@@ -79,24 +80,38 @@ class BleThreatScanner(
     private var retryAttempt = 0
     private var screenOffFilters: List<ScanFilter>? = null
     private var screenOn = true
+    private var reducedPower = false
     @Volatile private var canReadDeviceName = false
-    private val recentStartsMs = ArrayDeque<Long>()
+    private val startLimiter = ScanStartLimiter()
     private var btStateReceiver: BroadcastReceiver? = null
     private val startRunnable = Runnable { startNow() }
+    /** A restart that was postponed (start-rate limit) while the current session kept running. */
+    private val restartRunnable = Runnable { if (wanted) restartSession() }
 
+    /** Stall watchdog (main thread): when the current session started / last delivered a packet. */
+    private var sessionStartedMs = 0L
+    private var lastProgressMs = 0L
+    private var lastWatchdogPacketCount = -1L
+    private var droppedPackets = 0L
+
+    /**
+     * BLUETOOTH_SCAN is declared without `neverForLocation`, so on Android 12+ the stack still
+     * withholds every scan result unless fine location is granted too. Without it a scan "runs"
+     * but delivers nothing (and the HUD would show BLE as active).
+     */
     fun hasRequiredPermissions(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.BLUETOOTH_SCAN
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-        }
+        val fineLocation = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return fineLocation && hasScanPermission()
     }
+
+    /** What startScan / stopScan themselves require. */
+    private fun hasScanPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) ==
+            PackageManager.PERMISSION_GRANTED
 
     /**
      * Arms the scanner. Returns true if a scan session is running right away; when Bluetooth is
@@ -120,6 +135,7 @@ class BleThreatScanner(
         runOnMain {
             wanted = false
             mainHandler.removeCallbacks(startRunnable)
+            mainHandler.removeCallbacks(restartRunnable)
             unregisterBluetoothStateReceiver()
             stopSession()
             onObservation = null
@@ -135,11 +151,29 @@ class BleThreatScanner(
         }
     }
 
-    /** Watchdog hook: restart if we should be scanning but are not. */
+    /**
+     * Watchdog hook (called about every 30 s): restart if we should be scanning but are not, or
+     * if a session that should hear traffic has delivered nothing for [STALL_RESTART_MS]. The
+     * stack can drop a scanner without telling us (silently blocked start, controller reset, a
+     * scan registered while location was withheld), which otherwise lasts until the 25-min refresh.
+     */
     fun ensureRunning() {
         runOnMain {
-            if (wanted && !_isScanning.value && !mainHandler.hasCallbacks(startRunnable)) {
-                startNow()
+            if (!wanted) return@runOnMain
+            if (!_isScanning.value) {
+                if (!mainHandler.hasCallbacks(startRunnable)) startNow()
+                return@runOnMain
+            }
+            val now = SystemClock.elapsedRealtime()
+            val count = packetCount
+            if (count != lastWatchdogPacketCount) {
+                lastWatchdogPacketCount = count
+                lastProgressMs = now
+            }
+            val quietSinceMs = maxOf(lastProgressMs, sessionStartedMs)
+            if (isStalled(now, quietSinceMs, screenOn, _filteredMode.value, Build.VERSION.SDK_INT)) {
+                Log.w(TAG, "No BLE packets for ${(now - quietSinceMs) / 1000}s; restarting the scan session")
+                restartSession()
             }
         }
     }
@@ -150,6 +184,16 @@ class BleThreatScanner(
             val changed = screenOffFilters?.size != filters.size || screenOffFilters != filters
             screenOffFilters = filters
             if (changed && !screenOn && wanted) restartSession()
+        }
+    }
+
+    /** Heat / power saving: BALANCED scan mode instead of LOW_LATENCY. Restarts the session on a change. */
+    fun setReducedPower(on: Boolean) {
+        runOnMain {
+            if (reducedPower == on) return@runOnMain
+            reducedPower = on
+            Log.i(TAG, "BLE scan mode: " + if (on) "BALANCED (reduced power)" else "LOW_LATENCY")
+            if (wanted) restartSession()
         }
     }
 
@@ -166,6 +210,17 @@ class BleThreatScanner(
     }
 
     private fun restartSession() {
+        mainHandler.removeCallbacks(restartRunnable)
+        if (activeCallback != null) {
+            val waitMs = startLimiter.deferralMs(SystemClock.elapsedRealtime())
+            if (waitMs > 0L) {
+                // Stopping now would leave BLE blind until a start slot frees up (screen toggled a
+                // few times in a row): keep the running session and switch when the slot is free.
+                Log.w(TAG, "Postponing BLE session restart ${waitMs}ms (scan-start rate limit)")
+                mainHandler.postDelayed(restartRunnable, waitMs)
+                return
+            }
+        }
         stopSession()
         startNow()
     }
@@ -193,13 +248,10 @@ class BleThreatScanner(
 
         // Rate limit: Android silently blocks the 6th start within 30 s.
         val now = SystemClock.elapsedRealtime()
-        while (recentStartsMs.isNotEmpty() && now - recentStartsMs.first() > START_WINDOW_MS) {
-            recentStartsMs.removeFirst()
-        }
-        if (recentStartsMs.size >= MAX_STARTS_PER_WINDOW) {
-            val waitMs = START_WINDOW_MS - (now - recentStartsMs.first()) + 250L
-            Log.w(TAG, "Deferring BLE start ${waitMs}ms to respect scan-start rate limit")
-            mainHandler.postDelayed(startRunnable, waitMs)
+        val deferMs = startLimiter.deferralMs(now)
+        if (deferMs > 0L) {
+            Log.w(TAG, "Deferring BLE start ${deferMs}ms to respect scan-start rate limit")
+            mainHandler.postDelayed(startRunnable, deferMs)
             return
         }
 
@@ -232,6 +284,11 @@ class BleThreatScanner(
                 if (errorCode == SCAN_FAILED_FEATURE_UNSUPPORTED && useExtended) {
                     extendedUnsupported = true
                     mainHandler.post(startRunnable)
+                } else if (errorCode == SCAN_FAILED_TOO_FREQUENTLY) {
+                    // Retrying in 2-5 s would only be refused again: wait out the 30 s window.
+                    Log.w(TAG, "BLE start refused as too frequent; retrying in ${START_WINDOW_MS}ms")
+                    mainHandler.removeCallbacks(startRunnable)
+                    mainHandler.postDelayed(startRunnable, START_WINDOW_MS)
                 } else {
                     scheduleRetry("onScanFailed($errorCode)")
                 }
@@ -239,13 +296,15 @@ class BleThreatScanner(
         }
 
         try {
-            recentStartsMs.addLast(now)
+            startLimiter.record(now)
             bleScanner.startScan(filters, settings, callback)
             scanner = bleScanner
             activeCallback = callback
             _isScanning.value = true
             _filteredMode.value = filtered
-            retryAttempt = 0
+            sessionStartedMs = now
+            // retryAttempt is reset by the first packet, not here: startScan reports failures
+            // later through onScanFailed, so resetting on return kept the backoff stuck at 2 s.
         } catch (se: SecurityException) {
             Log.e(TAG, "SecurityException starting BLE scan", se)
             _isScanning.value = false
@@ -276,7 +335,7 @@ class BleThreatScanner(
 
         if (currentScanner != null && currentCallback != null) {
             try {
-                if (hasRequiredPermissions()) currentScanner.stopScan(currentCallback)
+                if (hasScanPermission()) currentScanner.stopScan(currentCallback)
             } catch (t: Throwable) {
                 Log.w(TAG, "Error stopping BLE scan", t)
             }
@@ -297,6 +356,7 @@ class BleThreatScanner(
                     BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
                         Log.i(TAG, "Bluetooth turning off; BLE scan paused")
                         mainHandler.removeCallbacks(startRunnable)
+                        mainHandler.removeCallbacks(restartRunnable)
                         stopSession()
                     }
                 }
@@ -328,7 +388,7 @@ class BleThreatScanner(
 
     private fun buildScanSettings(useExtended: Boolean): ScanSettings {
         val builder = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .setScanMode(if (reducedPower) ScanSettings.SCAN_MODE_BALANCED else ScanSettings.SCAN_MODE_LOW_LATENCY)
             .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
             .setNumOfMatches(ScanSettings.MATCH_NUM_MAX_ADVERTISEMENT)
             .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
@@ -346,6 +406,15 @@ class BleThreatScanner(
     private fun emitResult(result: ScanResult) {
         if (onObservation == null) return
         packetCount++
+        retryAttempt = 0
+        if (parser.backlog >= MAX_PARSE_BACKLOG) {
+            // Only reached if the parser thread is starved for many seconds: each queued task pins a
+            // ScanResult, so an unbounded pile-up over a long drive would end in an OutOfMemoryError.
+            if (droppedPackets++ % 5_000L == 0L) {
+                Log.w(TAG, "BLE parser backlog ${parser.backlog}; dropped $droppedPackets packets so far")
+            }
+            return
+        }
         val receivedMs = System.currentTimeMillis()
         parser.submit { parseAndEmit(result, receivedMs) }
     }
@@ -375,11 +444,9 @@ class BleThreatScanner(
                 val uuidStr = parcelUuid.uuid.toString().uppercase(Locale.US)
                 if (!contains(uuidStr)) add(uuidStr)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                record?.serviceSolicitationUuids?.forEach { parcelUuid ->
-                    val uuidStr = parcelUuid.uuid.toString().uppercase(Locale.US)
-                    if (!contains(uuidStr)) add(uuidStr)
-                }
+            record?.serviceSolicitationUuids?.forEach { parcelUuid ->
+                val uuidStr = parcelUuid.uuid.toString().uppercase(Locale.US)
+                if (!contains(uuidStr)) add(uuidStr)
             }
         }
 
@@ -400,18 +467,10 @@ class BleThreatScanner(
         val isRandom = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
             runCatching { device.addressType == BluetoothDevice.ADDRESS_TYPE_RANDOM }.getOrDefault(false)
 
-        val resultTxPower = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            result.txPower.takeIf { it != ScanResult.TX_POWER_NOT_PRESENT && it in -127..20 }
-        } else {
-            null
-        }
+        val resultTxPower = result.txPower.takeIf { it != ScanResult.TX_POWER_NOT_PRESENT && it in -127..20 }
         val txPowerDbm = resultTxPower
             ?: record?.txPowerLevel?.takeIf { it != Int.MIN_VALUE && it in -127..20 }
-        val phyType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            result.primaryPhy
-        } else {
-            null
-        }
+        val phyType: Int? = result.primaryPhy
 
         rawSink?.let { sink ->
             runCatching {
@@ -454,7 +513,7 @@ class BleThreatScanner(
         val svc = record?.serviceData?.map { (uuid, bytes) ->
             uuid.uuid.toString().uppercase(Locale.US) to (bytes ?: ByteArray(0))
         }.orEmpty()
-        val connectable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) result.isConnectable else null
+        val connectable: Boolean? = result.isConnectable
         return RawBleRecord(
             tsMs = receivedMs,
             address = mac,
@@ -486,9 +545,32 @@ class BleThreatScanner(
 
     companion object {
         private const val TAG = "BleThreatScanner"
-        private const val START_WINDOW_MS = 30_000L
-        private const val MAX_STARTS_PER_WINDOW = 4
+        internal const val START_WINDOW_MS = 30_000L
+        internal const val MAX_STARTS_PER_WINDOW = 4
+        /** ScanCallback.SCAN_FAILED_SCANNING_TOO_FREQUENTLY (public only from API 33). */
+        private const val SCAN_FAILED_TOO_FREQUENTLY = 6
+        /** A session expected to hear traffic that stays silent this long is restarted. */
+        internal const val STALL_RESTART_MS = 120_000L
+        /** Far above any real backlog (tens of seconds of the densest traffic); bounds memory only. */
+        private const val MAX_PARSE_BACKLOG = 20_000
         private val RETRY_BACKOFF_MS = longArrayOf(2_000L, 5_000L, 15_000L, 30_000L, 60_000L)
+
+        /**
+         * True when a running session should have delivered packets by now. An unfiltered scan
+         * only runs with the screen on; a filtered one passes nearly everything only on Android
+         * 13+ (catch-all filters), while older filtered scans match rare rule IDs and may
+         * legitimately stay silent.
+         */
+        internal fun isStalled(
+            nowMs: Long,
+            quietSinceMs: Long,
+            screenOn: Boolean,
+            filtered: Boolean,
+            sdkInt: Int
+        ): Boolean {
+            val expectsTraffic = if (filtered) sdkInt >= Build.VERSION_CODES.TIRAMISU else screenOn
+            return expectsTraffic && nowMs - quietSinceMs >= STALL_RESTART_MS
+        }
         private val BWC_TAG = "BWCDEVICE".toByteArray(Charsets.US_ASCII)
         private const val BASE_UUID_SUFFIX = "-0000-1000-8000-00805F9B34FB"
         /** Hardware filter slots are limited; beyond this the stack may refuse the scan. */
@@ -522,10 +604,16 @@ class BleThreatScanner(
          *
          * Older versions: one filter per manufacturer ID and per service UUID from enabled
          * BLE-capable rules; name/OUI-only rules then only fire while the screen is on.
+         *
+         * On 13+ the per-rule manufacturer-ID and 16-bit UUID filters are left out: the catch-all
+         * 0xFF / 0x02 / 0x03 / 0x16 filters already pass them. That keeps the list small (fewer
+         * controller filter slots) and stops custom rules from pushing 128-bit UUID filters such
+         * as Flock's past [MAX_SCREEN_OFF_FILTERS].
          */
         fun buildScreenOffFilters(rules: List<SignatureRule>): List<ScanFilter> {
             val filters = mutableListOf<ScanFilter>()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val catchAll = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            if (catchAll) {
                 for (type in CATCH_ALL_AD_TYPES) {
                     filters += ScanFilter.Builder()
                         .setAdvertisingDataTypeWithData(type, ByteArray(0), ByteArray(0))
@@ -547,15 +635,50 @@ class BleThreatScanner(
                     runCatching { UUID.fromString(expanded) }.getOrNull()?.let { uuids += it }
                 }
             }
-            for (id in mfgIds) {
-                filters += ScanFilter.Builder().setManufacturerData(id, ByteArray(0)).build()
+            if (!catchAll) {
+                for (id in mfgIds) {
+                    filters += ScanFilter.Builder().setManufacturerData(id, ByteArray(0)).build()
+                }
             }
             for (uuid in uuids) {
+                if (catchAll && isBase16BitUuid(uuid)) continue
                 val parcel = ParcelUuid(uuid)
                 filters += ScanFilter.Builder().setServiceUuid(parcel).build()
                 filters += ScanFilter.Builder().setServiceData(parcel, ByteArray(0)).build()
             }
             return filters.take(MAX_SCREEN_OFF_FILTERS)
         }
+
+        /** 0000xxxx-0000-1000-8000-00805F9B34FB: a 16-bit SIG UUID (AD types 0x02 / 0x03 / 0x16). */
+        internal fun isBase16BitUuid(uuid: UUID): Boolean {
+            val s = uuid.toString().uppercase(Locale.US)
+            return s.startsWith("0000") && s.endsWith(BASE_UUID_SUFFIX)
+        }
+    }
+}
+
+/**
+ * Android refuses (often silently) the 6th BLE scan start within 30 s; this keeps an app at
+ * [maxStarts] per [windowMs]. Pure Kotlin, main thread only.
+ */
+internal class ScanStartLimiter(
+    private val windowMs: Long = BleThreatScanner.START_WINDOW_MS,
+    private val maxStarts: Int = BleThreatScanner.MAX_STARTS_PER_WINDOW
+) {
+    private val startsMs = ArrayDeque<Long>()
+
+    /** 0 when a start is allowed at [nowMs]; otherwise how long to wait for a free slot. */
+    fun deferralMs(nowMs: Long): Long {
+        while (startsMs.isNotEmpty() && nowMs - startsMs.first() > windowMs) startsMs.removeFirst()
+        if (startsMs.size < maxStarts) return 0L
+        return (windowMs - (nowMs - startsMs.first()) + SLOT_MARGIN_MS).coerceAtLeast(1L)
+    }
+
+    fun record(nowMs: Long) {
+        startsMs.addLast(nowMs)
+    }
+
+    private companion object {
+        const val SLOT_MARGIN_MS = 250L
     }
 }

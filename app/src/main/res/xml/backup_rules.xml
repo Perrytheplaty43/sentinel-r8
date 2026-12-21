@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Sightings are a location history: never back them up. Settings may be backed up; secrets (API keys) may not. -->
+<!-- Sightings are a location history: never back them up. Settings may be backed up; secrets (API keys) may not.
+     The osmdroid tile cache (offline map areas) can grow to hundreds of MB: past the 25 MB Auto Backup
+     quota the whole backup fails, settings included, so it is excluded too (tiles are re-downloadable). -->
 <full-backup-content>
     <exclude domain="database" path="sentinel_r8.db" />
     <exclude domain="database" path="sentinel_r8.db-wal" />
     <exclude domain="database" path="sentinel_r8.db-shm" />
+    <exclude domain="database" path="sentinel_r8.db-journal" />
     <exclude domain="file" path="drive_logs/" />
+    <exclude domain="file" path="osmdroid/" />
     <exclude domain="sharedpref" path="sentinel_r8_secrets.xml" />
 </full-backup-content>

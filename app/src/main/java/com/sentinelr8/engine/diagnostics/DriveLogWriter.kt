@@ -3,19 +3,26 @@ package com.sentinelr8.engine.diagnostics
 import android.util.Log
 import com.sentinelr8.domain.model.RawSignalObservation
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import java.io.BufferedWriter
 import java.io.File
-import java.io.FileWriter
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.io.FileOutputStream
+import java.io.OutputStreamWriter
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.TimeZone
 
 /** Pure line formatting for the opt-in drive log (unit tested). */
 object DriveLogFormat {
@@ -114,7 +121,7 @@ object DriveLogFormat {
      * telemetry, cmd), extra = direction, hex and printable ASCII.
      */
     fun r8RawLine(timestampMs: Long, direction: String, channel: String, bytes: ByteArray): String {
-        val hex = bytes.joinToString("") { String.format(Locale.US, "%02X", it.toInt() and 0xFF) }
+        val hex = RawRfCaptureFormatter.hex(bytes)
         val ascii = String(CharArray(bytes.size) { i ->
             val c = bytes[i].toInt() and 0xFF
             if (c in 0x20..0x7E) c.toChar() else '.'
@@ -128,13 +135,17 @@ object DriveLogFormat {
         listOf(iso(nowMs), "R8", "mute", "", "", "", "", "", "", "", note)
             .joinToString(",") { RawRfCaptureFormatter.csvCell(it) }
 
+    /** Daily file in the phone's current time zone (read per call, so a zone change applies). */
     fun fileNameFor(nowMs: Long): String =
-        "drive-" + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(nowMs)) + ".csv"
+        "drive-" + DAY.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(nowMs)) + ".csv"
 
-    private fun iso(ms: Long): String =
-        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-            .apply { timeZone = TimeZone.getTimeZone("UTC") }
-            .format(Date(ms))
+    // java.time formatters are immutable and thread-safe: lines are formatted on the scan path for
+    // every BLE device every second, where building a SimpleDateFormat per line was pure garbage.
+    private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd", Locale.US)
+    private val ISO_UTC: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).withZone(ZoneOffset.UTC)
+
+    private fun iso(ms: Long): String = ISO_UTC.format(Instant.ofEpochMilli(ms))
 }
 
 /**
@@ -188,8 +199,8 @@ object DriveLogRetention {
 /**
  * Appends drive-log lines to files/drive_logs/drive-yyyyMMdd.csv on an IO coroutine. Lines are
  * queued (dropping the oldest if the disk falls behind) so the scan hot path never blocks. Old
- * logs are pruned at start ([DriveLogRetention]); on stop the queued tail is written out before
- * the file is closed.
+ * logs are pruned at start and at each day rollover ([DriveLogRetention]); written lines reach the
+ * file within [FLUSH_INTERVAL_MS]; on stop the queued tail is written out before the file is closed.
  */
 class DriveLogWriter(private val dir: File) {
     private val queue = Channel<String>(capacity = 8_192, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -199,46 +210,84 @@ class DriveLogWriter(private val dir: File) {
 
     val isRunning: Boolean get() = job?.isActive == true
 
+    // ATOMIC: a writer stopped before it was ever dispatched (scanning toggled off right after on)
+    // still runs its finally block, so its queued lines are written instead of leaking into the
+    // next session.
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized
     fun start(scope: CoroutineScope) {
         if (isRunning) return
         val previous = previousJob
-        job = scope.launch(Dispatchers.IO) {
+        job = scope.launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) {
             var writer: BufferedWriter? = null
+            var currentFile: File? = null
             var currentName: String? = null
+            var dirty = false
+            var lastFlushNs = System.nanoTime()
+
+            fun closeCurrent() {
+                runCatching { writer?.close() }
+                writer = null
+                currentFile = null
+                currentName = null
+            }
+
+            fun flush() {
+                writer?.flush()
+                dirty = false
+                lastFlushNs = System.nanoTime()
+                // Deleted underneath us (DELETE DRIVE LOGS racing a restart): appending to an
+                // unlinked file would silently lose the rest of the drive. Reopen on the next line.
+                if (currentFile?.exists() == false) closeCurrent()
+            }
 
             fun write(line: String) {
                 val name = DriveLogFormat.fileNameFor(System.currentTimeMillis())
                 if (name != currentName) {
-                    writer?.close()
+                    val rollover = currentName != null
+                    closeCurrent()
                     dir.mkdirs()
                     val file = File(dir, name)
                     val isNew = !file.exists() || file.length() == 0L
-                    writer = BufferedWriter(FileWriter(file, true))
-                    if (isNew) {
-                        writer?.write(DriveLogFormat.HEADER)
-                        writer?.newLine()
-                    }
+                    val w = BufferedWriter(OutputStreamWriter(FileOutputStream(file, true), Charsets.UTF_8))
+                    writer = w
+                    currentFile = file
                     currentName = name
+                    if (isNew) {
+                        w.write(DriveLogFormat.HEADER)
+                        w.newLine()
+                    }
+                    // A drive across midnight: keep the 14-file / 200 MB bound without a restart.
+                    if (rollover) runCatching { prune() }.onFailure { Log.w(TAG, "Drive log prune failed", it) }
                 }
                 writer?.write(line)
                 writer?.newLine()
+                dirty = true
             }
 
             try {
                 previous?.join()
                 runCatching { prune() }.onFailure { Log.w(TAG, "Drive log prune failed", it) }
                 while (true) {
-                    val line = withTimeoutOrNull(FLUSH_INTERVAL_MS) { queue.receive() }
-                    if (line == null) {
-                        writer?.flush()
-                        continue
+                    // Nothing unflushed: sleep until the next line (no timer wakeups while idle).
+                    // Otherwise wake by the flush deadline. select's onTimeout, unlike
+                    // withTimeoutOrNull around receive(), can't drop a line it already dequeued.
+                    val line = if (!dirty) {
+                        queue.receive()
+                    } else {
+                        val waitMs = FLUSH_INTERVAL_MS - (System.nanoTime() - lastFlushNs) / 1_000_000L
+                        if (waitMs <= 0L) null else receiveOrNull(waitMs)
                     }
-                    write(line)
+                    if (line != null) write(line)
+                    // Bounded staleness even under a constant stream of lines (a crash or a
+                    // process kill loses at most the last couple of seconds).
+                    if (dirty && System.nanoTime() - lastFlushNs >= FLUSH_INTERVAL_MS * 1_000_000L) flush()
                 }
             } catch (t: Throwable) {
                 if (t !is kotlinx.coroutines.CancellationException) Log.w(TAG, "Drive log writer stopped", t)
             } finally {
+                // Cancelled while still waiting for the previous writer: never write alongside it.
+                runCatching { withContext(NonCancellable) { previous?.join() } }
                 // Stopped: the last seconds of the drive are still queued. Plain file writes, so
                 // this runs to the end even though the coroutine is cancelled.
                 runCatching {
@@ -248,6 +297,12 @@ class DriveLogWriter(private val dir: File) {
                 runCatching { writer?.close() }
             }
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun receiveOrNull(timeoutMs: Long): String? = select<String?> {
+        queue.onReceive { it }
+        onTimeout(timeoutMs) { null }
     }
 
     fun enqueue(line: String) {

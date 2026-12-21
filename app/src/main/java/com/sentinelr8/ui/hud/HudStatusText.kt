@@ -1,7 +1,10 @@
 package com.sentinelr8.ui.hud
 
 import com.sentinelr8.domain.model.CrowdLinkState
+import com.sentinelr8.domain.model.DirectionSource
+import com.sentinelr8.domain.model.DistanceEstimate
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Health level for HUD status pills. */
 enum class PillLevel { OFF, OK, PENDING, ERROR }
@@ -15,19 +18,30 @@ object HudStatusText {
      * Uniden R8 pill. The bridge is off by default (Setup > Uniden R8), so "R8 OFF" is the normal
      * state for a car without the detector; it is shown dim, never as an error.
      */
+    /** "R8 LINKED • 12.4V" while linked and a voltage is known (experimental R8 voltage). */
+    fun withVoltage(state: PillState, volts: Double?): PillState =
+        if (volts == null || state.level != PillLevel.OK) state
+        else state.copy(label = state.label + " • " + String.format(Locale.US, "%.1fV", volts))
+
     fun r8Pill(enabled: Boolean, status: String): PillState {
         if (!enabled || status.equals("Off", ignoreCase = true) || status.equals("Idle", ignoreCase = true)) {
             return PillState("R8 OFF", PillLevel.OFF)
         }
-        val s = status.lowercase(Locale.US)
+        val s = status.trim().lowercase(Locale.US)
         return when {
-            s.startsWith("connected") || s.contains("live") -> PillState("R8 LINKED", PillLevel.OK)
-            s.startsWith("connecting") || s.startsWith("discovering") || s.startsWith("negotiating") ->
+            // Checked first: "Connecting <device name>..." carries the Bluetooth name, which must
+            // not be able to turn the pill green (a name containing "live") or red.
+            s.startsWith("connecting") || s.startsWith("reconnecting") ||
+                s.startsWith("discovering") || s.startsWith("negotiating") ->
                 PillState("R8 SEARCHING", PillLevel.PENDING)
+            s.startsWith("connected") || s.startsWith("live") -> PillState("R8 LINKED", PillLevel.OK)
             s.startsWith("pair your") -> PillState("R8 NOT PAIRED", PillLevel.ERROR)
             s.contains("permission") -> PillState("R8 NO PERMISSION", PillLevel.ERROR)
             s.contains("bluetooth off") -> PillState("R8 BT OFF", PillLevel.ERROR)
-            s.contains("error") || s.contains("failed") -> PillState("R8 ERROR", PillLevel.ERROR)
+            // "R8 service not found - retrying": the device answers but not as an R8 (wrong device
+            // or firmware). It keeps retrying, but SEARCHING would hide that it can never link.
+            s.contains("error") || s.contains("failed") || s.contains("not found") ->
+                PillState("R8 ERROR", PillLevel.ERROR)
             else -> PillState("R8 SEARCHING", PillLevel.PENDING)
         }
     }
@@ -59,6 +73,7 @@ object HudStatusText {
             s.contains("key") -> PillState("AIR KEY", PillLevel.ERROR)
             s.contains("offline") -> PillState("AIR OFFLINE", PillLevel.ERROR)
             s.contains("no gps") -> PillState("AIR NO GPS", PillLevel.PENDING)
+            s.contains("paused") -> PillState("AIR PAUSED", PillLevel.PENDING)
             s.contains("bad data") -> PillState("AIR ERR", PillLevel.ERROR)
             Regex("""ads-b \d{3}""").containsMatchIn(s) ->
                 PillState("AIR " + s.substringAfter("ads-b ").take(3), PillLevel.ERROR)
@@ -81,5 +96,65 @@ object HudStatusText {
         road?.trim()?.takeIf { it.isNotEmpty() }?.let { "ON: $it" }
 
     /** "LAST HEARD 12s" for a stale RF track. */
+    /** "PACING 1:35": how long a unit has been travelling with us. */
+    fun pacingLabel(pacingForMs: Long): String {
+        val s = (pacingForMs / 1000L).coerceAtLeast(0L)
+        return "PACING ${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+    }
+
     fun lastHeard(silentForMs: Long): String = "LAST HEARD ${(silentForMs / 1000L).coerceAtLeast(0L)}s"
+
+    /**
+     * Packet / scan counter for the narrow heartbeat pills: at most 4 characters ("987", "1.2k",
+     * "45k", "1.4M"). The BLE packet count is cumulative and passes a million on a long drive.
+     * Truncated, never rounded up ("9.9k", not "10.0k"), and locale-free digits.
+     */
+    fun compactCount(count: Long): String {
+        val c = count.coerceAtLeast(0L)
+        return when {
+            c < 1_000L -> c.toString()
+            c < 10_000L -> "${c / 1_000L}.${(c % 1_000L) / 100L}k"
+            c < 1_000_000L -> "${c / 1_000L}k"
+            c < 10_000_000L -> "${c / 1_000_000L}.${(c % 1_000_000L) / 100_000L}M"
+            else -> "${c / 1_000_000L}M"
+        }
+    }
+
+    /** Speed readout; a non-finite value (bad provider data) shows a dash instead of crashing the HUD. */
+    fun speedLabel(mph: Float): String =
+        if (mph.isFinite()) mph.roundToInt().coerceAtLeast(0).toString() else "—"
+
+    /** 8-point compass label for a heading in degrees (any range); a dash when not finite. */
+    fun cardinal(degrees: Float): String {
+        if (!degrees.isFinite()) return "—"
+        val normalized = ((degrees % 360f) + 360f) % 360f
+        return CARDINALS[(normalized / 45f).roundToInt() % 8]
+    }
+
+    /**
+     * Distance for a crowd / map entry that carries meters but no [DistanceEstimate]: the same
+     * "420 ft" / "1.2 mi" format as every other exact distance on the HUD.
+     */
+    fun exactDistanceLabel(meters: Double?): String? =
+        meters?.takeIf { it.isFinite() && it >= 0.0 }?.let {
+            DistanceEstimate(it, it, it, isExact = true, source = DirectionSource.EXACT_GPS).formatDisplay()
+        }
+
+    /**
+     * Unique LazyColumn keys for the feed. Ids are unique per source in normal operation, but one
+     * learned site can be projected twice (two clusters of the same MAC, both within range) with
+     * the same id, and a duplicate key crashes LazyColumn. Repeats get a "#n" suffix instead of
+     * being dropped, so both entries stay listed.
+     */
+    fun uniqueKeys(ids: List<String>): List<String> {
+        val used = HashSet<String>(ids.size * 2)
+        return ids.map { id ->
+            var key = id
+            var n = 1
+            while (!used.add(key)) key = "$id#${n++}"
+            key
+        }
+    }
+
+    private val CARDINALS = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 }

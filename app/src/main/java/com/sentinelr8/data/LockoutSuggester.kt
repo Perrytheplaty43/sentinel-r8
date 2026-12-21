@@ -2,6 +2,7 @@ package com.sentinelr8.data
 
 import com.sentinelr8.domain.model.LockoutEntry
 import com.sentinelr8.domain.model.SightingRecord
+import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.engine.location.GeoMath
 import java.util.TimeZone
 
@@ -21,6 +22,21 @@ data class LockoutSuggestion(
  */
 object LockoutSuggester {
 
+    /** A spot one device was seen at; the centroid is kept as running sums (no re-summing per record). */
+    private class Cluster {
+        val records = mutableListOf<SightingRecord>()
+        var sumLat = 0.0
+        var sumLng = 0.0
+        val lat: Double get() = sumLat / records.size
+        val lng: Double get() = sumLng / records.size
+
+        fun add(r: SightingRecord) {
+            records += r
+            sumLat += r.latitude!!
+            sumLng += r.longitude!!
+        }
+    }
+
     fun suggest(
         sightings: List<SightingRecord>,
         existingLockouts: List<LockoutEntry>,
@@ -30,21 +46,26 @@ object LockoutSuggester {
         timeZone: TimeZone = TimeZone.getDefault()
     ): List<LockoutSuggestion> {
         val suggestions = mutableListOf<LockoutSuggestion>()
-        val slow = sightings.filter { it.speedMph < maxSpeedMph && it.latitude != null && it.longitude != null }
+        val slow = sightings.filter {
+            it.speedMph < maxSpeedMph && it.latitude != null && it.longitude != null &&
+                // Only a radio of our own can be GPS-locked out (the HUD refuses crowd, R8, map and
+                // aircraft lockouts); older builds also logged those sources.
+                (it.source == SignalSource.BLE || it.source == SignalSource.WIFI)
+        }
 
         for ((mac, records) in slow.groupBy { it.macOrId.uppercase() }) {
-            val clusters = mutableListOf<MutableList<SightingRecord>>()
+            val clusters = mutableListOf<Cluster>()
             for (r in records.sortedBy { it.timestampMs }) {
                 val home = clusters.firstOrNull { c ->
-                    val (cLat, cLng) = centroid(c)
-                    GeoMath.distanceMeters(cLat, cLng, r.latitude!!, r.longitude!!) <= radiusMeters
+                    GeoMath.distanceMeters(c.lat, c.lng, r.latitude!!, r.longitude!!) <= radiusMeters
                 }
-                if (home != null) home += r else clusters += mutableListOf(r)
+                (home ?: Cluster().also { clusters += it }).add(r)
             }
             for (cluster in clusters) {
-                val days = cluster.map { localDay(it.timestampMs, timeZone) }.toSet().size
+                val days = cluster.records.mapTo(HashSet()) { localDay(it.timestampMs, timeZone) }.size
                 if (days < minDistinctDays) continue
-                val (lat, lng) = centroid(cluster)
+                val lat = cluster.lat
+                val lng = cluster.lng
                 val alreadyLocked = existingLockouts.any { l ->
                     l.macOrId.equals(mac, ignoreCase = true) &&
                         GeoMath.distanceMeters(lat, lng, l.latitude, l.longitude) <= maxOf(l.radiusMeters, radiusMeters)
@@ -52,19 +73,16 @@ object LockoutSuggester {
                 if (alreadyLocked) continue
                 suggestions += LockoutSuggestion(
                     macOrId = mac,
-                    label = cluster.last().label,
+                    label = cluster.records.last().label,
                     latitude = lat,
                     longitude = lng,
                     distinctDays = days,
-                    sightingCount = cluster.size
+                    sightingCount = cluster.records.size
                 )
             }
         }
         return suggestions.sortedByDescending { it.distinctDays }
     }
-
-    private fun centroid(records: List<SightingRecord>): Pair<Double, Double> =
-        records.sumOf { it.latitude!! } / records.size to records.sumOf { it.longitude!! } / records.size
 
     private fun localDay(timestampMs: Long, tz: TimeZone): Long =
         Math.floorDiv(timestampMs + tz.getOffset(timestampMs), 86_400_000L)

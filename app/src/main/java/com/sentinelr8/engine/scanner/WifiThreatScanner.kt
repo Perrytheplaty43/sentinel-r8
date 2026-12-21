@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Pure pacing policy for Wi-Fi scans so it can be unit tested.
@@ -89,6 +90,10 @@ class WifiThreatScanner(
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
+    /** Heat / power saving: never request scans closer together than this (0 = normal pacing). */
+    @Volatile
+    var minScanIntervalMs: Long = 0L
+
     private val _wifiThrottledDetected = MutableStateFlow(false)
     val wifiThrottledDetected: StateFlow<Boolean> = _wifiThrottledDetected.asStateFlow()
 
@@ -102,16 +107,28 @@ class WifiThreatScanner(
     private val wifiManager: WifiManager? =
         context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
 
-    private val pacer = WifiScanPacer()
     private var receiver: BroadcastReceiver? = null
     private var scanLoopJob: Job? = null
-    private var onObservationCallback: ((RawSignalObservation) -> Unit)? = null
+    @Volatile private var onObservationCallback: ((RawSignalObservation) -> Unit)? = null
 
     /** Optional raw tap for the "Capture Nearby Raw RF" diagnostic: every fresh scan result, verbatim. */
     @Volatile
     var rawSink: ((RawWifiRecord) -> Unit)? = null
 
-    /** BSSID -> last processed ScanResult.timestamp (µs since boot); de-duplicates re-deliveries. */
+    /**
+     * getScanResults() and startScan() are binder calls that wait for the system's Wi-Fi thread
+     * (up to seconds when it is busy), and a dense street returns hundreds of results with their
+     * information elements. Results are therefore read and parsed on this ordered worker, never
+     * on the main thread that draws the HUD.
+     */
+    private val worker = LosslessSerialWorker("SentinelWifiParse")
+    /** Coalesces broadcasts that arrive while a read is already queued. */
+    private val processQueued = AtomicBoolean(false)
+
+    /**
+     * BSSID -> last processed ScanResult.timestamp (µs since boot); de-duplicates re-deliveries.
+     * Touched only on [worker].
+     */
     private val lastProcessedTimestampUs = HashMap<String, Long>()
 
     fun hasRequiredPermissions(): Boolean {
@@ -126,7 +143,11 @@ class WifiThreatScanner(
         return fineLocation && wifiState
     }
 
-    /** All work (receiver, loop, result processing) runs on the main thread, so state needs no locks. */
+    /**
+     * Call start/stop on the main thread (the receiver runs there too). The scan-request loop
+     * runs on the IO dispatcher and result processing on [worker], whose order keeps the
+     * de-duplication map single-threaded.
+     */
     fun start(
         scope: CoroutineScope,
         onObservation: ((RawSignalObservation) -> Unit)? = null
@@ -145,8 +166,7 @@ class WifiThreatScanner(
         }
 
         onObservationCallback = onObservation
-        pacer.reset()
-        lastProcessedTimestampUs.clear()
+        worker.submit { lastProcessedTimestampUs.clear() }
         _wifiThrottledDetected.value = false
 
         val scanReceiver = object : BroadcastReceiver() {
@@ -155,7 +175,7 @@ class WifiThreatScanner(
                 if (intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false)) {
                     _scanCount.value = _scanCount.value + 1L
                 }
-                processScanResults()
+                requestProcessing()
             }
         }
 
@@ -169,14 +189,18 @@ class WifiThreatScanner(
         }
 
         _isScanning.value = true
-        processScanResults()
+        requestProcessing()
 
-        scanLoopJob = scope.launch(Dispatchers.Main) {
+        scanLoopJob = scope.launch(Dispatchers.IO) {
+            // One pacer per session: a cancelled loop still finishing a blocking startScan() can
+            // then never mix its outcome into the new session's pacing.
+            val pacer = WifiScanPacer()
             while (isActive && _isScanning.value) {
                 val accepted = triggerScan(manager)
+                if (!isActive) break
                 val nextDelay = pacer.onScanRequested(accepted, SystemClock.elapsedRealtime())
                 _wifiThrottledDetected.value = pacer.throttled
-                delay(nextDelay)
+                delay(maxOf(nextDelay, minScanIntervalMs))
             }
         }
 
@@ -197,8 +221,20 @@ class WifiThreatScanner(
             }
         }
         receiver = null
-        lastProcessedTimestampUs.clear()
-        _latestScanResults.value = emptyList()
+        // Queued behind any read still in flight, so nothing it publishes outlives the stop.
+        worker.submit {
+            lastProcessedTimestampUs.clear()
+            _latestScanResults.value = emptyList()
+        }
+    }
+
+    private fun requestProcessing() {
+        if (processQueued.compareAndSet(false, true)) {
+            worker.submit {
+                processQueued.set(false)
+                if (_isScanning.value) processScanResults()
+            }
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -259,7 +295,8 @@ class WifiThreatScanner(
 
         if (lastProcessedTimestampUs.size > DEDUPE_MAP_LIMIT) {
             val cutoffUs = nowElapsedUs - DEDUPE_RETENTION_US
-            lastProcessedTimestampUs.entries.removeAll { it.value in 1 until cutoffUs }
+            // Entries with an unknown (0) timestamp go too, or they would never leave the map.
+            lastProcessedTimestampUs.entries.removeAll { it.value < cutoffUs }
         }
     }
 
@@ -290,13 +327,11 @@ class WifiThreatScanner(
 
     @Suppress("DEPRECATION")
     private fun extractSsid(sr: ScanResult): String? {
-        val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            sr.wifiSsid?.toString()?.trim('"')?.takeIf { it.isNotBlank() }
-                ?: sr.SSID?.takeIf { it.isNotBlank() }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            cleanSsid(sr.wifiSsid?.toString()?.trim('"')) ?: cleanSsid(sr.SSID)
         } else {
-            sr.SSID?.takeIf { it.isNotBlank() }
+            cleanSsid(sr.SSID)
         }
-        return raw?.takeUnless { it.equals("<unknown ssid>", ignoreCase = true) }
     }
 
     private fun extractTxPowerDbm(sr: ScanResult): Int? {
@@ -323,6 +358,18 @@ class WifiThreatScanner(
         const val MAX_SCAN_RESULT_AGE_MS = 45_000L
         private const val DEDUPE_MAP_LIMIT = 2_000
         private const val DEDUPE_RETENTION_US = 5L * 60L * 1_000_000L
+
+        /**
+         * Null for a hidden network. Besides an empty SSID that includes one made only of NUL
+         * bytes (APs that hide their name by zeroing it): since Android 13 that can decode as a
+         * string of NUL characters rather than "", which would otherwise read as a named fleet
+         * router instead of a hidden one.
+         */
+        fun cleanSsid(raw: String?): String? {
+            if (raw == null || raw.all { it.isWhitespace() || it.isISOControl() }) return null
+            if (raw.equals("<unknown ssid>", ignoreCase = true)) return null
+            return raw
+        }
 
         /** ScanResult.timestamp is µs since boot (elapsedRealtime); returns age in ms, 0 if unknown. */
         fun scanResultAgeMs(nowElapsedUs: Long, resultTimestampUs: Long): Long =

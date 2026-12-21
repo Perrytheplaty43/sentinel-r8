@@ -65,18 +65,55 @@ object RoadNameNormalizer {
         "TERRACE" to "TER",
         "HIGHWAY" to "HWY",
         "FREEWAY" to "FWY",
-        "EXPRESSWAY" to "EXPY",
-        "ROUTE" to "RTE"
+        "EXPRESSWAY" to "EXPY", "EXPWY" to "EXPY", "EXPRESSWY" to "EXPY",
+        "FRWY" to "FWY",
+        "ROUTE" to "RTE",
+        "TRAIL" to "TRL",
+        "TURNPIKE" to "TPKE", "TPK" to "TPKE",
+        "SQUARE" to "SQ",
+        "PLAZA" to "PLZ",
+        "CROSSING" to "XING",
+        "CAUSEWAY" to "CSWY",
+        "ALLEY" to "ALY",
+        "CRESCENT" to "CRES",
+        "BYPASS" to "BYP",
+        "EXTENSION" to "EXT",
+        "CENTER" to "CTR",
+        "HEIGHTS" to "HTS"
     )
+
+    /** Name words that are abbreviated inconsistently ("Saint Johns Rd" = "St Johns Rd"); never the last word. */
+    private val NAME_WORDS: Map<String, String> = mapOf("SAINT" to "ST", "MOUNT" to "MT", "FORT" to "FT")
+
+    /** Spelled-out ordinals ("First Ave" = "1st Ave"). */
+    private val ORDINAL_WORDS: Map<String, String> = mapOf(
+        "FIRST" to "1ST", "SECOND" to "2ND", "THIRD" to "3RD", "FOURTH" to "4TH", "FIFTH" to "5TH",
+        "SIXTH" to "6TH", "SEVENTH" to "7TH", "EIGHTH" to "8TH", "NINTH" to "9TH", "TENTH" to "10TH",
+        "ELEVENTH" to "11TH", "TWELFTH" to "12TH"
+    )
+
+    private val QUADRANT_ABBREVS: Set<String> = setOf("N", "S", "E", "W", "NE", "NW", "SE", "SW")
+
+    /** Canonical street types, for telling "Main" (type missing) from "Main Ave" (another road). */
+    private val STREET_TYPES: Set<String> = STREET_SUFFIXES.values.toSet() - "RTE"
 
     private val QUADRANTS: Map<String, String> = mapOf(
         "NORTHEAST" to "NE", "NORTHWEST" to "NW", "SOUTHEAST" to "SE", "SOUTHWEST" to "SW",
         "NORTH" to "N", "SOUTH" to "S", "EAST" to "E", "WEST" to "W"
     )
 
-    /** Western-state route prefixes (postal code or name): all canonicalize to SR-n. */
+    /**
+     * State route prefixes (postal code or name): all canonicalize to SR-n. Nebraska's postal code
+     * is left out on purpose: "NE 8 St" is a Seattle-style quadrant street, not Nebraska 8.
+     */
     private const val WESTERN_STATES =
-        "WA|WASHINGTON|OR|OREGON|CA|CALIF|CALIFORNIA|ID|IDAHO|NV|NEVADA|AZ|ARIZONA|UT|UTAH|MT|MONTANA|WY|WYOMING"
+        "WA|WASHINGTON|OR|OREGON|CA|CALIF|CALIFORNIA|ID|IDAHO|NV|NEVADA|AZ|ARIZONA|UT|UTAH|MT|MONTANA|WY|WYOMING|" +
+            "AK|ALASKA|AL|ALABAMA|AR|ARKANSAS|CO|COLORADO|CT|CONNECTICUT|DE|DELAWARE|DC|FL|FLORIDA|GA|GEORGIA|" +
+            "HI|HAWAII|IA|IOWA|IL|ILLINOIS|IN|INDIANA|KS|KANSAS|KY|KENTUCKY|LA|LOUISIANA|MA|MASSACHUSETTS|" +
+            "MD|MARYLAND|ME|MAINE|MI|MICHIGAN|MN|MINNESOTA|MO|MISSOURI|MS|MISSISSIPPI|NC|NORTH\\s+CAROLINA|" +
+            "ND|NORTH\\s+DAKOTA|NEBRASKA|NH|NEW\\s+HAMPSHIRE|NJ|NEW\\s+JERSEY|NM|NEW\\s+MEXICO|NY|NEW\\s+YORK|" +
+            "OH|OHIO|OK|OKLAHOMA|PA|PENNSYLVANIA|RI|RHODE\\s+ISLAND|SC|SOUTH\\s+CAROLINA|SD|SOUTH\\s+DAKOTA|" +
+            "TN|TENNESSEE|TX|TEXAS|VA|VIRGINIA|VT|VERMONT|WI|WISCONSIN|WV|WEST\\s+VIRGINIA"
 
     // Number with an optional attached letter ("I-405N", "SR-14B") and the rest of the name.
     private const val NUM = """0*(\d{1,4})([A-Z])?(?:\s+(.*))?"""
@@ -84,11 +121,15 @@ object RoadNameNormalizer {
     private val INTERSTATE = Regex("""^(?:INTERSTATE(?:\s+(?:HIGHWAY|HWY|ROUTE|RTE))?|I)\s*-?\s*$NUM$""")
     private val US_HIGHWAY = Regex("""^(?:US|U\s+S|UNITED\s+STATES)\s*(?:HIGHWAY|HWY|ROUTE|RTE|RT)?\s*-?\s*$NUM$""")
     private val STATE_ROUTE = Regex(
-        """^(?:(?:$WESTERN_STATES)\s+)?(?:STATE\s+(?:ROUTE|HIGHWAY|HWY|RTE|RT|ROAD)|SR|SH)\s*-?\s*$NUM$"""
+        """^(?:(?:$WESTERN_STATES)\s+)?(?:STATE\s+(?:ROUTE|HIGHWAY|HWY|RTE|RT|ROAD|RD)|SR|SH)\s*-?\s*$NUM$"""
     )
     private val STATE_PREFIX_ROUTE = Regex("""^(?:$WESTERN_STATES)\s*-?\s*(?:HIGHWAY|HWY|ROUTE|RTE)?\s*-?\s*$NUM$""")
-    private val GENERIC_HIGHWAY = Regex("""^(?:HIGHWAY|HWY|ROUTE|RTE)\s*-?\s*$NUM$""")
+    private val GENERIC_HIGHWAY = Regex("""^(?:HIGHWAY|HWY|ROUTE|RTE|RT)\s*-?\s*$NUM$""")
     private val EXIT_PREFIX = Regex("""^EXIT\s+\w+\s*:\s*""")
+    private val APOSTROPHES = Regex("""['\u2019`]""")
+    private val NON_NAME_CHARS = Regex("""[^A-Z0-9\s:-]""")
+    private val WHITESPACE = Regex("""\s+""")
+    private val NUMBER_ORDINAL = Regex("""^(\d+)(?:ST|ND|RD|TH)$""")
 
     /** Null for blank input. A string can hold several names ("I-5 N / US-101 N"): see [normalizeAll]. */
     fun normalize(raw: String?): NormalizedRoad? = normalizeAll(raw).firstOrNull()
@@ -102,8 +143,10 @@ object RoadNameNormalizer {
     private fun normalizeSingle(part: String): NormalizedRoad? {
         var s = part.uppercase(Locale.US)
             .replace(".", "")
-            .replace(Regex("""[^A-Z0-9\s:-]"""), " ")
-            .replace(Regex("""\s+"""), " ")
+            // "O'Brien Dr" = "OBrien Dr", not "O Brien Dr".
+            .replace(APOSTROPHES, "")
+            .replace(NON_NAME_CHARS, " ")
+            .replace(WHITESPACE, " ")
             .trim()
         s = s.replace(EXIT_PREFIX, "").removePrefix("TO ").trim()
         if (s.isEmpty() || s == "-") return null
@@ -153,10 +196,42 @@ object RoadNameNormalizer {
         if (tokens.isEmpty()) return null
         val mapped = tokens.mapIndexed { i, t ->
             QUADRANTS[t]
+                ?: ORDINAL_WORDS[t]
+                ?: (if (i < tokens.size - 1) NAME_WORDS[t] else null)
                 // A lone word ("Way", "Drive") is a name, not a suffix.
                 ?: if (tokens.size > 1 && i > 0) STREET_SUFFIXES[t] ?: t else t
         }
         return NormalizedRoad(key = mapped.joinToString(" "), roadClass = RoadClass.LOCAL)
+    }
+
+    /**
+     * Two local names that differ only in a quadrant ("N Main St" / "Main St", "N 45th St" /
+     * "NE 45th St", "Aurora Ave N" / "N Aurora Ave"), an ordinal ending ("116 St" / "116th St") or a
+     * missing street type ("Main" / "Main St") may well be the same street, but are not known to
+     * be: [compareRoads] calls them UNKNOWN rather than DIFFERENT_ROAD, so they are never muted on
+     * the name alone. Different types ("Main St" / "Main Ave") or numbers ("1st" / "11th") still
+     * differ.
+     */
+    private fun looselySameLocal(a: NormalizedRoad, b: NormalizedRoad): Boolean {
+        if (a.roadClass != RoadClass.LOCAL || b.roadClass != RoadClass.LOCAL) return false
+        val ta = looseTokens(a.key)
+        val tb = looseTokens(b.key)
+        if (ta.isEmpty() || tb.isEmpty()) return false
+        if (ta == tb) return true
+        val aTyped = ta.size > 1 && ta.last() in STREET_TYPES
+        val bTyped = tb.size > 1 && tb.last() in STREET_TYPES
+        if (aTyped == bTyped) return false
+        return (if (aTyped) ta.dropLast(1) else ta) == (if (bTyped) tb.dropLast(1) else tb)
+    }
+
+    private fun looseTokens(key: String): List<String> {
+        val all = key.split(' ').filter { it.isNotEmpty() }
+        val t = all.toMutableList()
+        while (t.size > 1 && t.first() in QUADRANT_ABBREVS) t.removeAt(0)
+        while (t.size > 1 && t.last() in QUADRANT_ABBREVS) t.removeAt(t.lastIndex)
+        // A letter that is the street's name ("N St", "E St" in lettered grids) is kept.
+        val core = if (t.all { it in STREET_TYPES }) all else t
+        return core.map { NUMBER_ORDINAL.matchEntire(it)?.groupValues?.get(1) ?: it }
     }
 
     /**
@@ -202,7 +277,8 @@ object RoadNameNormalizer {
             val freewayGuess = speedMph >= FREEWAY_SPEED_MPH &&
                 current.all { it.roadClass == RoadClass.LOCAL } &&
                 alert.any { it.roadClass == RoadClass.INTERSTATE }
-            return if (ambiguous || freewayGuess) RoadMatchResult.UNKNOWN else RoadMatchResult.DIFFERENT_ROAD
+            val looselySame = current.any { c -> alert.any { a -> looselySameLocal(c, a) } }
+            return if (ambiguous || freewayGuess || looselySame) RoadMatchResult.UNKNOWN else RoadMatchResult.DIFFERENT_ROAD
         }
 
         val (c, a) = match

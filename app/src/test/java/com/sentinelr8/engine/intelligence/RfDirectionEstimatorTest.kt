@@ -589,6 +589,100 @@ class RfDirectionEstimatorTest {
         assertEquals(RelativeDirection.UNKNOWN, est.relative)
     }
 
+    // ---------------------------------------------------------------------------------------------
+    // Audit regressions
+    // ---------------------------------------------------------------------------------------------
+
+    private fun wifi(tsMs: Long, rssi: Int) = RfSample(tsMs, rssi, null, null, 27f, 0f, true)
+
+    @Test
+    fun threeSampleFitIsALineNotAZeroResidualParabola() {
+        // A parabola through 3 points has no residual dof; its SE would sit on the 0.35 dB floor.
+        val three = listOf(wifi(0, -80), wifi(3_500, -71), wifi(7_000, -76))
+        val fit = RfDirectionEstimator.fitWeightedQuadratic(three, 18.0)!!
+        assertEquals(0.0, fit.c2, 0.0)
+        assertFalse(fit.seC2.isFinite())
+        assertTrue("residual from 1 dof, not a perfect fit", fit.residualStd > 0.0)
+        // Four samples do get the quadratic.
+        val four = three + wifi(10_500, -70)
+        assertTrue(RfDirectionEstimator.fitWeightedQuadratic(four, 18.0)!!.seC2.isFinite())
+    }
+
+    @Test
+    fun dualBandRouterNeedsThreeScansNotThreeSamples() {
+        // Both radios of one router report from each scan (offset-corrected, ~0.3 s apart). Two scans
+        // = 4 samples but only a 2-point line: no direction (README "3+ scans").
+        val twoScans = listOf(wifi(0, -86), wifi(300, -85), wifi(4_500, -76), wifi(4_800, -75))
+        assertEquals(2, RfDirectionEstimator.wifiScanCount(twoScans, 18.0))
+        assertEquals(2, RfDirectionEstimator.fitWeightedQuadratic(twoScans, 18.0)!!.scanCount)
+        val est2 = RfDirectionEstimator.estimateDirection(
+            twoScans, ThreatCategory.MOBILE_PATROL_ROUTER, SignalSource.WIFI, 60f, true, 4_800L
+        )
+        assertEquals(RelativeDirection.UNKNOWN, est2.relative)
+
+        // A third scan continuing the rise is a direction.
+        val threeScans = twoScans + listOf(wifi(9_000, -68), wifi(9_300, -67))
+        assertEquals(3, RfDirectionEstimator.wifiScanCount(threeScans, 18.0))
+        val est3 = RfDirectionEstimator.estimateDirection(
+            threeScans, ThreatCategory.MOBILE_PATROL_ROUTER, SignalSource.WIFI, 60f, true, 9_300L
+        )
+        assertEquals(RelativeDirection.AHEAD, est3.relative)
+        assertTrue(est3.confidence < 0.65f)
+    }
+
+    @Test
+    fun wifiDensityCountsScansSoSiblingRadiosDoNotFailIt() {
+        // Median raw interval is the 0.3 s sibling gap, which "expects" 37 samples in 10.8 s.
+        val dual = (0 until 4).flatMap { k -> listOf(wifi(k * 3_500L, -70), wifi(k * 3_500L + 300L, -71)) }
+        assertFalse(RfDirectionEstimator.windowDensityOk(dual, 18.0))
+        assertTrue(RfDirectionEstimator.windowDensityOk(dual, 18.0, mergeGapMs = 1_000L))
+        // Merging never rescues a genuinely sparse window: one scan in the last 18 s of a dense track.
+        val gappy = (0 until 10).map { k -> wifi(k * 3_500L, -70) } + wifi(60_000L, -70)
+        assertFalse(RfDirectionEstimator.windowDensityOk(gappy, 18.0, mergeGapMs = 1_000L))
+    }
+
+    @Test
+    fun sparseWifiWidensWhenTheShortWindowSpansUnderFourSeconds() {
+        // Old history spans the rise; the newest 18 s hold three results within 3 s, which used to
+        // block the 30 s fallback (count >= 3 but span < 4 s).
+        val samples = listOf(wifi(0, -88), wifi(5_000, -84), wifi(22_000, -77), wifi(23_500, -76), wifi(25_000, -74))
+        val est = RfDirectionEstimator.estimateDirection(
+            samples, ThreatCategory.MOBILE_PATROL_ROUTER, SignalSource.WIFI, 60f, true, 25_000L
+        )
+        assertEquals(RelativeDirection.AHEAD, est.relative)
+    }
+
+    @Test
+    fun rttBesideNeedsATrueFtmRangeAndFixedSitesNeverPace() {
+        val sparse = listOf(RfSample(1_000L, -72, null, null, 25f, 0f, true), RfSample(2_000L, -71, null, null, 25f, 0f, true))
+        val mc = RttVelocitySample(closingVelocityMps = 0.3, rawDistanceMeters = 12.0, isTrue80211mc = true, timestampMs = 2_500L)
+        fun dir(cat: ThreatCategory, s: RttVelocitySample) = RfDirectionEstimator.estimateDirection(
+            sparse, cat, SignalSource.WIFI, 60f, true, 3_000L, s
+        ).relative
+
+        assertEquals(RelativeDirection.BESIDE, dir(ThreatCategory.MOBILE_PATROL_ROUTER, mc))
+        // One-sided range: 12 m is offset by the AP turnaround and proves nothing about "beside".
+        val oneSided = mc.copy(isTrue80211mc = false)
+        assertEquals(RelativeDirection.PACING, dir(ThreatCategory.MOBILE_PATROL_ROUTER, oneSided))
+        // A fixed site cannot pace us.
+        assertEquals(RelativeDirection.UNKNOWN, dir(ThreatCategory.FIXED_ALPR, oneSided))
+        assertEquals(RelativeDirection.BESIDE, dir(ThreatCategory.FIXED_ALPR, mc))
+    }
+
+    @Test
+    fun kinematicRangeScaleNeedsTheSameEvidenceAsTheClassifier() {
+        // A 3-scan Wi-Fi fit's t1 is meaningless; it must not turn the NEAR/100-300 ft/FAR band into "~N ft".
+        val thin = QuadraticFit(c0 = -75.0, c1 = 3.0, c2 = 0.0, seC1 = 0.2, t1 = 15.0, residualStd = 0.0, sampleCount = 3, spanSec = 7.0)
+        fun dist(fit: QuadraticFit) = RfDirectionEstimator.estimateDistance(
+            smoothedRssi = -75.0, category = ThreatCategory.FIXED_ALPR, source = SignalSource.WIFI,
+            frequencyMhz = 2437, speedMph = 45f, gpsFresh = true, fit = fit
+        )
+        assertTrue(dist(thin).coarse)
+        // Two scans of a dual-band AP: 4 samples, 2 scans.
+        assertTrue(dist(thin.copy(sampleCount = 4, scanCount = 2)).coarse)
+        assertFalse(dist(thin.copy(sampleCount = 5, scanCount = 5)).coarse)
+    }
+
     private companion object {
         const val BASE_LAT = 37.7749
         const val BASE_LNG = -122.4194

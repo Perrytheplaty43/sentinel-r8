@@ -50,6 +50,18 @@ class WifiRttRangingEngine(
     private val rttHistory = HashMap<String, ArrayDeque<RttRangePoint>>()
     private var rangingJob: Job? = null
 
+    // Request pacing (ranging loop thread + callback executor thread), guarded by requestLock.
+    private val requestLock = Any()
+    /** Id of the newest request; callbacks of older (timed-out or pre-stop) requests are ignored. */
+    private var currentRequestId = 0L
+    /** elapsedRealtime when [currentRequestId] was issued, 0 when no request is outstanding. */
+    private var inFlightSinceMs = 0L
+    private var consecutiveFailures = 0
+    /** elapsedRealtime before which no new request is sent (failure backoff). */
+    private var nextAttemptElapsedMs = 0L
+    /** Target BSSIDs of the last request; a new set resets the backoff. Loop thread only. */
+    private var lastTargetKey: Set<String> = emptySet()
+
     fun hasRequiredPermissions(): Boolean {
         val fineLocation = ContextCompat.checkSelfPermission(
             appContext,
@@ -72,13 +84,18 @@ class WifiRttRangingEngine(
         return fineLocation && wifiState && changeWifi && nearbyWifi
     }
 
+    @Synchronized
     fun start(
         scope: CoroutineScope,
         scanResultsFlow: StateFlow<List<ScanResult>>,
         activeThreatBssidsProvider: () -> Set<String>,
         onVelocity: (String, RttVelocitySample) -> Unit
     ): Boolean {
-        if (_isRunning.value) return true
+        // A loop whose scope was cancelled underneath it must not leave the engine "running" forever.
+        if (_isRunning.value && rangingJob?.isActive == true) return true
+        rangingJob?.cancel()
+        rangingJob = null
+        _isRunning.value = false
         if (!isSupported(appContext)) {
             Log.i(TAG, "Wi-Fi RTT not supported on this device")
             return false
@@ -89,16 +106,30 @@ class WifiRttRangingEngine(
             return false
         }
 
+        resetRequestState()
         _isRunning.value = true
         rangingJob = scope.launch(Dispatchers.Default) {
+            lastTargetKey = emptySet()
             while (isActive && _isRunning.value) {
                 try {
                     if (manager.isAvailable && hasRequiredPermissions()) {
                         val activeBssids = activeThreatBssidsProvider()
                         if (activeBssids.isNotEmpty()) {
-                            val targets = selectTargets(scanResultsFlow.value, activeBssids)
+                            val nowElapsedMs = SystemClock.elapsedRealtime()
+                            val targets = selectTargets(scanResultsFlow.value, activeBssids, nowElapsedMs)
                             if (targets.isNotEmpty()) {
-                                requestRanging(manager, targets, onVelocity)
+                                val key = targets.mapNotNullTo(HashSet()) { it.BSSID?.uppercase(Locale.US) }
+                                if (key != lastTargetKey) {
+                                    lastTargetKey = key
+                                    synchronized(requestLock) {
+                                        consecutiveFailures = 0
+                                        nextAttemptElapsedMs = 0L
+                                    }
+                                }
+                                val requestId = claimRequestSlot(nowElapsedMs)
+                                if (requestId != null) {
+                                    requestRanging(manager, targets, requestId, onVelocity)
+                                }
                             }
                         }
                     }
@@ -113,38 +144,107 @@ class WifiRttRangingEngine(
         return true
     }
 
+    @Synchronized
     fun stop() {
         _isRunning.value = false
         rangingJob?.cancel()
         rangingJob = null
+        resetRequestState()
         synchronized(historyLock) {
             rttHistory.clear()
         }
     }
 
+    /** Forgets any outstanding request (its late callback is then ignored) and the failure backoff. */
+    private fun resetRequestState() {
+        synchronized(requestLock) {
+            currentRequestId++
+            inFlightSinceMs = 0L
+            consecutiveFailures = 0
+            nextAttemptElapsedMs = 0L
+        }
+    }
+
+    /**
+     * Returns a new request id when a request may be sent now, else null: at most one request is
+     * outstanding (the framework queues per-app requests and rejects the overflow, so a slow
+     * radio would otherwise accumulate a backlog every 2 s), and repeated failures back off.
+     */
+    private fun claimRequestSlot(nowElapsedMs: Long): Long? {
+        synchronized(requestLock) {
+            if (inFlightSinceMs != 0L && nowElapsedMs - inFlightSinceMs < IN_FLIGHT_TIMEOUT_MS) return null
+            if (nowElapsedMs < nextAttemptElapsedMs) return null
+            currentRequestId++
+            inFlightSinceMs = nowElapsedMs.coerceAtLeast(1L)
+            return currentRequestId
+        }
+    }
+
+    /** Records the outcome of request [requestId]; ignores requests that are no longer current. */
+    private fun finishRequest(requestId: Long, success: Boolean) {
+        synchronized(requestLock) {
+            if (requestId != currentRequestId) return
+            inFlightSinceMs = 0L
+            if (success) {
+                consecutiveFailures = 0
+                nextAttemptElapsedMs = 0L
+            } else {
+                consecutiveFailures = (consecutiveFailures + 1).coerceAtMost(MAX_BACKOFF_STEPS + 1)
+                nextAttemptElapsedMs = if (consecutiveFailures < 2) {
+                    0L
+                } else {
+                    // 2 failures in a row: 4 s, then 8 s, then 16 s between attempts.
+                    SystemClock.elapsedRealtime() + (RANGING_INTERVAL_MS shl (consecutiveFailures - 1).coerceAtMost(MAX_BACKOFF_STEPS))
+                }
+            }
+        }
+    }
+
     private fun selectTargets(
         scanResults: List<ScanResult>,
-        activeBssids: Set<String>
+        activeBssids: Set<String>,
+        nowElapsedMs: Long
     ): List<ScanResult> {
         val seen = HashSet<String>()
+        val nowElapsedUs = nowElapsedMs * 1_000L
         return scanResults
             .asSequence()
             .filter { sr ->
                 val bssid = sr.BSSID?.uppercase(Locale.US) ?: return@filter false
-                bssid in activeBssids && seen.add(bssid)
+                // A cached result for an AP that has since gone out of range only burns radio time
+                // (and fails): same freshness bar as the Wi-Fi scanner applies to observations.
+                bssid in activeBssids &&
+                    WifiThreatScanner.scanResultAgeMs(nowElapsedUs, sr.timestamp) <= WifiThreatScanner.MAX_SCAN_RESULT_AGE_MS &&
+                    seen.add(bssid)
             }
             .sortedByDescending { it.level }
             .take(MAX_TARGETS_PER_REQUEST)
             .toList()
     }
 
-    @SuppressLint("MissingPermission", "NewApi")
     private fun requestRanging(
         manager: WifiRttManager,
         targets: List<ScanResult>,
+        requestId: Long,
         onVelocity: (String, RttVelocitySample) -> Unit
     ) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        var started = false
+        try {
+            started = startRangingRequest(manager, targets, requestId, onVelocity)
+        } finally {
+            // Nothing was sent: release the slot (counts as a failure so a bad target set backs off).
+            if (!started) finishRequest(requestId, success = false)
+        }
+    }
+
+    @SuppressLint("MissingPermission", "NewApi")
+    private fun startRangingRequest(
+        manager: WifiRttManager,
+        targets: List<ScanResult>,
+        requestId: Long,
+        onVelocity: (String, RttVelocitySample) -> Unit
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
         val builder = RangingRequest.Builder()
         var added = 0
         for (sr in targets) {
@@ -159,47 +259,59 @@ class WifiRttRangingEngine(
                 Log.d(TAG, "Unable to add AP ${sr.BSSID} to RTT request", t)
             }
         }
-        if (added == 0) return
+        if (added == 0) return false
 
         val request = try {
             builder.build()
         } catch (t: Throwable) {
             Log.d(TAG, "Failed to build RangingRequest", t)
-            return
+            return false
         }
 
-        try {
+        return try {
             manager.startRanging(
                 request,
                 callbackExecutor,
                 object : RangingResultCallback() {
                     override fun onRangingFailure(code: Int) {
                         Log.d(TAG, "Wi-Fi RTT ranging failed (code=$code)")
+                        finishRequest(requestId, success = false)
                     }
 
                     override fun onRangingResults(results: List<RangingResult>) {
-                        handleRangingResults(results, onVelocity)
+                        var anySuccess = false
+                        try {
+                            anySuccess = handleRangingResults(results, onVelocity)
+                        } finally {
+                            finishRequest(requestId, anySuccess)
+                        }
                     }
                 }
             )
+            true
         } catch (se: SecurityException) {
             Log.w(TAG, "SecurityException calling WifiRttManager.startRanging", se)
+            false
         } catch (t: Throwable) {
             Log.w(TAG, "Error calling WifiRttManager.startRanging", t)
+            false
         }
     }
 
+    /** Returns true when at least one target was ranged successfully. */
     @SuppressLint("NewApi")
     private fun handleRangingResults(
         results: List<RangingResult>,
         onVelocity: (String, RttVelocitySample) -> Unit
-    ) {
-        if (!_isRunning.value) return
+    ): Boolean {
+        if (!_isRunning.value) return false
         val nowWallMs = System.currentTimeMillis()
         val nowElapsedMs = SystemClock.elapsedRealtime()
+        var anySuccess = false
         for (res in results) {
             try {
                 if (res.status != RangingResult.STATUS_SUCCESS) continue
+                anySuccess = true
                 val bssid = res.macAddress?.toString()?.uppercase(Locale.US)?.takeIf { it.isNotBlank() } ?: continue
                 val distanceMm = res.distanceMm
                 if (distanceMm < 0 || distanceMm > MAX_VALID_DISTANCE_MM) continue
@@ -224,6 +336,7 @@ class WifiRttRangingEngine(
                 Log.d(TAG, "Skipping RTT result", t)
             }
         }
+        return anySuccess
     }
 
     private fun pruneHistoryLocked(nowElapsedMs: Long) {
@@ -250,6 +363,10 @@ class WifiRttRangingEngine(
         private const val MAX_TARGETS_PER_REQUEST = 4
         private const val MAX_VALID_DISTANCE_MM = 500_000
         private const val MAX_DISTANCE_STDDEV_MM = 8_000
+        /** A request with no callback after this long is presumed lost and no longer blocks the next. */
+        private const val IN_FLIGHT_TIMEOUT_MS = 10_000L
+        /** Backoff doubles from 4 s up to RANGING_INTERVAL_MS shl MAX_BACKOFF_STEPS = 16 s. */
+        private const val MAX_BACKOFF_STEPS = 3
 
         fun isSupported(context: Context): Boolean {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
@@ -294,8 +411,10 @@ object RttVelocityMath {
 
     fun closingVelocity(points: List<RttRangePoint>, isTrue80211mc: Boolean, wallNowMs: Long): RttVelocitySample? {
         if (points.size < 2) return null
-        val newest = points.last()
-        val window = points.filter { newest.elapsedMs - it.elapsedMs in 0..WINDOW_MS }.takeLast(MAX_POINTS)
+        // Time order is not guaranteed (a result without a radio timestamp is stamped on arrival).
+        val ordered = points.sortedBy { it.elapsedMs }
+        val newest = ordered.last()
+        val window = ordered.filter { newest.elapsedMs - it.elapsedMs in 0..WINDOW_MS }.takeLast(MAX_POINTS)
         // Non-mc ranging is much noisier: require three points before differentiating it.
         val minPoints = if (isTrue80211mc) 2 else 3
         if (window.size < minPoints) return null

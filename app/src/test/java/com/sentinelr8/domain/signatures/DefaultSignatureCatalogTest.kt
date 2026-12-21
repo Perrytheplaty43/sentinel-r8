@@ -620,7 +620,8 @@ class DefaultSignatureCatalogTest {
         assertEquals(ids.size, ids.toSet().size)
         assertEquals(ids.toSet(), DefaultSignatureCatalog.defaultRuleIds)
         defaultRules.forEach { rule ->
-            rule.ssidOrNameRegex?.let { assertNull("${rule.id}: ${SignatureMatcher.validateRegex(it)}", SignatureMatcher.validateRegex(it)) }
+            // Built-ins must compile; the conservative nested-repetition check is for user input only.
+            rule.ssidOrNameRegex?.let { assertNull(rule.id, runCatching { Regex(it) }.exceptionOrNull()) }
         }
     }
 
@@ -666,5 +667,29 @@ class DefaultSignatureCatalogTest {
             assertNotNull("Should match before mute: ${obs.nameOrSsid}", SignatureMatcher.matchDetailed(obs, defaultRules))
             assertNull("Should suppress after mute: ${obs.nameOrSsid}", SignatureMatcher.matchDetailed(obs, defaultRules, muted))
         }
+    }
+
+    @Test
+    fun nestedUnboundedRepetitionIsRejectedButOrdinaryPatternsPass() {
+        listOf("(a+)+$", "(a*)*", "^(x|y+)*z", "((ab)+)+", "(\\w+){2,}", "([a-z]+)*\\d").forEach {
+            assertNotNull("should reject $it", SignatureMatcher.validateRegex(it))
+        }
+        listOf(
+            "(?i)^unit[-_ ]?[0-9]+$", "(ab)+", "(a+)?", "(a+){2}", "\\(a+\\)+", "[(a+)]+",
+            "(?i)(patrol|sheriff)[ -]?\\d+", "^(IBR900|R920)-[0-9a-f]{3}$"
+        ).forEach { assertNull("should accept $it", SignatureMatcher.validateRegex(it)) }
+    }
+
+    @Test
+    fun aSavedCustomRuleWithNestedRepetitionIsNotRunButTheSamePatternBuiltInWould() {
+        fun rule(custom: Boolean) = SignatureRule(
+            id = if (custom) "custom_nested" else "builtin_like", label = "Nested", vendor = "Test",
+            category = ThreatCategory.CUSTOM, baseConfidence = ConfidenceLevel.MEDIUM,
+            ssidOrNameRegex = "^(unit-[0-9]+)+$", allowedSources = setOf(SignalSource.WIFI), isCustom = custom
+        )
+        val obs = RawSignalObservation(macOrId = "02:11:22:33:44:55", nameOrSsid = "unit-12", rssi = -60,
+            source = SignalSource.WIFI, timestampMs = 1L)
+        assertNull(SignatureMatcher.match(obs, listOf(rule(custom = true))))
+        assertEquals("builtin_like", SignatureMatcher.match(obs, listOf(rule(custom = false)))?.id)
     }
 }

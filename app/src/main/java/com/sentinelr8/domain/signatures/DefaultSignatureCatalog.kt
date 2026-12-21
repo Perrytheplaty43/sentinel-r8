@@ -163,8 +163,9 @@ object DefaultSignatureCatalog {
             baseConfidence = ConfidenceLevel.MEDIUM,
             ouiPrefixes = listOf("00:30:44", "00:E0:1C"),
             // Cradlepoint default SSIDs are "<model>-<last 3 MAC hex>", e.g. IBR900-a1b, R1900-5G-c3d,
-            // and the 5 GHz radio appends "-5g" (e.g. "R920-a1b-5g").
-            ssidOrNameRegex = "(?i)^(cradlepoint.*|cp[-_][0-9a-f]{4,}|(ibr[69][0-9]{2}[a-z]?|ibr1700[a-z]?|r[0-9]{3,4}|s700|aer[0-9]{4}|cba[0-9]{3,4})(-[0-9a-z]+)*-[0-9a-f]{3}(-5g)?)$",
+            // and the 5 GHz radio appends "-5g" (e.g. "R920-a1b-5g"). IBR1100 / IBR1150 are the
+            // older COR in-vehicle routers still fitted to many patrol cars.
+            ssidOrNameRegex = "(?i)^(cradlepoint.*|cp[-_][0-9a-f]{4,}|(ibr[69][0-9]{2}[a-z]?|ibr11[05]0[a-z]?|ibr1700[a-z]?|r[0-9]{3,4}|s700|aer[0-9]{4}|cba[0-9]{3,4})(-[0-9a-z]+)*-[0-9a-f]{3}(-5g)?)$",
             allowedSources = setOf(SignalSource.WIFI),
             spokenLabel = "Patrol router"
         ),
@@ -411,12 +412,81 @@ object SignatureMatcher {
         }
     }
 
-    /** Returns null when [pattern] compiles, otherwise a readable error message. */
-    fun validateRegex(pattern: String): String? = try {
-        Regex(pattern)
-        null
-    } catch (t: Throwable) {
-        t.message ?: "Invalid regular expression"
+    /**
+     * For user-entered rules: null when [pattern] compiles and is safe to run per packet, otherwise
+     * a readable error. Deliberately conservative (it also rejects some linear patterns such as
+     * "(-[0-9]+)*"); a user can always rewrite those without nesting.
+     */
+    fun validateRegex(pattern: String): String? {
+        try {
+            Regex(pattern)
+        } catch (t: Throwable) {
+            return t.message ?: "Invalid regular expression"
+        }
+        if (hasNestedUnboundedRepetition(pattern)) {
+            return "Nested repetition such as (a+)+ can freeze scanning; simplify the pattern"
+        }
+        return null
+    }
+
+    /**
+     * True when a group that itself repeats without bound ((...)+, (...)*, (...){n,}) contains an
+     * unbounded quantifier. Such patterns backtrack exponentially on a near-miss, and the matcher
+     * runs on every packet with no timeout (Android's regex engine has none), so one custom rule
+     * like `(a+)+$` could stall the scan pipeline. Escapes and character classes are skipped.
+     */
+    internal fun hasNestedUnboundedRepetition(pattern: String): Boolean {
+        val groupHasUnbounded = ArrayDeque<Boolean>()
+        var i = 0
+        fun unboundedQuantifierAt(j: Int): Boolean {
+            if (j >= pattern.length) return false
+            return when (pattern[j]) {
+                '+', '*' -> true
+                '{' -> {
+                    val close = pattern.indexOf('}', j)
+                    close > j && pattern.substring(j + 1, close).let { it.endsWith(",") && it.dropLast(1).all(Char::isDigit) }
+                }
+                else -> false
+            }
+        }
+        while (i < pattern.length) {
+            when (pattern[i]) {
+                '\\' -> {
+                    // An escaped atom (\w, \d, \.) can carry a quantifier too: \w+ inside a group counts.
+                    if (unboundedQuantifierAt(i + 2) && groupHasUnbounded.isNotEmpty()) {
+                        groupHasUnbounded.removeLast(); groupHasUnbounded.addLast(true)
+                    }
+                    i += 2
+                    continue
+                }
+                '[' -> {
+                    // Skip the character class: a ']' right after '[' or '[^' is literal.
+                    var j = i + 1
+                    if (j < pattern.length && pattern[j] == '^') j++
+                    if (j < pattern.length && pattern[j] == ']') j++
+                    while (j < pattern.length && pattern[j] != ']') { if (pattern[j] == '\\') j++; j++ }
+                    i = j + 1
+                    if (unboundedQuantifierAt(i) && groupHasUnbounded.isNotEmpty()) {
+                        groupHasUnbounded.removeLast(); groupHasUnbounded.addLast(true)
+                    }
+                    continue
+                }
+                '(' -> groupHasUnbounded.addLast(false)
+                ')' -> {
+                    val inner = groupHasUnbounded.removeLastOrNull() ?: false
+                    val repeats = unboundedQuantifierAt(i + 1)
+                    if (inner && repeats) return true
+                    if ((inner || repeats) && groupHasUnbounded.isNotEmpty()) {
+                        groupHasUnbounded.removeLast(); groupHasUnbounded.addLast(true)
+                    }
+                }
+                else -> if (unboundedQuantifierAt(i + 1) && groupHasUnbounded.isNotEmpty()) {
+                    groupHasUnbounded.removeLast(); groupHasUnbounded.addLast(true)
+                }
+            }
+            i++
+        }
+        return false
     }
 
     /** Normalizes a user-entered MAC prefix; returns null unless it is 6, 7 or 9 hex digits. */
@@ -444,7 +514,13 @@ object SignatureMatcher {
         uuids = rule.bleServiceUuids.mapNotNull { raw ->
             raw.trim().uppercase(Locale.US).takeIf { it.isNotEmpty() }?.let { expandBleUuid(it) }
         },
-        regex = rule.ssidOrNameRegex?.takeIf { it.isNotBlank() }?.let { runCatching { Regex(it) }.getOrNull() }
+        // A custom rule saved before the nested-repetition check existed is not run against
+        // packets. Built-in patterns are reviewed by hand (and unit tested), so the conservative
+        // check does not apply to them: e.g. the Cradlepoint "(-[0-9a-z]+)*" is linear because
+        // every repeat must start with '-', which the inner class cannot match.
+        regex = rule.ssidOrNameRegex
+            ?.takeIf { it.isNotBlank() && !(rule.isCustom && hasNestedUnboundedRepetition(it)) }
+            ?.let { runCatching { Regex(it) }.getOrNull() }
     )
 
     private fun computeMatch(
@@ -453,7 +529,8 @@ object SignatureMatcher {
         userCivilianSsids: Set<String> = emptySet()
     ): MatchResult? {
         val normalizedMac = if (observation.isRandomAddress) "" else normalizeHex(observation.macOrId)
-        val trimmedName = observation.nameOrSsid?.trim().orEmpty()
+        // Control characters too: an all-NUL SSID is a hidden network, not a name.
+        val trimmedName = observation.nameOrSsid?.trim { it.isWhitespace() || it.isISOControl() }.orEmpty()
         val expandedObsUuids = observation.serviceUuids.map { expandBleUuid(it.trim().uppercase(Locale.US)) }
 
         var best: MatchResult? = null
@@ -606,8 +683,16 @@ object SignatureMatcher {
         return sb.toString()
     }
 
-    /** Evidence strength first, then effective confidence, then custom-over-built-in. */
+    /**
+     * A match that may alert beats a HUD-only fleet / fire / EMS router classification, then
+     * evidence strength, then effective confidence, then custom-over-built-in.
+     *
+     * Without the first rule a generic router OUI hit (OUI-24, HUD-only) outranked another rule's
+     * name match on the same SSID, so e.g. a Cradlepoint broadcasting "Axon-Fleet-12" was silenced
+     * as a fleet router although its name is patrol evidence (name matches are never filtered).
+     */
     private fun isHigherPriority(candidate: MatchResult, current: MatchResult): Boolean {
+        if (candidate.hudOnly != current.hudOnly) return !candidate.hudOnly
         if (candidate.evidence.strength != current.evidence.strength) {
             return candidate.evidence.strength > current.evidence.strength
         }

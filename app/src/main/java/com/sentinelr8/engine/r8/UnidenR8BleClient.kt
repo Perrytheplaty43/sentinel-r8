@@ -11,9 +11,13 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.sentinelr8.domain.model.ApproachTrend
@@ -24,6 +28,7 @@ import com.sentinelr8.domain.model.DirectionSource
 import com.sentinelr8.domain.model.RelativeDirection
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -184,7 +189,7 @@ object UnidenR8PacketParser {
         val strength = f[3].toIntOrNull() ?: return null
         if (strength < 0) return null
         if (f[4].isNotEmpty() && f[4].toIntOrNull() == null) return null
-        val freq = if (band == "LASER") null else f[5].toDoubleOrNull()?.takeIf { it > 0.0 }
+        val freq = if (band == "LASER") null else f[5].toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
         val dir = f[6]
         if (dir.length != 1 || !dir[0].isLetter()) return null
         val muteCode = f[7].toIntOrNull()?.takeIf { it in R8MuteCodes.ALL }
@@ -314,7 +319,8 @@ object UnidenR8PacketParser {
     ): DetectedThreat {
         val clampedBars = bars.coerceIn(1, 8)
         val bandKey = bandRaw.uppercase(Locale.US)
-        val freqValue = freqRaw.toDoubleOrNull() ?: 0.0
+        // "NaN" / "Infinity" parse as doubles: never let them into an alert id or a lockout key.
+        val freqValue = freqRaw.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
         val freqKey = if (freqValue > 0.0) freqRaw else "0"
         val freqText = if (freqValue > 0.0) "$freqRaw GHz" else ""
         val displayBand = formatBandDisplay(bandKey)
@@ -440,6 +446,10 @@ class UnidenR8BleClient(
     private val _status = MutableStateFlow("Off")
     val status: StateFlow<String> = _status.asStateFlow()
 
+    /** Car voltage and when it was read, if the R8's telemetry ever spells one out ([R8TelemetryDecoder]). */
+    private val _voltage = MutableStateFlow<Pair<Double, Long>?>(null)
+    val voltage: StateFlow<Pair<Double, Long>?> = _voltage.asStateFlow()
+
     private val _alerts = MutableStateFlow<List<DetectedThreat>>(emptyList())
     val alerts: StateFlow<List<DetectedThreat>> = _alerts.asStateFlow()
 
@@ -473,14 +483,22 @@ class UnidenR8BleClient(
     private var reconnectJob: Job? = null
     private var expiryJob: Job? = null
     private var backoffMs: Long = INITIAL_BACKOFF_MS
-    @Volatile private var lastAlertUpdateMs: Long = 0L
+    private var adapterReceiver: BroadcastReceiver? = null
+
+    /** Monotonic time of the last valid alert frame: a wall-clock jump must not freeze an alert. */
+    @Volatile private var lastAlertUpdateElapsedMs: Long = 0L
 
     /** Last valid alert frame and when it arrived. */
     @Volatile private var lastFrame: Pair<UnidenR8PacketParser.R8Frame, Long>? = null
 
-    // Characteristics of the current connection (guarded by [lock]).
+    // Per-connection state (guarded by [lock]), reset by [clearOpsLocked].
     private var alertChar: BluetoothGattCharacteristic? = null
     private var commandChar: BluetoothGattCharacteristic? = null
+    private var mtuRequested = false
+    private var discoveryStarted = false
+    /** Alert notifications are enabled on the R8: the link is fully up. */
+    private var linkReady = false
+    private var setupWatchdogJob: Job? = null
 
     // Serialized GATT operations (guarded by [lock]).
     private val opQueue = ArrayDeque<GattOp>()
@@ -488,14 +506,26 @@ class UnidenR8BleClient(
     private var opTimeoutJob: Job? = null
 
     private sealed class GattOp {
-        class EnableNotify(val ch: BluetoothGattCharacteristic) : GattOp()
+        /** [required]: the alerts subscription. Without it the link is useless and is torn down. */
+        class EnableNotify(val ch: BluetoothGattCharacteristic, val required: Boolean) : GattOp() {
+            /** No CCCD to write, but Android is listening: as subscribed as this device allows. */
+            var registeredWithoutCccd = false
+        }
         class Read(val ch: BluetoothGattCharacteristic, val result: CompletableDeferred<ByteArray?>) : GattOp()
         class WriteNoResponse(
             val ch: BluetoothGattCharacteristic,
             val payload: ByteArray,
-            val result: CompletableDeferred<Boolean>
+            val result: CompletableDeferred<Boolean>,
+            /** Checked just before the write goes out: false sends nothing. */
+            val stillValid: () -> Boolean
         ) : GattOp() {
-            var started = false
+            private val enqueuedAtNanos = System.nanoTime()
+            /** The caller stopped waiting (guarded by the client's lock). */
+            var abandoned = false
+
+            /** Too late to send: the decision behind it may no longer hold. */
+            fun expired(): Boolean =
+                abandoned || System.nanoTime() - enqueuedAtNanos > WRITE_START_DEADLINE_MS * 1_000_000L
         }
     }
 
@@ -506,9 +536,11 @@ class UnidenR8BleClient(
                 Manifest.permission.BLUETOOTH_CONNECT
             ) == PackageManager.PERMISSION_GRANTED
 
-    /** Connected, subscribed, and the R8 exposes the command characteristic. */
+    /** Connected, subscribed to alerts, and the R8 exposes the command characteristic. */
     val isCommandReady: Boolean
-        get() = synchronized(lock) { activeGatt != null && commandChar != null && alertChar != null }
+        get() = synchronized(lock) {
+            activeGatt != null && linkReady && commandChar != null && alertChar != null
+        }
 
     /** The last valid alert frame and its arrival time, if any. */
     fun latestFrame(): Pair<UnidenR8PacketParser.R8Frame, Long>? = lastFrame
@@ -519,32 +551,15 @@ class UnidenR8BleClient(
             _isRunning.value = true
             parentScope = scope
             backoffMs = INITIAL_BACKOFF_MS
+            expiryJob?.cancel()
+            expiryJob = scope.launch(Dispatchers.Default) { expireStaleAlerts() }
+            registerAdapterReceiverLocked()
         }
-
-        expiryJob = scope.launch(Dispatchers.Default) {
-            while (isActive && _isRunning.value) {
-                delay(EXPIRY_CHECK_INTERVAL_MS)
-                if (_alerts.value.isNotEmpty() &&
-                    System.currentTimeMillis() - lastAlertUpdateMs > ALERT_STALE_MS
-                ) {
-                    // The R8 notifies on change, so a steady alert goes quiet without ending.
-                    // Ask it what is alerting now (a read, never a write) before dropping the
-                    // alert; a failed read means the link is gone and the alert is cleared.
-                    val fresh = runCatching { readAlertFrame() }.getOrNull()
-                    if (fresh == null && _alerts.value.isNotEmpty() &&
-                        System.currentTimeMillis() - lastAlertUpdateMs > ALERT_STALE_MS
-                    ) {
-                        _alerts.value = emptyList()
-                    }
-                }
-            }
-        }
-
         connectNow()
     }
 
     fun stop() {
-        synchronized(lock) {
+        val receiver = synchronized(lock) {
             _isRunning.value = false
             reconnectJob?.cancel()
             reconnectJob = null
@@ -553,11 +568,45 @@ class UnidenR8BleClient(
             parentScope = null
             clearOpsLocked()
             closeGattLocked()
+            adapterReceiver.also { adapterReceiver = null }
+        }
+        receiver?.let {
+            try {
+                appContext.unregisterReceiver(it)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Error unregistering Bluetooth state receiver", t)
+            }
         }
         lastFrame = null
         _alerts.value = emptyList()
         _status.value = "Off"
     }
+
+    /**
+     * The R8 notifies on change, so a steady alert goes quiet without ending. Once alerts are
+     * [ALERT_STALE_MS] old, ask the R8 what is alerting now (a read, never a write) before dropping
+     * them; a failed read means the link is gone and the alerts are cleared.
+     */
+    private suspend fun CoroutineScope.expireStaleAlerts() {
+        while (isActive && _isRunning.value) {
+            delay(EXPIRY_CHECK_INTERVAL_MS)
+            if (_alerts.value.isEmpty() || !alertsStale()) continue
+            val fresh = try {
+                readAlertFrame()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Log.w(TAG, "R8 alert read failed", t)
+                null
+            }
+            if (fresh == null && _isRunning.value && _alerts.value.isNotEmpty() && alertsStale()) {
+                _alerts.value = emptyList()
+            }
+        }
+    }
+
+    private fun alertsStale(): Boolean =
+        SystemClock.elapsedRealtime() - lastAlertUpdateElapsedMs > ALERT_STALE_MS
 
     /**
      * Reads the alerts characteristic now, for a decision that must not rest on an old notification
@@ -578,36 +627,57 @@ class UnidenR8BleClient(
 
     /**
      * Sends the R8 its Mute request for the alert it is sounding: the fixed [R8Commands] payload,
-     * write-without-response to the command characteristic. Takes no arguments on purpose. Callers
-     * must have passed [R8MutePolicy]. True when the Bluetooth stack accepted the write.
+     * write-without-response to the command characteristic. Takes no payload on purpose. Callers
+     * must have passed [R8MutePolicy]; [stillValid] repeats that check at the moment the write goes
+     * out (it may wait behind another GATT operation), and false sends nothing. The write jumps the
+     * queue, and is dropped unsent if it cannot start within [WRITE_START_DEADLINE_MS] or the
+     * caller stops waiting. True only when the Bluetooth stack accepted the write.
      */
     @SuppressLint("MissingPermission")
-    suspend fun writeMuteAlert(timeoutMs: Long = WRITE_TIMEOUT_MS): Boolean {
-        val ch = synchronized(lock) { commandChar } ?: return false
-        val result = CompletableDeferred<Boolean>()
-        enqueue(GattOp.WriteNoResponse(ch, R8Commands.muteAlertPayload(), result))
-        return withTimeoutOrNull(timeoutMs) { result.await() } ?: false
+    suspend fun writeMuteAlert(stillValid: () -> Boolean, timeoutMs: Long = WRITE_TIMEOUT_MS): Boolean {
+        val ch = synchronized(lock) { commandChar.takeIf { linkReady } } ?: return false
+        val op = GattOp.WriteNoResponse(ch, R8Commands.muteAlertPayload(), CompletableDeferred(), stillValid)
+        enqueue(op, first = true)
+        return try {
+            withTimeoutOrNull(timeoutMs) { op.result.await() } ?: false
+        } finally {
+            // Never send later than the caller was told: a write that has not started is dropped.
+            synchronized(lock) {
+                op.abandoned = true
+                opQueue.remove(op)
+            }
+        }
+    }
+
+    /** Status updates from connection work never overwrite "Off" after [stop]. */
+    private fun setStatus(text: String) {
+        if (_isRunning.value) _status.value = text
     }
 
     @SuppressLint("MissingPermission")
     private fun connectNow() {
         if (!_isRunning.value) return
         if (!hasBluetoothConnectPermission()) {
-            _status.value = "Bluetooth permission needed"
+            setStatus("Bluetooth permission needed")
             scheduleReconnect(UNPAIRED_POLL_INTERVAL_MS)
             return
         }
 
         val adapter: BluetoothAdapter? = bluetoothManager?.adapter
-        if (adapter == null || !adapter.isEnabled) {
-            _status.value = "Bluetooth off"
+        val enabled = try {
+            adapter?.isEnabled == true
+        } catch (_: Throwable) {
+            false
+        }
+        if (adapter == null || !enabled) {
+            setStatus("Bluetooth off")
             scheduleReconnect(UNPAIRED_POLL_INTERVAL_MS)
             return
         }
 
         val device = findBondedR8(adapter)
         if (device == null) {
-            _status.value = "Pair your Uniden R8 in Android Bluetooth settings"
+            setStatus("Pair your Uniden R8 in Android Bluetooth settings")
             scheduleReconnect(UNPAIRED_POLL_INTERVAL_MS)
             return
         }
@@ -618,12 +688,14 @@ class UnidenR8BleClient(
             "Uniden R8"
         }
 
-        synchronized(lock) {
+        val connecting = synchronized(lock) {
             if (!_isRunning.value) return
             clearOpsLocked()
             closeGattLocked()
             _status.value = "Connecting $deviceName..."
-            activeGatt = try {
+            val gatt = try {
+                // Direct (not auto) connect over LE: a failed attempt (e.g. status 133) is closed
+                // and retried with backoff on a fresh BluetoothGatt.
                 device.connectGatt(
                     appContext,
                     false,
@@ -639,10 +711,29 @@ class UnidenR8BleClient(
                 _status.value = "R8 connect error"
                 null
             }
+            activeGatt = gatt
+            if (gatt != null) armSetupWatchdogLocked(gatt)
+            gatt != null
         }
 
-        if (activeGatt == null) {
+        if (!connecting) {
             scheduleReconnect(nextBackoffMs())
+        }
+    }
+
+    /**
+     * A connection that never finishes setting up (no connect callback, a lost MTU or discovery
+     * callback, a hung subscription) would otherwise sit at "Connecting" forever with no alerts.
+     */
+    private fun armSetupWatchdogLocked(gatt: BluetoothGatt) {
+        setupWatchdogJob?.cancel()
+        setupWatchdogJob = parentScope?.launch(Dispatchers.Default) {
+            delay(LINK_SETUP_TIMEOUT_MS)
+            val stuck = synchronized(lock) { activeGatt === gatt && !linkReady }
+            if (stuck) {
+                Log.w(TAG, "R8 link setup timed out")
+                handleDisconnect(gatt, retryStatus = "R8 link timed out - retrying")
+            }
         }
     }
 
@@ -657,19 +748,27 @@ class UnidenR8BleClient(
             Log.w(TAG, "Error reading bondedDevices", t)
             return null
         }
-        return bonded.firstOrNull { dev ->
+        val candidates = bonded.mapNotNull { dev ->
             val name = try {
                 dev.name
             } catch (_: SecurityException) {
                 null
             }
-            name != null && isLikelyR8Name(name)
+            if (name != null && isLikelyR8Name(name)) dev to name else null
         }
+        // An explicit "R8" name beats another bonded Uniden product.
+        return (candidates.firstOrNull { R8_NAME_REGEX.containsMatchIn(it.second) } ?: candidates.firstOrNull())
+            ?.first
     }
 
     @SuppressLint("MissingPermission")
     private fun startDiscovery(gatt: BluetoothGatt) {
-        _status.value = "Discovering R8..."
+        synchronized(lock) {
+            // Once per connection: a late or repeated MTU callback must not re-run discovery.
+            if (activeGatt !== gatt || discoveryStarted) return
+            discoveryStarted = true
+        }
+        setStatus("Discovering R8...")
         try {
             if (!gatt.discoverServices()) {
                 Log.w(TAG, "discoverServices() returned false")
@@ -695,16 +794,30 @@ class UnidenR8BleClient(
                 return
             }
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                synchronized(lock) { backoffMs = INITIAL_BACKOFF_MS }
+                val first = synchronized(lock) {
+                    if (activeGatt !== gatt || mtuRequested) {
+                        false
+                    } else {
+                        mtuRequested = true
+                        true
+                    }
+                }
+                if (!first) return
                 // Default ATT MTU is 23 (20-byte payloads): multi-alert ASCII frames would be split
                 // across notifications. Ask for a large MTU first; discovery follows in onMtuChanged.
-                val mtuRequested = try {
+                setStatus("Negotiating R8 link...")
+                val requested = try {
                     gatt.requestMtu(REQUESTED_MTU)
                 } catch (_: SecurityException) {
                     false
                 }
-                if (mtuRequested) {
-                    _status.value = "Negotiating R8 link..."
+                if (requested) {
+                    // Some stacks never answer an MTU request: discover anyway after a short wait.
+                    val scope = synchronized(lock) { parentScope }
+                    scope?.launch(Dispatchers.Default) {
+                        delay(MTU_CALLBACK_TIMEOUT_MS)
+                        if (_isRunning.value) startDiscovery(gatt)
+                    }
                 } else {
                     startDiscovery(gatt)
                 }
@@ -723,15 +836,14 @@ class UnidenR8BleClient(
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             if (!_isRunning.value || !isCurrentGatt(gatt)) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                _status.value = "R8 discovery failed"
-                handleDisconnect(gatt)
+                handleDisconnect(gatt, retryStatus = "R8 discovery failed - retrying")
                 return
             }
 
             val alerts = findCharacteristic(gatt, ALERT_CHAR_UUID)
             if (alerts == null) {
-                // Usually a stale GATT cache or a non-R8 device; the link reset to INITIAL_BACKOFF
-                // on connect, so retry slowly instead of hammering the device every 2 s.
+                // Usually a stale GATT cache or a non-R8 device: retry slowly instead of hammering
+                // the device every 2 s.
                 handleDisconnect(
                     gatt,
                     retryDelayMs = MAX_BACKOFF_MS,
@@ -745,28 +857,34 @@ class UnidenR8BleClient(
                 it.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
             }
             synchronized(lock) {
+                if (activeGatt !== gatt) return
                 alertChar = alerts
                 commandChar = command
             }
 
-            // Alerts first: it is the one the HUD needs. The other two are logged only.
-            enqueue(GattOp.EnableNotify(alerts))
-            if (response != null) enqueue(GattOp.EnableNotify(response))
-            if (telemetry != null) enqueue(GattOp.EnableNotify(telemetry))
-            val devName = try {
-                gatt.device?.name ?: "R8"
-            } catch (_: SecurityException) {
-                "R8"
-            }
-            _status.value = "Connected ($devName)"
+            // Alerts first: it is the one the HUD needs, and the link counts as up only once it is
+            // subscribed ([onLinkReady]). The other two are logged only.
+            enqueue(GattOp.EnableNotify(alerts, required = true))
+            if (response != null) enqueue(GattOp.EnableNotify(response, required = false))
+            if (telemetry != null) enqueue(GattOp.EnableNotify(telemetry, required = false))
         }
 
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             if (!isCurrentGatt(gatt)) return
+            val uuid = descriptor.characteristic?.uuid
+            val op = synchronized(lock) { opInFlight as? GattOp.EnableNotify }
+                ?.takeIf { it.ch.uuid == uuid } ?: return
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                Log.w(TAG, "CCCD write for ${descriptor.characteristic?.uuid} failed: $status")
+                Log.w(TAG, "CCCD write for $uuid failed: $status")
+                if (op.required) {
+                    // No alert notifications would ever arrive while the HUD said "Connected".
+                    handleDisconnect(gatt, retryStatus = SUBSCRIBE_FAILED_STATUS)
+                    return
+                }
+            } else if (op.required) {
+                onLinkReady(gatt)
             }
-            finishOp { it is GattOp.EnableNotify && it.ch.uuid == descriptor.characteristic?.uuid }
+            finishOp { it === op }
         }
 
         @Deprecated("Deprecated in Java")
@@ -794,9 +912,11 @@ class UnidenR8BleClient(
             status: Int
         ) {
             if (!isCurrentGatt(gatt)) return
+            // The caller already has its answer (the stack accepted the write); this only frees
+            // the queue for the next operation.
             val op = synchronized(lock) { opInFlight as? GattOp.WriteNoResponse }
                 ?.takeIf { it.ch.uuid == characteristic.uuid } ?: return
-            op.result.complete(status == BluetoothGatt.GATT_SUCCESS)
+            if (status != BluetoothGatt.GATT_SUCCESS) Log.w(TAG, "R8 command write reported status $status")
             finishOp { it === op }
         }
 
@@ -807,7 +927,7 @@ class UnidenR8BleClient(
         ) {
             @Suppress("DEPRECATION")
             val payload = characteristic.value ?: return
-            onNotification(characteristic.uuid, payload)
+            onNotification(gatt, characteristic.uuid, payload.copyOf())
         }
 
         override fun onCharacteristicChanged(
@@ -815,8 +935,27 @@ class UnidenR8BleClient(
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray
         ) {
-            onNotification(characteristic.uuid, value)
+            onNotification(gatt, characteristic.uuid, value)
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun onLinkReady(gatt: BluetoothGatt) {
+        synchronized(lock) {
+            if (activeGatt !== gatt) return
+            linkReady = true
+            // Backoff resets only once the link really works, so a device that connects and then
+            // fails discovery or subscription is retried with growing delays, not every 2 s.
+            backoffMs = INITIAL_BACKOFF_MS
+            setupWatchdogJob?.cancel()
+            setupWatchdogJob = null
+        }
+        val devName = try {
+            gatt.device?.name ?: "R8"
+        } catch (_: SecurityException) {
+            "R8"
+        }
+        setStatus("Connected ($devName)")
     }
 
     private fun onRead(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray?, status: Int) {
@@ -826,8 +965,8 @@ class UnidenR8BleClient(
         finishOp { it === op }
     }
 
-    private fun onNotification(uuid: UUID, payload: ByteArray) {
-        if (!_isRunning.value) return
+    private fun onNotification(gatt: BluetoothGatt, uuid: UUID, payload: ByteArray) {
+        if (!_isRunning.value || !isCurrentGatt(gatt)) return
         val nowMs = System.currentTimeMillis()
         when (uuid) {
             ALERT_CHAR_UUID -> {
@@ -838,7 +977,10 @@ class UnidenR8BleClient(
                 _rawTraffic.tryEmit(R8RawEvent(nowMs, "RX", "cmd-response", payload.copyOf()))
                 _commandResponses.tryEmit(String(payload, StandardCharsets.US_ASCII))
             }
-            TELEMETRY_CHAR_UUID -> _rawTraffic.tryEmit(R8RawEvent(nowMs, "RX", "telemetry", payload.copyOf()))
+            TELEMETRY_CHAR_UUID -> {
+                _rawTraffic.tryEmit(R8RawEvent(nowMs, "RX", "telemetry", payload.copyOf()))
+                R8TelemetryDecoder.voltageOf(payload)?.let { _voltage.value = it to nowMs }
+            }
         }
     }
 
@@ -853,20 +995,71 @@ class UnidenR8BleClient(
     private fun publishFrame(frame: UnidenR8PacketParser.R8Frame, nowMs: Long) {
         if (!_isRunning.value) return
         lastFrame = frame to nowMs
-        lastAlertUpdateMs = nowMs
+        lastAlertUpdateElapsedMs = SystemClock.elapsedRealtime()
         _alerts.value = frame.alerts
         _frames.tryEmit(frame)
     }
 
+    // ---- Bluetooth adapter on / off ----
+
+    private fun registerAdapterReceiverLocked() {
+        if (adapterReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent == null || intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+                when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                    BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> onAdapterOff()
+                    BluetoothAdapter.STATE_ON -> onAdapterOn()
+                }
+            }
+        }
+        try {
+            ContextCompat.registerReceiver(
+                appContext,
+                receiver,
+                IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            adapterReceiver = receiver
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unable to register Bluetooth state receiver", t)
+        }
+    }
+
+    /**
+     * Bluetooth switched off: not every stack reports the lost link to GATT clients, so drop it
+     * here instead of showing "Connected" with no alerts until Bluetooth comes back.
+     */
+    private fun onAdapterOff() {
+        synchronized(lock) {
+            if (!_isRunning.value) return
+            clearOpsLocked()
+            closeGattLocked()
+        }
+        lastFrame = null
+        _alerts.value = emptyList()
+        setStatus("Bluetooth off")
+        scheduleReconnect(UNPAIRED_POLL_INTERVAL_MS)
+    }
+
+    /** Bluetooth back on: reconnect now instead of at the next 15 s poll. */
+    private fun onAdapterOn() {
+        synchronized(lock) {
+            if (!_isRunning.value || activeGatt != null) return
+            backoffMs = INITIAL_BACKOFF_MS
+        }
+        scheduleReconnect(ADAPTER_ON_CONNECT_DELAY_MS)
+    }
+
     // ---- Serialized GATT operations ----
 
-    private fun enqueue(op: GattOp) {
+    private fun enqueue(op: GattOp, first: Boolean = false) {
         synchronized(lock) {
             if (activeGatt == null) {
                 failOp(op)
                 return
             }
-            opQueue.addLast(op)
+            if (first) opQueue.addFirst(op) else opQueue.addLast(op)
         }
         drive()
     }
@@ -875,13 +1068,27 @@ class UnidenR8BleClient(
     @SuppressLint("MissingPermission")
     private fun drive() {
         while (true) {
-            val (gatt, op) = synchronized(lock) {
+            var expired: GattOp? = null
+            val claimed: Pair<BluetoothGatt, GattOp>? = synchronized(lock) {
                 if (opInFlight != null) return
-                val gatt = activeGatt ?: run { clearOpsLocked(); return }
+                val gatt = activeGatt ?: run {
+                    clearOpsLocked()
+                    return
+                }
                 val next = opQueue.removeFirstOrNull() ?: return
-                opInFlight = next
-                gatt to next
+                if (next is GattOp.WriteNoResponse && next.expired()) {
+                    expired = next
+                    null
+                } else {
+                    opInFlight = next
+                    gatt to next
+                }
             }
+            if (claimed == null) {
+                expired?.let { failOp(it) }
+                continue
+            }
+            val (gatt, op) = claimed
             val started = try {
                 startOp(gatt, op)
             } catch (se: SecurityException) {
@@ -897,44 +1104,82 @@ class UnidenR8BleClient(
             }
             synchronized(lock) { if (opInFlight === op) opInFlight = null }
             failOp(op)
+            if (op is GattOp.EnableNotify && op.required) {
+                if (op.registeredWithoutCccd) {
+                    onLinkReady(gatt)
+                } else {
+                    Log.w(TAG, "Could not subscribe to R8 alerts")
+                    handleDisconnect(gatt, retryStatus = SUBSCRIBE_FAILED_STATUS)
+                    return
+                }
+            }
         }
     }
 
     @SuppressLint("MissingPermission")
     private fun startOp(gatt: BluetoothGatt, op: GattOp): Boolean = when (op) {
         is GattOp.EnableNotify -> {
-            gatt.setCharacteristicNotification(op.ch, true)
+            // Without the local registration Android drops the R8's notifications.
+            val registered = gatt.setCharacteristicNotification(op.ch, true)
             val cccd = op.ch.getDescriptor(CCCD_UUID)
-            cccd != null && writeCccd(gatt, cccd)
+            if (cccd == null) {
+                op.registeredWithoutCccd = registered
+                false // nothing to write, so no callback to wait for
+            } else {
+                val props = op.ch.properties
+                val indicateOnly = props and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0 &&
+                    props and BluetoothGattCharacteristic.PROPERTY_NOTIFY == 0
+                val value = if (indicateOnly) {
+                    BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                } else {
+                    BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                }
+                registered && writeCccd(gatt, cccd, value)
+            }
         }
         is GattOp.Read -> gatt.readCharacteristic(op.ch)
         is GattOp.WriteNoResponse -> {
-            val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                gatt.writeCharacteristic(
-                    op.ch,
-                    op.payload,
-                    BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                ) == BluetoothStatusCodes.SUCCESS
+            // The policy's last word, right before anything leaves the phone.
+            if (!op.stillValid()) {
+                false
             } else {
-                @Suppress("DEPRECATION")
-                op.ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                @Suppress("DEPRECATION")
-                op.ch.value = op.payload
-                @Suppress("DEPRECATION")
-                gatt.writeCharacteristic(op.ch)
+                val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    gatt.writeCharacteristic(
+                        op.ch,
+                        op.payload,
+                        BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    ) == BluetoothStatusCodes.SUCCESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    op.ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    @Suppress("DEPRECATION")
+                    op.ch.value = op.payload
+                    @Suppress("DEPRECATION")
+                    gatt.writeCharacteristic(op.ch)
+                }
+                if (ok) {
+                    _rawTraffic.tryEmit(R8RawEvent(System.currentTimeMillis(), "TX", "cmd", op.payload.copyOf()))
+                    op.result.complete(true)
+                }
+                ok
             }
-            op.started = ok
-            if (ok) _rawTraffic.tryEmit(R8RawEvent(System.currentTimeMillis(), "TX", "cmd", op.payload.copyOf()))
-            ok
         }
     }
 
     private fun armTimeout(op: GattOp) {
         val scope = synchronized(lock) { parentScope } ?: return
+        val timeoutMs = if (op is GattOp.EnableNotify) CCCD_TIMEOUT_MS else OP_TIMEOUT_MS
         val job = scope.launch(Dispatchers.Default) {
-            delay(OP_TIMEOUT_MS)
-            // No callback: a write the stack accepted counts as sent; a read or CCCD write failed.
-            if (op is GattOp.WriteNoResponse) op.result.complete(op.started)
+            delay(timeoutMs)
+            if (op is GattOp.EnableNotify && op.required) {
+                val gatt = synchronized(lock) { activeGatt.takeIf { opInFlight === op } }
+                if (gatt != null) {
+                    Log.w(TAG, "R8 alert subscription timed out")
+                    handleDisconnect(gatt, retryStatus = SUBSCRIBE_FAILED_STATUS)
+                }
+                return@launch
+            }
+            // No callback: an accepted write was already reported; a read or optional CCCD failed.
             finishOp { it === op }
         }
         synchronized(lock) {
@@ -956,7 +1201,7 @@ class UnidenR8BleClient(
             opTimeoutJob = null
             op
         }
-        failOp(done) // completes anything not already completed (CCCD writes, timed-out reads)
+        failOp(done) // completes anything not already completed (timed-out reads)
         drive()
     }
 
@@ -976,16 +1221,20 @@ class UnidenR8BleClient(
         while (opQueue.isNotEmpty()) failOp(opQueue.removeFirst())
         alertChar = null
         commandChar = null
+        mtuRequested = false
+        discoveryStarted = false
+        linkReady = false
+        setupWatchdogJob?.cancel()
+        setupWatchdogJob = null
     }
 
     @SuppressLint("MissingPermission")
-    private fun writeCccd(gatt: BluetoothGatt, cccd: BluetoothGattDescriptor): Boolean =
+    private fun writeCccd(gatt: BluetoothGatt, cccd: BluetoothGattDescriptor, value: ByteArray): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            gatt.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) ==
-                BluetoothStatusCodes.SUCCESS
+            gatt.writeDescriptor(cccd, value) == BluetoothStatusCodes.SUCCESS
         } else {
             @Suppress("DEPRECATION")
-            cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            cccd.value = value
             @Suppress("DEPRECATION")
             gatt.writeDescriptor(cccd)
         }
@@ -1010,22 +1259,22 @@ class UnidenR8BleClient(
         lastFrame = null
         _alerts.value = emptyList()
         if (_isRunning.value) {
-            _status.value = retryStatus
+            setStatus(retryStatus)
             scheduleReconnect(retryDelayMs ?: nextBackoffMs())
         }
     }
 
     private fun scheduleReconnect(delayMs: Long) {
-        val scope = synchronized(lock) {
+        synchronized(lock) {
             if (!_isRunning.value) return
+            val scope = parentScope ?: return
+            // Replaced under the lock, so two failures at once can never leave two reconnect loops.
             reconnectJob?.cancel()
-            parentScope
-        } ?: return
-
-        reconnectJob = scope.launch(Dispatchers.Default) {
-            delay(delayMs)
-            if (isActive && _isRunning.value) {
-                connectNow()
+            reconnectJob = scope.launch(Dispatchers.Default) {
+                delay(delayMs)
+                if (isActive && _isRunning.value) {
+                    connectNow()
+                }
             }
         }
     }
@@ -1065,15 +1314,25 @@ class UnidenR8BleClient(
         /** Telemetry (voltage, GPS, ...): subscribed only for the drive log. */
         private val TELEMETRY_CHAR_UUID: UUID = UUID.fromString("6c290d2e-1c03-aca1-ab48-a9b908bae79e")
 
+        private const val SUBSCRIBE_FAILED_STATUS = "R8 subscribe failed - retrying"
+
         private const val ALERT_STALE_MS = 3_000L
         private const val EXPIRY_CHECK_INTERVAL_MS = 1_000L
         private const val INITIAL_BACKOFF_MS = 2_000L
         private const val MAX_BACKOFF_MS = 30_000L
         private const val UNPAIRED_POLL_INTERVAL_MS = 15_000L
+        private const val ADAPTER_ON_CONNECT_DELAY_MS = 1_500L
+        /** Longer than Android's own direct-connect timeout (~30 s), so it only catches real hangs. */
+        private const val LINK_SETUP_TIMEOUT_MS = 45_000L
+        private const val MTU_CALLBACK_TIMEOUT_MS = 3_000L
         private const val REQUESTED_MTU = 247
         private const val OP_TIMEOUT_MS = 1_500L
+        /** A first CCCD write may wait for link encryption with the bonded R8. */
+        private const val CCCD_TIMEOUT_MS = 5_000L
         private const val READ_TIMEOUT_MS = 1_000L
         private const val WRITE_TIMEOUT_MS = 2_000L
+        /** A Mute that cannot start this soon after its decision is dropped, never sent late. */
+        private const val WRITE_START_DEADLINE_MS = 750L
         private val R8_NAME_REGEX = Regex("(^|[^A-Z0-9])R8([^0-9]|$)", RegexOption.IGNORE_CASE)
 
         /** "Uniden ..." or a standalone "R8" token ("R8", "R8w", "Uniden R8"), not e.g. "HR8000". */

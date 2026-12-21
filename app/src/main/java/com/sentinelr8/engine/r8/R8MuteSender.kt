@@ -6,14 +6,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * One-way R8 hardware mute: checks [R8MutePolicy] against a fresh R8 frame, sends the single Mute
@@ -32,7 +30,8 @@ class R8MuteSender(
     private val busy = Mutex()
     private val stateLock = Any()
     private var lastSendMs: Long? = null
-    private val sentEncounterKeys = HashSet<String>()
+    /** Alerts already sent a Mute: at most one per alert, followed through frequency drift. */
+    private val sentEncounters = R8MuteEncounters()
     private var lastAutoSkip: R8MuteSkip? = null
     private var frameJob: Job? = null
     private var clearStatusJob: Job? = null
@@ -41,11 +40,7 @@ class R8MuteSender(
         if (frameJob?.isActive == true) return
         // An alert that ended may be muted again if it comes back as a new encounter.
         frameJob = scope.launch {
-            client.frames.collect { frame ->
-                if (!frame.isSlotFormat) return@collect
-                val live = frame.slots.map { R8MutePolicy.encounterKey(it) }.toSet()
-                synchronized(stateLock) { sentEncounterKeys.retainAll(live) }
-            }
+            client.frames.collect { frame -> sentEncounters.onFrame(frame, clock()) }
         }
     }
 
@@ -54,8 +49,8 @@ class R8MuteSender(
         frameJob = null
         clearStatusJob?.cancel()
         clearStatusJob = null
+        sentEncounters.clear()
         synchronized(stateLock) {
-            sentEncounterKeys.clear()
             lastSendMs = null
             lastAutoSkip = null
         }
@@ -78,12 +73,14 @@ class R8MuteSender(
             }
             var snapshot = client.latestFrame()
             var nowMs = clock()
-            if (snapshot == null || nowMs - snapshot.second > R8MutePolicy.MAX_FRAME_AGE_MS) {
+            val age = snapshot?.let { nowMs - it.second }
+            if (age == null || age < 0 || age > R8MutePolicy.MAX_FRAME_AGE_MS) {
                 // The R8 notifies on change: re-read so the decision rests on what it shows now.
                 snapshot = client.readAlertFrame()
                 nowMs = clock()
             }
-            val (lastSend, keys) = synchronized(stateLock) { lastSendMs to sentEncounterKeys.toSet() }
+            val lastSend = synchronized(stateLock) { lastSendMs }
+            val decisionNowMs = nowMs
             val decision = R8MutePolicy.decide(
                 target = target,
                 trigger = trigger,
@@ -91,45 +88,73 @@ class R8MuteSender(
                 frameAgeMs = snapshot?.let { nowMs - it.second } ?: Long.MAX_VALUE,
                 nowMs = nowMs,
                 lastSendMs = lastSend,
-                sentEncounterKeys = keys
+                sentEncounterKeys = emptySet(),
+                alreadySent = { sentEncounters.contains(it, decisionNowMs) }
             )
             when (decision) {
                 is R8MuteDecision.Skip -> skip(target, trigger, decision.reason)
-                is R8MuteDecision.Send -> send(decision, trigger, nowMs)
+                // A Send needs a frame, so snapshot is non-null here.
+                is R8MuteDecision.Send -> send(decision, target, trigger, snapshot!!.first, nowMs)
             }
         } finally {
             busy.unlock()
         }
     }
 
-    private suspend fun send(decision: R8MuteDecision.Send, trigger: R8MuteTrigger, nowMs: Long) {
+    private suspend fun send(
+        decision: R8MuteDecision.Send,
+        target: R8MuteTarget,
+        trigger: R8MuteTrigger,
+        decisionFrame: UnidenR8PacketParser.R8Frame,
+        nowMs: Long
+    ) {
         val slot = decision.slot
         val label = describe(slot.band, slot.frequencyGhz)
-        // Listen before writing so a fast reply is not missed.
+        // Listen before writing so a fast reply is not missed. Each collector is started
+        // UNDISPATCHED so it is subscribed to its SharedFlow before the write goes out (merge()
+        // would subscribe later, on another dispatch, and could miss an immediate reply).
         val confirmation = CompletableDeferred<String>()
-        val listener = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val how = merge(
-                client.commandResponses.filter { R8Commands.isMuteConfirmation(it) }.map { "RDrptMUTE" },
-                client.frames.filter { R8MutePolicy.confirmsMute(it, slot) }.map { "alert frame" }
-            ).first()
-            confirmation.complete(how)
+        val byReport = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            client.commandResponses.first { R8Commands.isMuteConfirmation(it) }
+            confirmation.complete("RDrptMUTE")
         }
-        // Recorded before the write: whatever happens next, this alert never gets a second attempt.
-        synchronized(stateLock) {
-            lastSendMs = nowMs
-            sentEncounterKeys += decision.encounterKey
-            lastAutoSkip = null
+        val byFrame = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            client.frames.first { R8MutePolicy.confirmsMute(it, slot) }
+            confirmation.complete("alert frame")
         }
-        val accepted = client.writeMuteAlert()
+        // Recorded before the write: once a write is attempted, this alert never gets a second one.
+        val record = sentEncounters.record(slot)
+        val previousSendMs = synchronized(stateLock) {
+            lastSendMs.also {
+                lastSendMs = nowMs
+                lastAutoSkip = null
+            }
+        }
+        // Re-checked by the Bluetooth queue at the moment of sending: if a newer frame shows the R8
+        // sounding something else by then, nothing is sent.
+        val alertChanged = AtomicBoolean(false)
+        val accepted = client.writeMuteAlert(stillValid = {
+            R8MutePolicy.stillValidAtWrite(target, trigger, decision, decisionFrame, client.latestFrame()?.first)
+                .also { if (!it) alertChanged.set(true) }
+        })
         if (!accepted) {
-            listener.cancel()
-            log("R8 MUTE $label ${trigger.name}: write failed")
-            status("R8 not muted: ${R8MuteSkip.WRITE_FAILED.label}")
+            byReport.cancel()
+            byFrame.cancel()
+            val reason = if (alertChanged.get()) R8MuteSkip.ALERT_CHANGED else R8MuteSkip.WRITE_FAILED
+            if (reason == R8MuteSkip.ALERT_CHANGED) {
+                // Refused at the queue before writing: nothing reached the R8, so this alert has
+                // not had its one send yet. (A failed write keeps its record: it may have gone out.)
+                sentEncounters.forget(record)
+                synchronized(stateLock) { if (lastSendMs == nowMs) lastSendMs = previousSendMs }
+            }
+            log("R8 MUTE $label ${trigger.name}: not sent, ${reason.label}")
+            status("R8 not muted: ${reason.label}")
             return
         }
         log("R8 MUTE $label ${trigger.name}: sent")
         val how = withTimeoutOrNull(R8MutePolicy.CONFIRM_TIMEOUT_MS) { confirmation.await() }
-        listener.cancel()
+        byReport.cancel()
+        byFrame.cancel()
         if (how != null) {
             log("R8 MUTE $label: confirmed by $how")
             status("R8 muted: $label")

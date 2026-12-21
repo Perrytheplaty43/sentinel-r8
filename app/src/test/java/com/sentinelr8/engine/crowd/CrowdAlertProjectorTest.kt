@@ -220,6 +220,26 @@ class CrowdAlertProjectorTest {
         assertEquals(1_000.0, GeoMath.distanceMeters(carLat, carLng, lat, lng), 0.5)
     }
 
+    @Test
+    fun nonFiniteHeadingIsNoHeadingAndABadFixDoesNotCrash() {
+        val t = project(alert(180.0, 600.0), heading = Float.NaN, headingValid = true)
+        assertEquals(com.sentinelr8.domain.model.ApproachTrend.STEADY, t.trend)
+        assertEquals(null, t.direction.relativeBearingDeg)
+        // A NaN retained heading is ignored too, rather than passing every corridor comparison.
+        assertOnRoute(project(alert(180.0, 600.0), headingValid = false, lastHeadingDegrees = Float.NaN))
+        // NaN position: skipped instead of crashing roundToInt() on the 1 s tick.
+        assertTrue(
+            CrowdAlertProjector.project(listOf(alert(0.0, 500.0)), Double.NaN, carLng, 0f, true, 3.0, now).isEmpty()
+        )
+    }
+
+    @Test
+    fun aReportFromTheFutureIsShownAsReportedNow() {
+        val a = alert(0.0, 500.0).copy(pubMillis = now + 3_600_000L)
+        assertEquals(now, project(a).firstSeenMs)
+        assertEquals(now - 60_000L, project(a.copy(pubMillis = now - 60_000L)).firstSeenMs)
+    }
+
     private fun assertOnRoute(message: String, t: DetectedThreat) {
         assertEquals(message, RouteRelevance.ON_ROUTE, t.routeRelevance)
         assertFalse(message, t.isMuted)

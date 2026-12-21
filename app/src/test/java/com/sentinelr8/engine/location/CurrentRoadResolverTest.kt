@@ -1,6 +1,8 @@
 package com.sentinelr8.engine.location
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -229,5 +231,83 @@ class CurrentRoadResolverTest {
         assertEquals(2, RoadAgreement.lookupsNeeded("I-80", "I-90", 60f))
         assertEquals(2, RoadAgreement.lookupsNeeded("I-80", "Main St", 30f))
     }
-}
 
+    @Test
+    fun anotherSpellingOfTheCurrentRoadConfirmsItAndSpellingsOfANewRoadAgree() = runTest {
+        val fake = FakeLookup()
+        val r = resolver(fake)
+        var step = 0
+        suspend fun answer(road: String?, speed: Float = 25f) {
+            step++
+            fake.next = CompletableDeferred()
+            r.onLocation(nLat + step * 300 * dLat, nLng, nowMs = step * 10_000L, speedMph = speed)
+            runCurrent()
+            fake.next.complete(Result.success(road))
+            runCurrent()
+        }
+        answer("Oak Ave")
+        assertEquals("Oak Ave", r.currentRoad.value)
+        answer("Oak Avenue")
+        assertEquals("Same road, display kept", "Oak Ave", r.currentRoad.value)
+        answer("Main St")
+        answer("Main Street")
+        assertEquals("Two spellings of the new road agree", "Main Street", r.currentRoad.value)
+        assertTrue(RoadAgreement.sameRoad("I-405", "Interstate 405 N"))
+        assertFalse("Opposite carriageways differ", RoadAgreement.sameRoad("I-405 N", "I-405 S"))
+        assertFalse(RoadAgreement.sameRoad("Main St", "Main Ave"))
+        assertFalse(RoadAgreement.sameRoad("Main St", null))
+    }
+
+    @Test
+    fun aLookupThatNeverReturnsIsAbandonedAndItsLateAnswerIgnored() = runTest {
+        val answers = listOf(CompletableDeferred<Result<String?>>(), CompletableDeferred<Result<String?>>())
+        var calls = 0
+        // Ignores cancellation, like a blocking Geocoder call that outlives its timeout.
+        val r = CurrentRoadResolver(backgroundScope, RoadLookup { _, _ ->
+            val i = calls++
+            withContext(NonCancellable) { answers[i].await() }
+        })
+        r.onLocation(nLat, nLng, nowMs = 0L)
+        runCurrent()
+        r.onLocation(nLat + 300 * dLat, nLng, nowMs = 10_000L)
+        runCurrent()
+        assertEquals("Still waiting: no second lookup", 1, calls)
+        r.onLocation(nLat + 600 * dLat, nLng, nowMs = CurrentRoadResolver.STUCK_LOOKUP_MS + 1_000L)
+        runCurrent()
+        assertEquals("Stuck lookup abandoned, a new one started", 2, calls)
+        assertEquals(1, r.lookupsFailed)
+        answers[1].complete(Result.success("Oak Ave"))
+        runCurrent()
+        assertEquals("Oak Ave", r.currentRoad.value)
+        answers[0].complete(Result.success("Elm St"))
+        runCurrent()
+        assertEquals("The abandoned lookup's late answer is dropped", "Oak Ave", r.currentRoad.value)
+    }
+
+    @Test
+    fun aRoadIsKeptWhileParkedWithFreshFixesAndExpiresWhenFixesStop() = runTest {
+        val fake = FakeLookup()
+        val r = resolver(fake)
+        r.onLocation(nLat, nLng, nowMs = 0L)
+        runCurrent()
+        fake.next.complete(Result.success("Main St"))
+        runCurrent()
+        // A long red light: fixes keep arriving at the same spot well past the 90 s age limit.
+        for (t in 10_000L..200_000L step 10_000L) {
+            r.onLocation(nLat + 3 * dLat, nLng, nowMs = t)
+            assertEquals("Parked at $t ms", "Main St", r.currentRoad.value)
+        }
+        assertEquals("No geocoder traffic while parked", 1, fake.calls)
+        // Fixes stop (garage, tunnel): age expires it again.
+        r.expireIfStale(nowMs = 215_000L)
+        assertNull(r.currentRoad.value)
+    }
+
+    @Test
+    fun policyParkedOnlyWithFreshFixesNearTheResolvedPoint() {
+        assertFalse(policy.isStale(200_000L, lat, lng, 0L, lat, lng, lastFixMs = 195_000L))
+        assertTrue("Fixes stopped", policy.isStale(200_000L, lat, lng, 0L, lat, lng, lastFixMs = 150_000L))
+        assertTrue("Moved away", policy.isStale(200_000L, lat + 80 * dLat, lng, 0L, lat, lng, lastFixMs = 199_000L))
+        assertTrue("Too far, however recent", policy.isStale(1_000L, lat + 2_100 * dLat, lng, 0L, lat, lng, lastFixMs = 1_000L))
+    }
+}

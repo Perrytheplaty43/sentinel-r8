@@ -48,6 +48,23 @@ class PoliceAircraftCatalogTest {
     }
 
     @Test
+    fun byteOrderMarkAndQuotedFieldsDoNotShiftColumns() {
+        val c = PoliceAircraftCatalog.parse(
+            sequenceOf(
+                "\uFEFFA00001,N1,B407,Foo Police,plane-alert-db",
+                "A00002,N2,\"Bell 407, GXi\",\"Bar County Sheriff \"\"Air\"\"\",FAA registry",
+                ""
+            )
+        )
+        assertEquals("A BOM on the first data row must not drop it", "Foo Police", c.lookup("A00001")?.operator)
+        val bar = c.lookup("A00002")!!
+        assertEquals("BELL 407, GXI", bar.type)
+        assertEquals("Bar County Sheriff \"Air\"", bar.operator)
+        assertEquals("FAA registry", bar.tag)
+        assertEquals(listOf("a", "b,c", ""), PoliceAircraftCatalog.splitCsvLine("a,\"b,c\","))
+    }
+
+    @Test
     fun icaoHexLookupIsCaseInsensitiveAndAcceptsNonIcaoMarker() {
         assertNotNull(catalog.lookup("a3323a"))
         assertNotNull(catalog.lookup(" A1B2C3 "))
@@ -83,6 +100,15 @@ class PoliceAircraftCatalogTest {
         assertEquals("Snohomish County Sheriff Office", m.operator)
         assertNotNull(PoliceAircraftMatcher.match(ac(desc = "STATE TROOPER AIR UNIT"), catalog, 8000))
         assertNotNull(PoliceAircraftMatcher.match(ac(ownOp = "Idaho State Police Air Support"), catalog, 8000))
+    }
+
+    @Test
+    fun ownerKeywordSkipsNonLawEnforcementOwners() {
+        // A parish "Police Jury" is Louisiana local government: its low, slow sprayers are not police.
+        assertNull(PoliceAircraftMatcher.match(ac(ownOp = "Calcasieu Parish Police Jury", type = "AT50"), catalog, 8000))
+        assertNull(PoliceAircraftMatcher.match(ac(ownOp = "East Baton Rouge Mosquito Abatement and Police"), catalog, 8000))
+        assertNull(PoliceAircraftMatcher.match(ac(ownOp = "State University Police Aviation Program"), catalog, 8000))
+        assertNotNull(PoliceAircraftMatcher.match(ac(ownOp = "Jefferson Parish Sheriff"), catalog, 8000))
     }
 
     @Test

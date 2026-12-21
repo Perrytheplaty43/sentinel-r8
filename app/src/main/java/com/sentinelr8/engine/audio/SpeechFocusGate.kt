@@ -30,6 +30,13 @@ class SpeechFocusGate(
     val holdsAudioFocus: Boolean
         @Synchronized get() = holdsFocus
 
+    /**
+     * The one utterance being spoken when nothing else is queued or scheduled, else null. Lets a
+     * dismissal stop the sentence about that threat without dropping a callout for another one.
+     */
+    @Synchronized
+    fun soleUtteranceId(): String? = if (reserved == 0 && pending.size == 1) pending.first() else null
+
     /** A callout has been scheduled and will reach [begin] or [abandonReservation] shortly. */
     @Synchronized
     fun reserve() {
