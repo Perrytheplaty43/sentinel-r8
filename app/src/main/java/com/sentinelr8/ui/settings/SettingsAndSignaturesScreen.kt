@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -96,7 +98,9 @@ import com.sentinelr8.ui.theme.accentColor
 import com.sentinelr8.ui.theme.shortLabel
 import java.util.UUID
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsAndSignaturesScreen(
@@ -188,7 +192,7 @@ fun SettingsAndSignaturesScreen(
                     color = SentinelColors.TextMuted
                 )
 
-                val batteryOk = remember(hudState.batteryUnrestricted) { isIgnoringBatteryOptimizations(context) }
+                val batteryOk = remember(resumeTick, hudState.batteryUnrestricted) { isIgnoringBatteryOptimizations(context) }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -685,11 +689,9 @@ fun SettingsAndSignaturesScreen(
                 }
 
                 // Uniden R8 / R8w BLE Bridge
-                val r8Connected = hudState.unidenR8Status.contains("Connected", ignoreCase = true) ||
-                    hudState.unidenR8Status.contains("Live", ignoreCase = true)
-                val r8Active = settings.unidenR8Enabled &&
-                    !hudState.unidenR8Status.equals("Off", ignoreCase = true) &&
-                    !hudState.unidenR8Status.equals("Idle", ignoreCase = true)
+                val r8Pill = HudStatusText.r8Pill(settings.unidenR8Enabled, hudState.unidenR8Status)
+                val r8Connected = r8Pill.level == PillLevel.OK
+                val r8Active = settings.unidenR8Enabled && r8Pill.level != PillLevel.OFF
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -801,7 +803,10 @@ fun SettingsAndSignaturesScreen(
                         Text("CAPTURE RAW RF", style = SentinelTextStyles.PillLabel)
                     }
                 }
-                var driveLogBytes by remember { mutableStateOf(SentinelServiceController.driveLogBytes(context)) }
+                var driveLogBytes by remember { mutableStateOf(0L) }
+                LaunchedEffect(resumeTick) {
+                    driveLogBytes = withContext(Dispatchers.IO) { SentinelServiceController.driveLogBytes(context) }
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -811,7 +816,7 @@ fun SettingsAndSignaturesScreen(
                         onClick = {
                             scope.launch {
                                 val removed = runCatching { SentinelServiceController.deleteDriveLogs(context) }.getOrDefault(0)
-                                driveLogBytes = SentinelServiceController.driveLogBytes(context)
+                                driveLogBytes = withContext(Dispatchers.IO) { SentinelServiceController.driveLogBytes(context) }
                                 Toast.makeText(context, "Deleted $removed drive log file(s)", Toast.LENGTH_SHORT).show()
                             }
                         }
@@ -1074,7 +1079,7 @@ private fun LabeledSlider(
     // (it used to write SharedPreferences on every drag frame).
     var dragValue by remember { mutableFloatStateOf(value) }
     var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(value) { if (!dragging) dragValue = value }
+    LaunchedEffect(value, dragging) { if (!dragging) dragValue = value }
     val shownText = if (dragging && format != null) format(dragValue) else valueText
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
@@ -1240,7 +1245,10 @@ private fun AddCustomSignatureDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },

@@ -108,61 +108,65 @@ object KnownSiteIndex {
         val sites = mutableListOf<KnownSite>()
 
         for ((mac, group) in byMac) {
-            // Anchor on the strongest sighting and cluster everything within 75 m of it.
-            val anchor = group.maxByOrNull { it.peakRssi } ?: continue
-            val anchorLat = anchor.latitude!!
-            val anchorLon = anchor.longitude!!
-            val cluster = group.filter { r ->
-                GeoMath.distanceMeters(anchorLat, anchorLon, r.latitude!!, r.longitude!!) <= CLUSTER_RADIUS_METERS
-            }
-            if (cluster.isEmpty()) continue
-
-            val category = anchor.category
-            val peakRssi = cluster.maxOf { it.peakRssi }
-
-            val qualified = when (category) {
-                ThreatCategory.FIXED_ALPR ->
-                    peakRssi >= FIXED_ALPR_SINGLE_RSSI_THRESHOLD || cluster.size >= 2
-                ThreatCategory.CUSTOM -> {
-                    val distinctDays = cluster.map { it.timestampMs / MS_PER_DAY }.toSet().size
-                    cluster.size >= 2 && distinctDays >= 2
+            val remaining = group.toMutableList()
+            while (remaining.isNotEmpty()) {
+                // Anchor on the strongest remaining sighting and peel everything within 75 m of it.
+                val anchor = remaining.maxByOrNull { it.peakRssi } ?: break
+                val anchorLat = anchor.latitude!!
+                val anchorLon = anchor.longitude!!
+                val cluster = remaining.filter { r ->
+                    GeoMath.distanceMeters(anchorLat, anchorLon, r.latitude!!, r.longitude!!) <= CLUSTER_RADIUS_METERS
                 }
-                else -> false
-            }
-            if (!qualified) continue
+                if (cluster.isEmpty()) break
+                remaining.removeAll(cluster.toSet())
 
-            // Peak-RSSI weighted centroid (linear power weighting strongly favors closest passes).
-            var wSum = 0.0
-            var latSum = 0.0
-            var lonSum = 0.0
-            for (r in cluster) {
-                val w = 10.0.pow(((r.peakRssi + 100.0) / 10.0).coerceIn(0.0, 8.0))
-                wSum += w
-                latSum += w * r.latitude!!
-                lonSum += w * r.longitude!!
-            }
-            val centroidLat = if (wSum > 0.0) latSum / wSum else anchorLat
-            val centroidLon = if (wSum > 0.0) lonSum / wSum else anchorLon
+                val category = anchor.category
+                val peakRssi = cluster.maxOf { it.peakRssi }
 
-            val isLockedOut = lockouts.any { l ->
-                l.macOrId.equals(mac, ignoreCase = true) &&
-                    GeoMath.distanceMeters(centroidLat, centroidLon, l.latitude, l.longitude) <= l.radiusMeters
-            }
-            if (isLockedOut) continue
+                val qualified = when (category) {
+                    ThreatCategory.FIXED_ALPR ->
+                        peakRssi >= FIXED_ALPR_SINGLE_RSSI_THRESHOLD || cluster.size >= 2
+                    ThreatCategory.CUSTOM -> {
+                        val distinctDays = cluster.map { it.timestampMs / MS_PER_DAY }.toSet().size
+                        cluster.size >= 2 && distinctDays >= 2
+                    }
+                    else -> false
+                }
+                if (!qualified) continue
 
-            val newest = cluster.maxByOrNull { it.timestampMs } ?: anchor
-            sites.add(
-                KnownSite(
-                    macOrId = mac,
-                    label = newest.label,
-                    vendor = newest.vendor,
-                    category = category,
-                    latitude = centroidLat,
-                    longitude = centroidLon,
-                    sightingCount = cluster.size,
-                    peakRssi = peakRssi
+                // Peak-RSSI weighted centroid (linear power weighting strongly favors closest passes).
+                var wSum = 0.0
+                var latSum = 0.0
+                var lonSum = 0.0
+                for (r in cluster) {
+                    val w = 10.0.pow(((r.peakRssi + 100.0) / 10.0).coerceIn(0.0, 8.0))
+                    wSum += w
+                    latSum += w * r.latitude!!
+                    lonSum += w * r.longitude!!
+                }
+                val centroidLat = if (wSum > 0.0) latSum / wSum else anchorLat
+                val centroidLon = if (wSum > 0.0) lonSum / wSum else anchorLon
+
+                val isLockedOut = lockouts.any { l ->
+                    l.macOrId.equals(mac, ignoreCase = true) &&
+                        GeoMath.distanceMeters(centroidLat, centroidLon, l.latitude, l.longitude) <= l.radiusMeters
+                }
+                if (isLockedOut) continue
+
+                val newest = cluster.maxByOrNull { it.timestampMs } ?: anchor
+                sites.add(
+                    KnownSite(
+                        macOrId = mac,
+                        label = newest.label,
+                        vendor = newest.vendor,
+                        category = category,
+                        latitude = centroidLat,
+                        longitude = centroidLon,
+                        sightingCount = cluster.size,
+                        peakRssi = peakRssi
+                    )
                 )
-            )
+            }
         }
 
         return sites

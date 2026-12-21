@@ -129,6 +129,44 @@ class AlertPolicyTest {
         assertFalse(p.beepsAllowed(crowd, 0))
         val onRoute = crowd.copy(routeRelevance = RouteRelevance.ON_ROUTE, isMuted = false)
         assertFalse(AlertPolicy.isRouteSuppressed(onRoute))
-        assertTrue(p.shouldAnnounce(onRoute, 0))
+        // Non-fast-path crowd reports require 3 consecutive 1 s ON_ROUTE ticks before voicing or beeping.
+        assertFalse("Tick 1 waits for onset debounce", p.shouldAnnounce(onRoute, 1_000))
+        assertFalse("No Geiger beeps during debounce", p.beepsAllowed(onRoute, 1_000))
+        assertFalse("Tick 2 waits for onset debounce", p.shouldAnnounce(onRoute, 2_000))
+        assertTrue("Tick 3 confirms and announces", p.shouldAnnounce(onRoute, 3_000))
+        p.markAnnounced(onRoute, 3_000)
+
+        // Repeated blips while staying visible as OFF_ROUTE_MUTED for >60 s must not re-announce.
+        assertFalse(p.shouldAnnounce(crowd, 40_000))
+        assertFalse(p.shouldAnnounce(crowd, 75_000))
+        assertFalse(p.shouldAnnounce(onRoute, 76_000))
+    }
+
+    @Test
+    fun highConfidenceAheadCrowdReportAnnouncesImmediatelyOnTickOne() {
+        val p = AlertPolicy()
+        val fastPath = threat(
+            bars = 6,
+            trend = ApproachTrend.APPROACHING,
+            conf = ConfidenceLevel.HIGH,
+            category = ThreatCategory.CROWD_POLICE,
+            direction = DirectionEstimate(RelativeDirection.AHEAD, DirectionSource.EXACT_GPS, confidence = 0.95f)
+        ).copy(source = SignalSource.CROWD, routeRelevance = RouteRelevance.ON_ROUTE, isMuted = false)
+        assertTrue(AlertPolicy.isCrowdFastPath(fastPath))
+        assertTrue("Fast-path crowd report fires immediately", p.shouldAnnounce(fastPath, 0))
+    }
+
+    @Test
+    fun transientSuppressedTickResetsCrowdOnsetStreak() {
+        val p = AlertPolicy()
+        val onRoute = threat(bars = 5, trend = ApproachTrend.STEADY, category = ThreatCategory.CROWD_POLICE)
+            .copy(source = SignalSource.CROWD, routeRelevance = RouteRelevance.ON_ROUTE, isMuted = false)
+        val offRoute = onRoute.copy(routeRelevance = RouteRelevance.OFF_ROUTE_MUTED, isMuted = true)
+        assertFalse(p.shouldAnnounce(onRoute, 0))
+        assertFalse(p.shouldAnnounce(onRoute, 1_000))
+        assertFalse(p.shouldAnnounce(offRoute, 2_000))
+        assertFalse("Streak reset after off-route dip", p.shouldAnnounce(onRoute, 3_000))
+        assertFalse(p.shouldAnnounce(onRoute, 4_000))
+        assertTrue(p.shouldAnnounce(onRoute, 5_000))
     }
 }

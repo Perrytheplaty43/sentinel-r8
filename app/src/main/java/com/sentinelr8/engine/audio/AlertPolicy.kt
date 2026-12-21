@@ -41,6 +41,8 @@ class AlertPolicy(
 ) {
     private class Encounter(
         var lastSeenMs: Long,
+        var lastOnRouteMs: Long = 0L,
+        var onsetStreak: Int = 0,
         var announcedAtMs: Long = 0L,
         var announcedBars: Int = 0,
         var announcedTrend: ApproachTrend = ApproachTrend.STEADY,
@@ -61,9 +63,29 @@ class AlertPolicy(
     /** Updates encounter state; returns true if the threat should be (re-)announced now. */
     @Synchronized
     fun shouldAnnounce(threat: DetectedThreat, nowMs: Long): Boolean {
-        if (isRouteSuppressed(threat)) return false
+        if (isRouteSuppressed(threat)) {
+            // Keep existing encounters alive while suppressed so repeated blips >60 s apart do not
+            // restart a brand-new encounter, and clear any unconfirmed onset streak.
+            encounters[threat.id]?.let { e ->
+                e.lastSeenMs = nowMs
+                e.onsetStreak = 0
+            }
+            return false
+        }
+        val prevOnRouteMs = encounters[threat.id]?.lastOnRouteMs ?: 0L
         val e = touch(threat, nowMs)
-        if (!e.announced) return true
+        e.lastOnRouteMs = nowMs
+        if (!e.announced) {
+            if (threat.category == ThreatCategory.CROWD_POLICE && !isCrowdFastPath(threat)) {
+                e.onsetStreak = if (e.onsetStreak > 0 && nowMs - prevOnRouteMs <= CROWD_ONSET_MAX_GAP_MS) {
+                    e.onsetStreak + 1
+                } else {
+                    1
+                }
+                return e.onsetStreak >= CROWD_ONSET_TICKS_REQUIRED
+            }
+            return true
+        }
         if (threat.category == ThreatCategory.POLICE_AIRCRAFT) return shouldReannounceAircraft(threat, e, nowMs)
 
         if (isPatrolCategory(threat.category) &&
@@ -144,6 +166,13 @@ class AlertPolicy(
             (threat.distanceMeters ?: Double.MAX_VALUE) > AIRCRAFT_BEEP_MAX_M
         ) return false
         val e = touch(threat, nowMs)
+        if (threat.category == ThreatCategory.CROWD_POLICE &&
+            !e.announced &&
+            !isCrowdFastPath(threat) &&
+            e.onsetStreak < CROWD_ONSET_TICKS_REQUIRED
+        ) {
+            return false
+        }
         if (threat.trend == ApproachTrend.APPROACHING) return true
         return nowMs - e.lastEscalationMs <= steadyBeepCutoffMs
     }
@@ -220,6 +249,17 @@ class AlertPolicy(
             threat.confidence == ConfidenceLevel.HIGH &&
                 (threat.category == ThreatCategory.MOBILE_PATROL_BLE ||
                     threat.category == ThreatCategory.MOBILE_PATROL_ROUTER)
+
+        /** Consecutive 1 s ON_ROUTE ticks required before voicing a non-fast-path crowd report. */
+        const val CROWD_ONSET_TICKS_REQUIRED = 3
+        /** Max gap between consecutive ON_ROUTE ticks before the onset streak resets. */
+        const val CROWD_ONSET_MAX_GAP_MS = 2_500L
+
+        /** High-confidence crowd reports directly ahead skip onset debounce for instant callout. */
+        fun isCrowdFastPath(threat: DetectedThreat): Boolean =
+            threat.routeRelevance == RouteRelevance.ON_ROUTE &&
+                threat.direction.relative == RelativeDirection.AHEAD &&
+                threat.confidence == ConfidenceLevel.HIGH
 
         /** Crowd reports off the car's road / direction never speak or beep (shown dimmed only). */
         fun isRouteSuppressed(threat: DetectedThreat): Boolean =

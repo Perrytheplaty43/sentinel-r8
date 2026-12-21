@@ -51,13 +51,63 @@ object DriveLogFormat {
         ).joinToString(",") { RawRfCaptureFormatter.csvCell(it) }
     }
 
-    fun crowdLine(nowMs: Long, status: String, alertCount: Int, lat: Double?, lon: Double?): String =
-        listOf(
+    fun crowdLine(
+        nowMs: Long,
+        status: String,
+        alertCount: Int,
+        lat: Double?,
+        lon: Double?,
+        road: String? = null,
+        headingDeg: Float? = null,
+        speedMph: Float? = null,
+        onRouteCount: Int? = null,
+        onRouteDetails: String? = null
+    ): String {
+        val extra = buildList {
+            add("status=${sanitizeExtra(status)}")
+            add("alerts=$alertCount")
+            road?.takeIf { it.isNotBlank() }?.let { add("road=${sanitizeExtra(it)}") }
+            headingDeg?.let { add(String.format(Locale.US, "hdg=%.0f", it)) }
+            speedMph?.let { add(String.format(Locale.US, "spd=%.1f", it)) }
+            onRouteCount?.let { add("on_route=$it") }
+            onRouteDetails?.takeIf { it.isNotBlank() }?.let { add("on_route_alerts=${sanitizeExtra(it)}") }
+        }.joinToString(";")
+        return listOf(
             iso(nowMs), "CROWD", "", "", "", "",
             lat?.let { String.format(Locale.US, "%.6f", it) }.orEmpty(),
             lon?.let { String.format(Locale.US, "%.6f", it) }.orEmpty(),
-            "", "", "status=$status;alerts=$alertCount"
+            speedMph?.let { String.format(Locale.US, "%.1f", it) }.orEmpty(),
+            "", extra
         ).joinToString(",") { RawRfCaptureFormatter.csvCell(it) }
+    }
+
+    /** Compact ADS-B poll telemetry row (`source=ADSB`). */
+    fun adsbLine(
+        nowMs: Long,
+        status: String,
+        usableCount: Int,
+        matchedCount: Int,
+        endpoint: String? = null,
+        matchedDetails: String? = null,
+        lat: Double? = null,
+        lon: Double? = null
+    ): String {
+        val extra = buildList {
+            add("status=${sanitizeExtra(status)}")
+            add("usable=$usableCount")
+            add("matched=$matchedCount")
+            endpoint?.takeIf { it.isNotBlank() }?.let { add("ep=${sanitizeExtra(it)}") }
+            matchedDetails?.takeIf { it.isNotBlank() }?.let { add("ac=${sanitizeExtra(it)}") }
+        }.joinToString(";")
+        return listOf(
+            iso(nowMs), "ADSB", "", "", "", "",
+            lat?.let { String.format(Locale.US, "%.6f", it) }.orEmpty(),
+            lon?.let { String.format(Locale.US, "%.6f", it) }.orEmpty(),
+            "", "", extra
+        ).joinToString(",") { RawRfCaptureFormatter.csvCell(it) }
+    }
+
+    private fun sanitizeExtra(value: String): String = value.replace(';', ' ').replace('\n', ' ').replace('\r', ' ').trim()
 
     /**
      * Raw Uniden R8 BLE traffic (protocol capture): address = channel (alerts, cmd-response,
@@ -202,6 +252,22 @@ class DriveLogWriter(private val dir: File) {
 
     fun enqueue(line: String) {
         if (isRunning) queue.trySend(line)
+    }
+
+    /** Convenience helper to append an ADS-B poll summary when the writer is running. */
+    fun logAdsb(
+        nowMs: Long,
+        status: String,
+        usableCount: Int,
+        matchedCount: Int,
+        endpoint: String? = null,
+        matchedDetails: String? = null,
+        lat: Double? = null,
+        lon: Double? = null
+    ) {
+        if (isRunning) {
+            queue.trySend(DriveLogFormat.adsbLine(nowMs, status, usableCount, matchedCount, endpoint, matchedDetails, lat, lon))
+        }
     }
 
     @Synchronized

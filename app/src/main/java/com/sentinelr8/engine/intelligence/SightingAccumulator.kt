@@ -1,6 +1,7 @@
 package com.sentinelr8.engine.intelligence
 
 import com.sentinelr8.domain.model.DetectedThreat
+import com.sentinelr8.domain.model.RelativeDirection
 import com.sentinelr8.domain.model.SightingRecord
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
@@ -21,6 +22,9 @@ class SightingAccumulator(
         var threat: DetectedThreat,
         var bestPeak: Int,
         var speedAtPeak: Float,
+        /** Strongest non-UNKNOWN direction seen during this encounter window. */
+        var bestDirection: RelativeDirection = RelativeDirection.UNKNOWN,
+        var bestDirectionConfidence: Float = -1f,
         /** Content of the last record written for this encounter; null until the first one. */
         var lastWrittenKey: RecordKey? = null
     )
@@ -68,7 +72,7 @@ class SightingAccumulator(
                 pending[t.id] = Pending(
                     windowStartMs = nowMs, threat = t, bestPeak = t.peakRssi,
                     speedAtPeak = t.peakSpeedMph ?: speedMph, lastWrittenKey = remembered
-                )
+                ).also { recordBestDirection(it, t) }
                 continue
             }
             if (t.peakRssi > p.bestPeak) {
@@ -76,6 +80,7 @@ class SightingAccumulator(
                 // The engine knows our speed when the peak packet arrived; the tick only knows now.
                 p.speedAtPeak = t.peakSpeedMph ?: speedMph
             }
+            recordBestDirection(p, t)
             p.threat = t
             if (nowMs - p.windowStartMs >= windowMs) {
                 p.windowStartMs = nowMs
@@ -132,8 +137,19 @@ class SightingAccumulator(
             t.source != SignalSource.ADSB &&
             t.category != ThreatCategory.POLICE_AIRCRAFT
 
+    private fun recordBestDirection(p: Pending, t: DetectedThreat) {
+        if (t.source != SignalSource.BLE && t.source != SignalSource.WIFI) return
+        val dir = t.direction.relative
+        if (dir != RelativeDirection.UNKNOWN && t.direction.confidence > p.bestDirectionConfidence) {
+            p.bestDirection = dir
+            p.bestDirectionConfidence = t.direction.confidence
+        }
+    }
+
     private fun toRecord(p: Pending, nowMs: Long, currentLat: Double?, currentLng: Double?): SightingRecord {
         val t = p.threat
+        val isRf = t.source == SignalSource.BLE || t.source == SignalSource.WIFI
+        val resolvedDir = if (p.bestDirection != RelativeDirection.UNKNOWN) p.bestDirection else t.direction.relative
         return SightingRecord(
             macOrId = t.macOrId,
             label = t.displayName,
@@ -149,8 +165,8 @@ class SightingAccumulator(
             observedName = t.observedName,
             ruleId = t.ruleId,
             matchEvidence = t.matchEvidence,
-            directionClass = t.direction.relative.name.takeIf { t.source == SignalSource.BLE || t.source == SignalSource.WIFI },
-            passed = t.passed.takeIf { t.source == SignalSource.BLE || t.source == SignalSource.WIFI }
+            directionClass = resolvedDir.name.takeIf { isRf },
+            passed = t.passed.takeIf { isRf }
         )
     }
 }

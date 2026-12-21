@@ -164,7 +164,7 @@ class SentinelAudioEngine(
                 val phrase = buildSpokenCallout(threat)
                 val chimeMs = chime.size * 1000L / SAMPLE_RATE
                 val flush = AlertPolicy.isPriorityCallout(threat)
-                scheduleSpeech(phrase, flush, chimeMs + 60L)
+                scheduleSpeech(phrase, flush, chimeMs + 60L, threatId = threat.id)
             }
             return
         }
@@ -277,18 +277,25 @@ class SentinelAudioEngine(
      * [flush] interrupts whatever is being said (priority escalations only); otherwise the phrase
      * is queued, so a callout is never cut off mid-sentence by a less important one.
      */
-    private fun scheduleSpeech(phrase: String, flush: Boolean, delayMs: Long) {
+    private fun scheduleSpeech(phrase: String, flush: Boolean, delayMs: Long, threatId: String? = null) {
         speaking = true
         speakingSinceMs = SystemClock.elapsedRealtime()
         speechGate.reserve()
         val epoch = speechEpoch
-        mainHandler.postDelayed({ speak(phrase, flush, epoch) }, delayMs)
+        mainHandler.postDelayed({ speak(phrase, flush, epoch, threatId) }, delayMs)
     }
 
-    private fun speak(phrase: String, flush: Boolean, epoch: Int) {
+    private fun speak(phrase: String, flush: Boolean, epoch: Int, threatId: String? = null) {
         if (released || !ttsReady || epoch != speechEpoch) {
             if (speechGate.abandonReservation()) markSpeechIdle()
             return
+        }
+        if (threatId != null) {
+            val cur = latest
+            if (cur == null || cur.id != threatId || AlertPolicy.isRouteSuppressed(cur)) {
+                if (speechGate.abandonReservation()) markSpeechIdle()
+                return
+            }
         }
         val utteranceId = UUID.randomUUID().toString()
         speechGate.begin(utteranceId, flush)

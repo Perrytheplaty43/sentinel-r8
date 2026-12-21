@@ -64,8 +64,8 @@ object CivilianSsidFilter {
     /** Fire / EMS apparatus. Substrings (4+ characters). */
     private val EMERGENCY_SUBSTRINGS = listOf("fire", "ambulance", "medic", "epcr", "rescue")
     private val EMERGENCY_TOKENS = setOf("ems", "amr", "gmr", "fd", "efd", "ladder", "engine", "medic")
-    /** "ABCFD", "XYFD", "ABFD", "QRSFD": an all-letters token of 2-4 letters plus "fd". */
-    private val FIRE_DEPT_TOKEN = Regex("^[a-z]{2,4}fd$")
+    /** "SFD", "KFD", "ABCFD", "QRSFD": an all-letters token of 1-4 letters plus "fd". */
+    private val FIRE_DEPT_TOKEN = Regex("^[a-z]{1,4}fd$")
 
     /** Police words: an SSID containing one of these is never civilian, fleet or EMS. */
     private val POLICE_SUBSTRINGS = listOf(

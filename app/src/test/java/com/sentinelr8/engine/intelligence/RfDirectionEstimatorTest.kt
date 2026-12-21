@@ -572,6 +572,23 @@ class RfDirectionEstimatorTest {
         assertTrue(approxShort.formatDisplay().startsWith("~"))
     }
 
+    @Test
+    fun denseWifiNearFloorAbstainsInSecondaryLinearDetectorToo() {
+        // 6+ dense Wi-Fi samples rising strictly below -90 dBm mean must still abstain.
+        val floorWifi = (0..6).map { i ->
+            RfSample(i * 1_500L, -97 + i, null, null, 20f, 0f, true) // -97 .. -91 -> mean -94 < -90
+        }
+        val est = RfDirectionEstimator.estimateDirection(
+            samples = floorWifi,
+            category = ThreatCategory.FIXED_ALPR,
+            source = SignalSource.WIFI,
+            speedMph = 45f,
+            gpsFresh = true,
+            nowMs = 9_000L
+        )
+        assertEquals(RelativeDirection.UNKNOWN, est.relative)
+    }
+
     private companion object {
         const val BASE_LAT = 37.7749
         const val BASE_LNG = -122.4194

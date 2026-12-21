@@ -44,4 +44,25 @@ class FixedRouterLearnerTest {
         val alpr = listOf(row("B4:1E:52:00:00:01", 10.0, 0L, ThreatCategory.FIXED_ALPR), row("B4:1E:52:00:00:01", 10.0, 30 * hour, ThreatCategory.FIXED_ALPR))
         assertTrue("Only routers are learned here", FixedRouterLearner.learn(alpr).isEmpty())
     }
+
+    @Test
+    fun neverLearnsExplicitPoliceOrHighConfidenceRoutersAsFixed() {
+        val explicitPolice = listOf(
+            row("02:00:00:00:00:91", 10.0, 0L).copy(ruleId = "patrol_fleet_wifi_ssid", confidence = ConfidenceLevel.HIGH),
+            row("02:00:00:00:00:91", 10.0, 4 * hour).copy(ruleId = "patrol_fleet_wifi_ssid", confidence = ConfidenceLevel.HIGH)
+        )
+        assertTrue(FixedRouterLearner.learn(explicitPolice).isEmpty())
+
+        val genericHigh = listOf(
+            row("00:30:44:00:00:92", 10.0, 0L).copy(ruleId = "cradlepoint_router", confidence = ConfidenceLevel.HIGH),
+            row("00:30:44:00:00:92", 10.0, 4 * hour).copy(ruleId = "cradlepoint_router", confidence = ConfidenceLevel.HIGH)
+        )
+        assertTrue(FixedRouterLearner.learn(genericHigh).isEmpty())
+
+        val genericMedium = listOf(
+            row("00:30:44:00:00:93", 10.0, 0L).copy(ruleId = "cradlepoint_router", confidence = ConfidenceLevel.MEDIUM),
+            row("00:30:44:00:00:93", 10.0, 4 * hour).copy(ruleId = "cradlepoint_router", confidence = ConfidenceLevel.MEDIUM)
+        )
+        assertEquals(1, FixedRouterLearner.learn(genericMedium).size)
+    }
 }

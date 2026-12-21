@@ -93,6 +93,14 @@ class SabreProtocolTest {
     }
 
     @Test
+    fun blankErrorMessageWithValidResponseIsIgnored() {
+        val body = """{"request_id":"r10","error_message":"","response":{"n_batches":1,"batch_id":0,"alerts":[${FakeSabrePlugin.alert("waze", "p1", "POLICE_VISIBLE", 37.0, -122.0)}]}}"""
+        val batch = SabreProtocol.parseFetchResponse(body)!!
+        assertNull(batch.errorMessage)
+        assertEquals(1, batch.policeAlerts.size)
+    }
+
+    @Test
     fun batchFieldsAreReadAndClamped() {
         val b = SabreProtocol.parseFetchResponse(FakeSabrePlugin.fetchResponse("r", emptyList(), nBatches = 3, batchId = 7))!!
         assertEquals(3, b.nBatches)

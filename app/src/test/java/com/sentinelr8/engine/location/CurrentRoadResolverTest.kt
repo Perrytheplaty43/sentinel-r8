@@ -61,11 +61,11 @@ class CurrentRoadResolverTest {
     fun resolvesAsynchronouslyOneQueryAtATimeAndKeepsRoadOnFailure() = runTest {
         val fake = FakeLookup()
         val r = resolver(fake)
-        r.onLocation(lat, lng, nowMs = 0L)
+        r.onLocation(lat, lng, nowMs = 0L, speedMph = 55f)
         runCurrent()
         assertEquals(1, fake.calls)
         // In flight: further fixes never queue another lookup.
-        r.onLocation(lat + 300 * dLat, lng, nowMs = 1_000L)
+        r.onLocation(lat + 300 * dLat, lng, nowMs = 1_000L, speedMph = 55f)
         runCurrent()
         assertEquals(1, fake.calls)
         assertNull(r.currentRoad.value)
@@ -118,10 +118,20 @@ class CurrentRoadResolverTest {
     private val nLng = 20.0
 
     @Test
-    fun aHighwayAmongSeveralGeocoderResultsWinsOverTheNearestOverpassStreet() {
+    fun aHighwayAmongSeveralGeocoderResultsWinsOnlyAtSpeed() {
         // Field regression: on a freeway the single nearest result was the street on the overpass.
         val candidates = listOf("Main St" to "100", "Frontage Rd" to null, null to "I-80")
-        assertEquals("I-80", CurrentRoadResolver.pickRoadName(candidates))
+        assertEquals("I-80", CurrentRoadResolver.pickRoadNameFrom(
+            candidates.map { (t, f) -> RoadCandidate(t, f, null) }, speedMph = 55f
+        ))
+        // Below 35 mph (parallel city arterial or overpass), do not snap to candidates [1..4].
+        assertEquals("Main St", CurrentRoadResolver.pickRoadNameFrom(
+            candidates.map { (t, f) -> RoadCandidate(t, f, null) }, speedMph = 20f
+        ))
+        // Candidate [0] itself being a highway is always honored (e.g. stop-and-go freeway traffic).
+        assertEquals("I-80", CurrentRoadResolver.pickRoadNameFrom(
+            listOf(RoadCandidate(null, "I-80", null), RoadCandidate("Main St", "100", null)), speedMph = 5f
+        ))
         assertEquals("Main St", CurrentRoadResolver.pickRoadName(listOf("Main St" to "100", "Oak Ave" to "7")))
         assertNull(CurrentRoadResolver.pickRoadName(emptyList()))
     }
@@ -130,14 +140,14 @@ class CurrentRoadResolverTest {
     fun aChangeOfRoadNeedsTwoLookupsToAgree() = runTest {
         val fake = FakeLookup()
         val r = resolver(fake)
-        suspend fun answer(road: String?, atMs: Long, step: Int) {
+        suspend fun answer(road: String?, atMs: Long, step: Int, speedMph: Float = 30f) {
             fake.next = CompletableDeferred()
-            r.onLocation(nLat + step * 300 * dLat, nLng, nowMs = atMs)
+            r.onLocation(nLat + step * 300 * dLat, nLng, nowMs = atMs, speedMph = speedMph)
             runCurrent()
             fake.next.complete(Result.success(road))
             runCurrent()
         }
-        answer("I-80", 0L, 0)
+        answer("I-80", 0L, 0, speedMph = 55f)
         assertEquals("First answer is taken at once", "I-80", r.currentRoad.value)
         answer("Main St", 10_000L, 1)
         assertEquals("One overpass answer does not switch roads", "I-80", r.currentRoad.value)
@@ -156,7 +166,7 @@ class CurrentRoadResolverTest {
             RoadCandidate("Main St", "120", "120 Main St, Springfield, ST 00000"),
             RoadCandidate(null, null, "I-80, Springfield, ST 00000")
         )
-        assertEquals("I-80", CurrentRoadResolver.pickRoadNameFrom(candidates))
+        assertEquals("I-80", CurrentRoadResolver.pickRoadNameFrom(candidates, speedMph = 55f))
     }
 
     @Test
@@ -190,8 +200,28 @@ class CurrentRoadResolverTest {
     }
 
     @Test
+    fun emptyGeocoderAnswerNeverWipesAValidNonStaleRoad() = runTest {
+        val fake = FakeLookup()
+        val r = resolver(fake)
+        suspend fun answer(road: String?, atMs: Long, step: Int, speed: Float = 25f) {
+            fake.next = CompletableDeferred()
+            r.onLocation(nLat + step * 300 * dLat, nLng, nowMs = atMs, speedMph = speed)
+            runCurrent()
+            fake.next.complete(Result.success(road))
+            runCurrent()
+        }
+        answer("Main St", 0L, 0, speed = 25f)
+        assertEquals("Main St", r.currentRoad.value)
+        repeat(4) { i ->
+            answer(null, (i + 1) * 10_000L, i + 1, speed = 25f)
+            assertEquals("Empty geocoder answers keep Main St", "Main St", r.currentRoad.value)
+        }
+    }
+
+    @Test
     fun agreementRules() {
         assertEquals(1, RoadAgreement.lookupsNeeded(null, "Main St", 20f))
+        assertEquals(2, RoadAgreement.lookupsNeeded(null, "I-80", 20f))
         assertEquals(2, RoadAgreement.lookupsNeeded(null, "Main St", 60f))
         assertEquals(1, RoadAgreement.lookupsNeeded(null, "I-80", 60f))
         assertEquals(3, RoadAgreement.lookupsNeeded("I-80", "Main St", 60f))

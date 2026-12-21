@@ -120,11 +120,14 @@ object RawRfCaptureFormatter {
     /**
      * @param ruleMatcher optional: returns the signature rule id a record matches (or a reason it was
      * filtered), so the capture shows at a glance whether Sentinel would have alerted.
+     * @param userCivilianSsids optional: user-muted SSIDs (trimmed, lower-case) so dropped Wi-Fi
+     * networks are annotated as civilian-dropped instead of blank when [ruleMatcher] returns null.
      */
     fun format(
         records: List<RawRfRecord>,
         context: CaptureContext,
-        ruleMatcher: ((RawRfRecord) -> String?)? = null
+        ruleMatcher: ((RawRfRecord) -> String?)? = null,
+        userCivilianSsids: Set<String> = emptySet()
     ): String {
         val sb = StringBuilder(records.size * 160 + 2048)
         val iso = isoFormatter()
@@ -156,8 +159,19 @@ object RawRfCaptureFormatter {
             .append(" wifi_results=").append(wifi.size)
             .append(" wifi_bssids=").append(wifi.map { it.address }.distinct().size).append('\n')
 
+        val normalizedUserCivilian = if (userCivilianSsids.isEmpty()) emptySet() else {
+            userCivilianSsids.mapTo(HashSet(userCivilianSsids.size)) { it.trim().lowercase(Locale.US) }
+        }
         val matches = java.util.IdentityHashMap<RawRfRecord, String?>()
-        if (ruleMatcher != null) records.forEach { matches[it] = runCatching { ruleMatcher(it) }.getOrNull() }
+        records.forEach { rec ->
+            val matched = if (ruleMatcher != null) runCatching { ruleMatcher(rec) }.getOrNull() else null
+            matches[rec] = matched ?: if (rec is RawWifiRecord && normalizedUserCivilian.isNotEmpty()) {
+                val key = rec.ssid?.trim()?.lowercase(Locale.US)
+                if (!key.isNullOrEmpty() && key in normalizedUserCivilian) "filtered-civilian-ssid (user)" else null
+            } else {
+                null
+            }
+        }
 
         sb.append("# --- strongest devices (peak RSSI) ---\n")
         records.groupBy { (if (it is RawBleRecord) "BLE " else "WIFI ") + it.address }
@@ -248,11 +262,21 @@ object RawRfCaptureFormatter {
         return String(chars)
     }
 
-    /** Legacy advertisements come back zero-padded to 62 bytes; the padding carries no data. */
+    /**
+     * Legacy advertisements come back zero-padded to 62 bytes; walk TLV AD structures (length byte
+     * followed by `length` bytes) and trim only after the terminating `0x00` length byte so
+     * legitimate trailing `0x00` bytes inside a payload are preserved.
+     */
     fun trimTrailingZeros(bytes: ByteArray): ByteArray {
-        var end = bytes.size
-        while (end > 0 && bytes[end - 1].toInt() == 0) end--
-        return if (end == bytes.size) bytes else bytes.copyOf(end)
+        var i = 0
+        while (i < bytes.size) {
+            val len = bytes[i].toInt() and 0xFF
+            if (len == 0) return if (i == bytes.size) bytes else bytes.copyOf(i)
+            val next = i + 1 + len
+            if (next > bytes.size) return bytes
+            i = next
+        }
+        return bytes
     }
 
     /** CSV cell with spreadsheet-formula neutralization (same rules as the sightings export). */

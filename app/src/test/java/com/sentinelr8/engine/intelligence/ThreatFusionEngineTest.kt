@@ -795,5 +795,27 @@ class ThreatFusionEngineTest {
         assertFalse(elsewhere.activeThreats.single().likelyFixed)
         assertNotNull(elsewhere.topThreat)
     }
+
+    @Test
+    fun axonWifiExpiresAt25sWhileMovingAndActiveWifiMembersExcludeLockedOut() {
+        val rules = com.sentinelr8.domain.signatures.DefaultSignatureCatalog.defaultRules
+        assertEquals(
+            ThreatFusionEngine.WIFI_MOBILE_ROUTER_STALE_TIMEOUT_MS,
+            ThreatFusionEngine.staleTimeoutMs(SignalSource.WIFI, 35f, ThreatCategory.MOBILE_PATROL_BLE)
+        )
+        assertEquals(
+            ThreatFusionEngine.WIFI_STALE_TIMEOUT_MS,
+            ThreatFusionEngine.staleTimeoutMs(SignalSource.WIFI, 35f, ThreatCategory.FIXED_ALPR)
+        )
+
+        val engine = ThreatFusionEngine()
+        engine.ingest(wifi("00:30:44:00:A1:34", -70, 1_000L), defaultSettings, rules, 37.0, -122.0, 30f)
+        engine.ingest(wifi("00:30:44:00:A1:35", -78, 1_200L, "R920-a1b-5g"), defaultSettings, rules, 37.0, -122.0, 30f)
+        engine.ingest(wifi("00:30:44:00:B2:44", -72, 1_400L, "R920-b24"), defaultSettings, rules, 37.0, -122.0, 30f)
+        val lockouts = listOf(LockoutEntry(1L, "00:30:44:00:B2:44", "Locked", 37.0, -122.0, 150.0))
+        engine.evaluate(defaultSettings, lockouts, 37.0, -122.0, 30f, nowMs = 1_500L)
+
+        assertEquals(setOf("00:30:44:00:A1:34", "00:30:44:00:A1:35"), engine.activeWifiTrackMemberMacs())
+    }
 }
 

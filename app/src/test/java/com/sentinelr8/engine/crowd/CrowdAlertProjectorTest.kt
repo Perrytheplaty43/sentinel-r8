@@ -14,7 +14,7 @@ import kotlin.math.sin
 
 class CrowdAlertProjectorTest {
 
-    // On I-405 in Bellevue, heading north.
+    // Neutral synthetic position heading north.
     private val carLat = 47.6101
     private val carLng = -122.1880
     private val now = 1_800_000_000_000L
@@ -51,10 +51,13 @@ class CrowdAlertProjectorTest {
         heading: Float = 0f,
         headingValid: Boolean = true,
         sameRoadOnly: Boolean = true,
-        radiusMiles: Double = 5.0
+        radiusMiles: Double = 5.0,
+        speedMph: Float = 0f,
+        lastHeadingDegrees: Float? = null
     ): DetectedThreat = CrowdAlertProjector.project(
         listOf(a), carLat, carLng, heading, headingValid, radiusMiles, now,
-        currentRoadName = road, sameRoadOnly = sameRoadOnly
+        currentRoadName = road, sameRoadOnly = sameRoadOnly,
+        speedMph = speedMph, lastHeadingDegrees = lastHeadingDegrees
     ).single()
 
     private fun assertOnRoute(t: DetectedThreat) {
@@ -86,11 +89,13 @@ class CrowdAlertProjectorTest {
     }
 
     @Test
-    fun crossStreetReportRightAtTheCarStaysLive() {
-        // An intersection / on-ramp report within 120 m passes even on a different road and crossing heading.
-        assertOnRoute(project(alert(30.0, 90.0, street = "NE 8th St", headingDeg = 90.0), road = "I-405"))
-        assertOnRoute(project(alert(60.0, 110.0, street = "NE 8th St"), road = "I-405"))
-        assertMuted(project(alert(30.0, 400.0, street = "NE 8th St"), road = "I-405"))
+    fun crossStreetReportRightAtTheCarStaysLiveBelowFreewaySpeedOnly() {
+        // Below freeway speed, an intersection report within 50 m stays live; 90 m and 110 m mute.
+        assertOnRoute(project(alert(30.0, 40.0, street = "NE 8th St", headingDeg = 90.0), road = "I-405", speedMph = 25f))
+        assertMuted(project(alert(60.0, 90.0, street = "NE 8th St"), road = "I-405", speedMph = 25f))
+        assertMuted(project(alert(30.0, 400.0, street = "NE 8th St"), road = "I-405", speedMph = 25f))
+        // At freeway speed (>= 45 mph), even a 40 m different-road overpass report is muted.
+        assertMuted(project(alert(30.0, 40.0, street = "NE 8th St"), road = "I-405", speedMph = 60f))
     }
 
     @Test
@@ -104,11 +109,12 @@ class CrowdAlertProjectorTest {
     }
 
     @Test
-    fun sabreHeadingCrossStreetIsMutedBeyond150m() {
+    fun sabreHeadingCrossStreetIsMutedBeyond60m() {
         assertMuted(project(alert(5.0, 400.0, headingDeg = 90.0)))
+        assertMuted(project(alert(5.0, 130.0, headingDeg = 90.0)))
         assertMuted(project(alert(5.0, 400.0, headingDeg = 270.0)))
-        // Close in, a crossing heading alone does not mute.
-        assertOnRoute(project(alert(5.0, 130.0, headingDeg = 90.0)))
+        // Very close in (<= 60 m), a crossing heading alone does not mute.
+        assertOnRoute(project(alert(5.0, 50.0, headingDeg = 90.0)))
     }
 
     @Test
@@ -129,16 +135,34 @@ class CrowdAlertProjectorTest {
         assertMuted(project(alert(180.0, 600.0)))
         assertMuted("Outside the forward cone", project(alert(80.0, 300.0)))
         assertOnRoute("Corridor widens with distance", project(alert(8.0, 1_200.0)))
-        assertOnRoute("Right next to the car, bearing says little", project(alert(70.0, 100.0)))
+        assertOnRoute("Right on top of the car, bearing says little", project(alert(70.0, 40.0)))
+        assertMuted("100 m to the side is outside the tightened near-field gate", project(alert(70.0, 100.0)))
     }
 
     @Test
-    fun farReportsOnACurveAreNotMutedByTheNarrowCone() {
-        // Field regression: with no road name, a report 3 km up a curving freeway sat 55 deg off
-        // the car's heading and was muted by the 50 deg cone and the 320 m lateral corridor.
-        assertOnRoute(project(alert(55.0, 3_000.0)))
-        assertMuted("Still muted well off to the side", project(alert(100.0, 3_000.0)))
-        assertMuted("Still muted behind", project(alert(180.0, 3_000.0)))
+    fun farReportsOnACurveAreNotMutedAtFreewaySpeedWithoutCliffJump() {
+        // Field regression: at freeway speed, a report 3 km up a curving freeway at 55 deg off
+        // the car's heading stays ON_ROUTE, while 70 deg is muted (tightened from 75 deg).
+        assertOnRoute(project(alert(55.0, 3_000.0), speedMph = 60f))
+        assertMuted("Tightened from 75 deg to 60 deg", project(alert(70.0, 3_000.0), speedMph = 60f))
+        assertMuted("Still muted well off to the side", project(alert(100.0, 3_000.0), speedMph = 60f))
+        assertMuted("Still muted behind", project(alert(180.0, 3_000.0), speedMph = 60f))
+
+        // No 1,500 m cliff discontinuity: a report 35 deg off-axis at 1,501 m stays muted at both speeds.
+        assertMuted("No cliff jump at 1,501 m on freeway", project(alert(35.0, 1_501.0), speedMph = 60f))
+        assertMuted("City speed caps corridor width smoothly", project(alert(20.0, 2_000.0), speedMph = 30f))
+        assertMuted("City speed caps cone at 35 deg", project(alert(55.0, 3_000.0), speedMph = 30f))
+        assertOnRoute("City speed keeps straight-ahead arterial live", project(alert(4.0, 2_500.0), speedMph = 30f))
+    }
+
+    @Test
+    fun retainedHeadingFiltersWhileStoppedAtARedLight() {
+        // Stopped (headingValid=false) WITH a retained heading from approaching the light:
+        // opposite carriageway, opposite heading, and behind reports stay muted.
+        assertMuted(project(alert(2.0, 1_000.0, street = "I-405 S"), road = "I-405", headingValid = false, lastHeadingDegrees = 0f))
+        assertMuted(project(alert(0.0, 800.0, headingDeg = 180.0), headingValid = false, lastHeadingDegrees = 0f))
+        assertMuted(project(alert(180.0, 600.0), road = null, headingValid = false, lastHeadingDegrees = 0f))
+        assertOnRoute(project(alert(0.0, 800.0, street = "I-405 N"), road = "I-405", headingValid = false, lastHeadingDegrees = 0f))
     }
 
     @Test

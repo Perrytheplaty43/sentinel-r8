@@ -378,10 +378,15 @@ object RfDirectionEstimator {
 
         // 2. Fit weighted quadratic over the speed-adaptive window (with wider fallback for slow Wi-Fi).
         var fit = fitWeightedQuadratic(samples, windowSec)
+        var fitWindowSec = windowSec
         // Fall back to a wider window when the first one is too thin, not only when it is empty:
         // a 2-sample fit is non-null and used to hit the NONE gate below.
         if ((fit == null || fit.sampleCount < 3) && source == SignalSource.WIFI) {
-            fit = fitWeightedQuadratic(samples, WIFI_FALLBACK_WINDOW_SEC) ?: fit
+            val fallbackFit = fitWeightedQuadratic(samples, WIFI_FALLBACK_WINDOW_SEC)
+            if (fallbackFit != null) {
+                fit = fallbackFit
+                fitWindowSec = WIFI_FALLBACK_WINDOW_SEC
+            }
         }
 
         val freshRtt = rttSample?.takeIf { nowMs - it.timestampMs in 0..RTT_FRESH_MS }
@@ -401,11 +406,11 @@ object RfDirectionEstimator {
         // carries a strong truncation bias (we saw "AHEAD" 200 m after passing a camera in
         // simulation). Abstain unless the window is about as dense as this track normally is.
         val minFitSamples = if (source == SignalSource.WIFI) 4 else MIN_BLE_WINDOW_SAMPLES
-        val densityOk = windowDensityOk(samples, windowSec)
+        val densityOk = windowDensityOk(samples, fitWindowSec)
         // Wi-Fi near the sensitivity floor: only upward fades get reported (truncation bias), so
         // no slope class is trustworthy there. RTT below may still classify.
         val wifiNearFloor = source == SignalSource.WIFI &&
-            windowMeanRssi(samples, max(windowSec, fit?.spanSec ?: 0.0)) < WIFI_MIN_MEAN_RSSI_DBM
+            windowMeanRssi(samples, max(fitWindowSec, fit?.spanSec ?: 0.0)) < WIFI_MIN_MEAN_RSSI_DBM
 
         if (!wifiNearFloor && densityOk && fit != null && fit.sampleCount >= minFitSamples && fit.spanSec >= 1.0) {
             val c1 = fit.c1
@@ -474,7 +479,7 @@ object RfDirectionEstimator {
         // unweighted linear fit over the same window estimates it with far lower variance than the
         // quadratic's extrapolated end-slope (which under 5 dB fading is often +/-4 dB/s of noise).
         // A stricter t threshold compensates for the linear fit ignoring curvature.
-        if (relative == RelativeDirection.UNKNOWN && windowDensityOk(samples, LINEAR_WINDOW_SEC)) {
+        if (relative == RelativeDirection.UNKNOWN && !wifiNearFloor && windowDensityOk(samples, LINEAR_WINDOW_SEC)) {
             val lin = fitLinearSlope(samples, max(windowSec, LINEAR_WINDOW_SEC))
             if (lin != null && lin.sampleCount >= max(6, minFitSamples) && lin.spanSec >= 1.5) {
                 val tLin = lin.slope / lin.seSlope

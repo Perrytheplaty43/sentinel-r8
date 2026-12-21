@@ -623,4 +623,48 @@ class DefaultSignatureCatalogTest {
             rule.ssidOrNameRegex?.let { assertNull("${rule.id}: ${SignatureMatcher.validateRegex(it)}", SignatureMatcher.validateRegex(it)) }
         }
     }
+
+    @Test
+    fun cradlepointEnterpriseBranchModelsDowngradeToFleetWhileRuggedModelsStayMedium() {
+        // Office/branch models (E110, E300, IBR200) should classify as OTHER_NAMED (LOW, hudOnly).
+        for (ssid in listOf("E110-1b3", "E300-378-5g", "IBR200-328")) {
+            val res = SignatureMatcher.matchDetailed(
+                RawSignalObservation(macOrId = "00:30:44:00:00:10", nameOrSsid = ssid, rssi = -78, source = SignalSource.WIFI),
+                defaultRules
+            )
+            assertNotNull(ssid, res)
+            assertEquals(ssid, ConfidenceLevel.LOW, res!!.effectiveConfidence)
+            assertEquals(ssid, true, res.hudOnly)
+        }
+        // Ruggedized vehicle models stay MEDIUM and audible.
+        for (ssid in listOf("IBR600-a1b", "IBR900-fa6", "IBR1700-a1b", "R920-541", "R920-541-5g", "R1900-5G-c3d", "S700-123")) {
+            val res = SignatureMatcher.matchDetailed(
+                RawSignalObservation(macOrId = "00:30:44:00:00:20", nameOrSsid = ssid, rssi = -74, source = SignalSource.WIFI),
+                defaultRules
+            )
+            assertNotNull(ssid, res)
+            assertEquals(ssid, ConfidenceLevel.MEDIUM, res!!.effectiveConfidence)
+            assertEquals(ssid, false, res.hudOnly)
+        }
+    }
+
+    @Test
+    fun userCivilianSsidsSuppressAllNonCustomPatrolRouterWifiRulesIncludingNameOnly() {
+        val muted = setOf(
+            CivilianSsidFilter.normalizeUserSsid("Patrol-WiFi"),
+            CivilianSsidFilter.normalizeUserSsid("Toughbook-55"),
+            CivilianSsidFilter.normalizeUserSsid("IBR900-fa6"),
+            CivilianSsidFilter.normalizeUserSsid("Moto-Patrol-1")
+        )
+        val cases = listOf(
+            RawSignalObservation("02:00:00:00:00:11", "Patrol-WiFi", -65, SignalSource.WIFI),
+            RawSignalObservation("02:00:00:00:00:12", "Toughbook-55", -68, SignalSource.WIFI),
+            RawSignalObservation("02:00:00:00:00:13", "IBR900-fa6", -70, SignalSource.WIFI),
+            RawSignalObservation("4C:CC:34:00:00:14", "Moto-Patrol-1", -70, SignalSource.WIFI)
+        )
+        for (obs in cases) {
+            assertNotNull("Should match before mute: ${obs.nameOrSsid}", SignatureMatcher.matchDetailed(obs, defaultRules))
+            assertNull("Should suppress after mute: ${obs.nameOrSsid}", SignatureMatcher.matchDetailed(obs, defaultRules, muted))
+        }
+    }
 }

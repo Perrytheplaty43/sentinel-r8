@@ -95,13 +95,15 @@ class SabreCrowdClient(
         nowMs: Long = System.currentTimeMillis(),
         currentRoadName: String? = null,
         sameRoadOnly: Boolean = true,
-        speedMph: Float = 0f
+        speedMph: Float = 0f,
+        lastHeadingDegrees: Float? = null
     ): CrowdPollResult {
         fun project(raw: List<RawCrowdAlert>) = CrowdAlertProjector.project(
             raw, latitude, longitude, vehicleHeadingDegrees, headingValid, radiusMiles, nowMs,
             currentRoadName = currentRoadName,
             sameRoadOnly = sameRoadOnly,
-            speedMph = speedMph
+            speedMph = speedMph,
+            lastHeadingDegrees = lastHeadingDegrees
         )
 
         fun cached(status: String, state: CrowdLinkState): CrowdPollResult {
@@ -271,7 +273,8 @@ class SabreCrowdClient(
         currentRoadName: String?,
         sameRoadOnly: Boolean,
         nowMs: Long = System.currentTimeMillis(),
-        speedMph: Float = 0f
+        speedMph: Float = 0f,
+        lastHeadingDegrees: Float? = null
     ): List<DetectedThreat> {
         val c = cache
         if (c.raw.isEmpty() || nowMs - c.atMs > MAX_CACHE_AGE_MS) return emptyList()
@@ -279,7 +282,8 @@ class SabreCrowdClient(
             c.raw, latitude, longitude, vehicleHeadingDegrees, headingValid, radiusMiles, nowMs,
             currentRoadName = currentRoadName,
             sameRoadOnly = sameRoadOnly,
-            speedMph = speedMph
+            speedMph = speedMph,
+            lastHeadingDegrees = lastHeadingDegrees
         )
     }
 
@@ -337,7 +341,7 @@ class SabreCrowdClient(
         const val HANDSHAKE_TIMEOUT_MS = 4_000L
         const val FETCH_TIMEOUT_MS = 15_000L
         /** Cached reports older than this are dropped rather than shown with stale positions. */
-        const val MAX_CACHE_AGE_MS = 300_000L
+        const val MAX_CACHE_AGE_MS = 150_000L
         const val ALT_STARTUP_AFTER_FAILURES = 2
         const val ALT_STARTUP_MIN_INTERVAL_MS = 10 * 60_000L
         const val REHANDSHAKE_AFTER_FAILURES = 3

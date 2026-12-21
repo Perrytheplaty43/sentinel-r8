@@ -109,7 +109,7 @@ object SabreProtocol {
     fun parseFetchResponse(data: String?): SabreFetchBatch? {
         val obj = parseObject(data) ?: return null
         val requestId = obj.string("request_id") ?: return null
-        val error = obj.string("error_message")
+        val error = obj.string("error_message")?.takeIf { it.isNotBlank() }
         val response = obj["response"] as? JsonObject
         if (error != null || response == null) {
             return SabreFetchBatch(

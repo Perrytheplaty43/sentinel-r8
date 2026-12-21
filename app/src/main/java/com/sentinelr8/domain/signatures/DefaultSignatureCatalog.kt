@@ -164,7 +164,7 @@ object DefaultSignatureCatalog {
             ouiPrefixes = listOf("00:30:44", "00:E0:1C"),
             // Cradlepoint default SSIDs are "<model>-<last 3 MAC hex>", e.g. IBR900-a1b, R1900-5G-c3d,
             // and the 5 GHz radio appends "-5g" (e.g. "R920-a1b-5g").
-            ssidOrNameRegex = "(?i)^(cradlepoint.*|cp[-_][0-9a-f]{4,}|(ibr[0-9]{3,4}[a-z]?|r[0-9]{3,4}|e[0-9]{3}|s700|aer[0-9]{4}|cba[0-9]{3,4})(-[0-9a-z]+)*-[0-9a-f]{3}(-5g)?)$",
+            ssidOrNameRegex = "(?i)^(cradlepoint.*|cp[-_][0-9a-f]{4,}|(ibr[69][0-9]{2}[a-z]?|ibr1700[a-z]?|r[0-9]{3,4}|s700|aer[0-9]{4}|cba[0-9]{3,4})(-[0-9a-z]+)*-[0-9a-f]{3}(-5g)?)$",
             allowedSources = setOf(SignalSource.WIFI),
             spokenLabel = "Patrol router"
         ),
@@ -529,6 +529,16 @@ object SignatureMatcher {
         }
 
         val found = evidence ?: return null
+        // User "not police" SSIDs suppress all non-custom patrol-router Wi-Fi rules (OUI or NAME-only).
+        if (!rule.isCustom &&
+            observation.source == SignalSource.WIFI &&
+            rule.category == ThreatCategory.MOBILE_PATROL_ROUTER &&
+            trimmedName.isNotEmpty() &&
+            userCivilianSsids.isNotEmpty() &&
+            CivilianSsidFilter.normalizeUserSsid(trimmedName) in userCivilianSsids
+        ) {
+            return null
+        }
         // A generic router OUI is classified by its SSID: civilian names are dropped, other configured
         // names (fleet, fire, EMS) are kept HUD-only, hidden / police / factory names alert as usual.
         if (!rule.isCustom &&

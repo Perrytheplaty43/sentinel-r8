@@ -484,7 +484,10 @@ private fun TopThreatBanner(
                                         if (topThreat.source == SignalSource.ADSB) {
                                             // Aircraft: altitude, never a made-up dBm figure.
                                             HudStatusText.altitudeLabel(topThreat.altitudeFeet)?.let { append("  •  ").append(it) }
-                                        } else if (topThreat.source != SignalSource.CROWD && topThreat.source != SignalSource.LOCAL_MAP) {
+                                        } else if (topThreat.source != SignalSource.CROWD &&
+                                            topThreat.source != SignalSource.LOCAL_MAP &&
+                                            topThreat.source != SignalSource.UNIDEN_R8
+                                        ) {
                                             append("  •  ${topThreat.smoothedRssi.roundToInt()} dBm")
                                         } else if (!topThreat.subtype.isNullOrBlank()) {
                                             append("  •  ${topThreat.subtype}")
@@ -623,71 +626,80 @@ private fun R8ArrowCluster(
             ) {
                 val cx = size.width / 2f
                 val cy = size.height / 2f
-                val halfW = size.width / 2f
-                val halfH = size.height / 2f
+                val minDim = size.width.coerceAtMost(size.height)
+                val pad = 1.dp.toPx()
                 val p = pulseState.value
                 val dimOutline = SentinelColors.BorderActive.copy(alpha = 0.5f)
                 val litColor = accent
 
+                // Density-independent arrow dimensions scaled to fit the cluster cleanly at any DPI.
+                val arrowDepth = (minDim * 0.27f).coerceIn(6.dp.toPx(), 10.dp.toPx())
+                val arrowHalfBase = arrowDepth * 0.72f
+                val glowStroke = 3.dp.toPx()
+                val dimStroke = 1.dp.toPx()
+
                 // Up arrow (12 o'clock)
                 val upPath = Path().apply {
-                    moveTo(cx, 1.5f)
-                    lineTo(cx + 6.5f, 10.5f)
-                    lineTo(cx - 6.5f, 10.5f)
+                    moveTo(cx, pad)
+                    lineTo(cx + arrowHalfBase, pad + arrowDepth)
+                    lineTo(cx - arrowHalfBase, pad + arrowDepth)
                     close()
                 }
-                drawR8Arrow(upPath, lit = litUp, color = litColor, alphaScale = p, dimColor = dimOutline)
+                drawR8Arrow(upPath, lit = litUp, color = litColor, alphaScale = p, dimColor = dimOutline, glowWidth = glowStroke, dimWidth = dimStroke)
 
                 // Down arrow (6 o'clock)
                 val downPath = Path().apply {
-                    moveTo(cx, size.height - 1.5f)
-                    lineTo(cx + 6.5f, size.height - 10.5f)
-                    lineTo(cx - 6.5f, size.height - 10.5f)
+                    moveTo(cx, size.height - pad)
+                    lineTo(cx + arrowHalfBase, size.height - pad - arrowDepth)
+                    lineTo(cx - arrowHalfBase, size.height - pad - arrowDepth)
                     close()
                 }
                 // BEHIND is steady glow (alphaScale = 1f)
-                drawR8Arrow(downPath, lit = litDown, color = litColor, alphaScale = 1f, dimColor = dimOutline)
+                drawR8Arrow(downPath, lit = litDown, color = litColor, alphaScale = 1f, dimColor = dimOutline, glowWidth = glowStroke, dimWidth = dimStroke)
 
                 // Left arrow (9 o'clock)
                 val leftPath = Path().apply {
-                    moveTo(2f, cy)
-                    lineTo(11f, cy - 5.5f)
-                    lineTo(11f, cy + 5.5f)
+                    moveTo(pad, cy)
+                    lineTo(pad + arrowDepth, cy - arrowHalfBase)
+                    lineTo(pad + arrowDepth, cy + arrowHalfBase)
                     close()
                 }
-                drawR8Arrow(leftPath, lit = litLeft, color = litColor, alphaScale = p, dimColor = dimOutline)
+                drawR8Arrow(leftPath, lit = litLeft, color = litColor, alphaScale = p, dimColor = dimOutline, glowWidth = glowStroke, dimWidth = dimStroke)
 
                 // Right arrow (3 o'clock)
                 val rightPath = Path().apply {
-                    moveTo(size.width - 2f, cy)
-                    lineTo(size.width - 11f, cy - 5.5f)
-                    lineTo(size.width - 11f, cy + 5.5f)
+                    moveTo(size.width - pad, cy)
+                    lineTo(size.width - pad - arrowDepth, cy - arrowHalfBase)
+                    lineTo(size.width - pad - arrowDepth, cy + arrowHalfBase)
                     close()
                 }
-                drawR8Arrow(rightPath, lit = litRight, color = litColor, alphaScale = p, dimColor = dimOutline)
+                drawR8Arrow(rightPath, lit = litRight, color = litColor, alphaScale = p, dimColor = dimOutline, glowWidth = glowStroke, dimWidth = dimStroke)
 
                 // Center indicator: pulsing amber ↕ for PACING, or dim center dot for UNKNOWN
                 if (isPacing) {
                     val amber = SentinelColors.RouterAmber.copy(alpha = p)
-                    val topY = (cy - halfH * 0.42f).coerceAtLeast(11f)
-                    val botY = (cy + halfH * 0.42f).coerceAtMost(size.height - 11f)
+                    val tipDepth = (minDim * 0.12f).coerceIn(2.5.dp.toPx(), 4.5.dp.toPx())
+                    val tipHalfW = tipDepth * 0.85f
+                    val innerClearHalf = ((size.height / 2f) - (pad + arrowDepth) - 2.dp.toPx()).coerceAtLeast(tipDepth)
+                    val topY = cy - innerClearHalf
+                    val botY = cy + innerClearHalf
                     drawLine(
                         color = amber,
-                        start = Offset(cx, topY + 2f),
-                        end = Offset(cx, botY - 2f),
-                        strokeWidth = 2.4f,
+                        start = Offset(cx, topY + tipDepth * 0.6f),
+                        end = Offset(cx, botY - tipDepth * 0.6f),
+                        strokeWidth = 2.dp.toPx(),
                         cap = StrokeCap.Round
                     )
                     val upTip = Path().apply {
-                        moveTo(cx, topY - 1.5f)
-                        lineTo(cx + 4f, topY + 3.5f)
-                        lineTo(cx - 4f, topY + 3.5f)
+                        moveTo(cx, topY)
+                        lineTo(cx + tipHalfW, topY + tipDepth)
+                        lineTo(cx - tipHalfW, topY + tipDepth)
                         close()
                     }
                     val downTip = Path().apply {
-                        moveTo(cx, botY + 1.5f)
-                        lineTo(cx + 4f, botY - 3.5f)
-                        lineTo(cx - 4f, botY - 3.5f)
+                        moveTo(cx, botY)
+                        lineTo(cx + tipHalfW, botY - tipDepth)
+                        lineTo(cx - tipHalfW, botY - tipDepth)
                         close()
                     }
                     drawPath(upTip, color = amber)
@@ -695,7 +707,7 @@ private fun R8ArrowCluster(
                 } else if (isUnknown) {
                     drawCircle(
                         color = SentinelColors.TextMuted.copy(alpha = 0.7f),
-                        radius = (halfW.coerceAtMost(halfH) * 0.18f).coerceIn(2.5f, 4f),
+                        radius = (minDim * 0.09f).coerceIn(2.dp.toPx(), 3.5.dp.toPx()),
                         center = Offset(cx, cy)
                     )
                 }
@@ -725,13 +737,15 @@ private fun DrawScope.drawR8Arrow(
     lit: Boolean,
     color: Color,
     alphaScale: Float,
-    dimColor: Color
+    dimColor: Color,
+    glowWidth: Float,
+    dimWidth: Float
 ) {
     if (lit) {
         drawPath(
             path = path,
             color = color.copy(alpha = 0.35f * alphaScale),
-            style = Stroke(width = 4.5f)
+            style = Stroke(width = glowWidth)
         )
         drawPath(
             path = path,
@@ -741,7 +755,7 @@ private fun DrawScope.drawR8Arrow(
         drawPath(
             path = path,
             color = dimColor,
-            style = Stroke(width = 1.1f)
+            style = Stroke(width = dimWidth)
         )
     }
 }
@@ -1998,7 +2012,11 @@ private fun ThreatFeedCard(
                         if (isAircraft) {
                             HudStatusText.altitudeLabel(threat.altitudeFeet)?.let { append(" • ").append(it) }
                         }
-                        if (threat.source != SignalSource.CROWD && threat.source != SignalSource.LOCAL_MAP && threat.source != SignalSource.ADSB) {
+                        if (threat.source != SignalSource.CROWD &&
+                            threat.source != SignalSource.LOCAL_MAP &&
+                            threat.source != SignalSource.ADSB &&
+                            threat.source != SignalSource.UNIDEN_R8
+                        ) {
                             append(" • ${threat.smoothedRssi.roundToInt()} dBm")
                         }
                     }
@@ -2017,7 +2035,9 @@ private fun ThreatFeedCard(
                         if (isNotEmpty()) append(" · ")
                         append("matched ").append(it)
                     }
-                    if (threat.source != SignalSource.CROWD && threat.peakRssi > threat.rawRssi) {
+                    if ((threat.source == SignalSource.BLE || threat.source == SignalSource.WIFI) &&
+                        threat.peakRssi > threat.rawRssi
+                    ) {
                         if (isNotEmpty()) append(" · ")
                         append("peak ").append(threat.peakRssi).append(" dBm")
                     }
@@ -2102,14 +2122,14 @@ private fun ThreatFeedCard(
 /** Actionable problems that silently break detection: location off, battery restrictions, queued lockouts. */
 @Composable
 private fun HudNotices(hudState: SentinelHudState, context: Context) {
-    val notices = buildList {
+    val notices = buildList<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, (() -> Unit)?>> {
         if (hudState.isScanning && !hudState.locationServicesEnabled) {
             add(Triple("LOCATION IS OFF • NO WI-FI RESULTS, NO LOCKOUTS • TAP TO TURN ON", Icons.Rounded.LocationOff) {
                 launchSettings(context, Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             })
         }
         if (hudState.isScanning && hudState.locationServicesEnabled && hudState.gpsStale) {
-            add(Triple("GPS SIGNAL LOST • SPEED, DIRECTION AND DISTANCES ARE FROM THE LAST FIX", Icons.Rounded.LocationOff) {})
+            add(Triple("GPS SIGNAL LOST • SPEED, DIRECTION AND DISTANCES ARE FROM THE LAST FIX", Icons.Rounded.LocationOff, null))
         }
         if (hudState.isScanning && !hudState.batteryUnrestricted) {
             add(Triple("BATTERY OPTIMIZED • SCANS MAY STOP • TAP: SET SENTINEL TO \"UNRESTRICTED\"", Icons.Rounded.BatteryAlert) {
@@ -2117,19 +2137,21 @@ private fun HudNotices(hudState: SentinelHudState, context: Context) {
             })
         }
         if (hudState.lockoutSuggestionCount > 0) {
-            add(Triple("${hudState.lockoutSuggestionCount} LOCKOUT SUGGESTION(S) • SEE LOGS TAB", Icons.Rounded.Block) {})
+            add(Triple("${hudState.lockoutSuggestionCount} LOCKOUT SUGGESTION(S) • SEE LOGS TAB", Icons.Rounded.Block, null))
         }
         if (hudState.pendingLockoutCount > 0) {
-            add(Triple("${hudState.pendingLockoutCount} LOCKOUT(S) WAITING FOR A GPS FIX", Icons.Rounded.Block) {})
+            add(Triple("${hudState.pendingLockoutCount} LOCKOUT(S) WAITING FOR A GPS FIX", Icons.Rounded.Block, null))
         }
     }
     if (notices.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         notices.forEach { (text, icon, action) ->
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = action),
+                modifier = if (action != null) {
+                    Modifier.fillMaxWidth().clickable(onClick = action)
+                } else {
+                    Modifier.fillMaxWidth()
+                },
                 shape = RoundedCornerShape(8.dp),
                 color = SentinelColors.RouterAmberDim,
                 border = BorderStroke(1.dp, SentinelColors.RouterAmber)

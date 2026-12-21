@@ -222,6 +222,13 @@ class SabreCrowdClientTest {
         val later = client.reproject(37.7949, lng, 0f, true, 3.0, "US-101", sameRoadOnly = true, nowMs = 20_000L)
         assertEquals(2, later.size)
         assertTrue(later.all { it.trend == ApproachTrend.RECEDING && it.isMuted })
+        // Stopped with a retained heading still filters opposite carriageway and behind reports.
+        val stoppedRetained = client.reproject(
+            37.7949, lng, 0f, headingValid = false, radiusMiles = 3.0, currentRoadName = "US-101",
+            sameRoadOnly = true, nowMs = 21_000L, lastHeadingDegrees = 0f
+        )
+        assertTrue(stoppedRetained.all { it.isMuted && it.trend == ApproachTrend.STEADY })
+        assertEquals(150_000L, SabreCrowdClient.MAX_CACHE_AGE_MS)
         assertTrue(client.reproject(lat, lng, 0f, true, 3.0, null, true, nowMs = SabreCrowdClient.MAX_CACHE_AGE_MS + 1_001L).isEmpty())
         client.shutdown()
         assertTrue(client.reproject(lat, lng, 0f, true, 3.0, null, true, nowMs = 2_000L).isEmpty())

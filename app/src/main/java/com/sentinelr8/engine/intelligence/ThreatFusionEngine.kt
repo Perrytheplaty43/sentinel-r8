@@ -91,7 +91,8 @@ class ThreatFusionEngine(
         /** BLE: false until a second packet (or one >= [WEAK_BLE_CONFIRM_DBM]) confirms it. */
         var confirmed: Boolean = true,
         /** Radios of this device (Wi-Fi BSSID family), keyed by MAC; [macOrId] is the primary. */
-        val members: LinkedHashMap<String, Member> = LinkedHashMap()
+        val members: LinkedHashMap<String, Member> = LinkedHashMap(),
+        var lockedOut: Boolean = false
     )
 
     private class Member(var lastTs: Long, var lastRssi: Int, var offsetDb: Double?)
@@ -117,6 +118,18 @@ class ThreatFusionEngine(
     private val simulated = LinkedHashMap<String, SimulatedEntry>()
     private val mutedUntilMs = HashMap<String, Long>()
     private val rttSamples = HashMap<String, RttVelocitySample>()
+
+    /** All member BSSIDs of currently active, non-locked-out Wi-Fi tracks (for dual-band RTT ranging). */
+    @Synchronized
+    fun activeWifiTrackMemberMacs(): Set<String> {
+        val out = LinkedHashSet<String>()
+        for (entry in tracked.values) {
+            if (entry.source == SignalSource.WIFI && !entry.lockedOut) {
+                out.addAll(entry.memberMacs())
+            }
+        }
+        return out
+    }
 
     /** Drops a track (and its dormant copy) at once, e.g. after the user marked it "not police". */
     @Synchronized
@@ -472,6 +485,9 @@ class ThreatFusionEngine(
             val likelyFixed = entry.source == SignalSource.WIFI &&
                 entry.rule.category == ThreatCategory.MOBILE_PATROL_ROUTER &&
                 !routerCorroborated &&
+                entry.confidence != ConfidenceLevel.HIGH &&
+                (entry.rule.id !in com.sentinelr8.domain.signatures.DefaultSignatureCatalog.defaultRuleIds ||
+                    com.sentinelr8.domain.signatures.CivilianSsidFilter.isGenericRouterRule(entry.rule.id)) &&
                 FixedRouterLearner.isNearLearnedSpot(fixedRouters, entry.macOrId, currentLat, currentLng)
             val boosted = when {
                 routerCorroborated && entry.confidence != ConfidenceLevel.HIGH -> upgrade(entry.confidence)
@@ -575,6 +591,8 @@ class ThreatFusionEngine(
                 outBearingDeg = directionEst.compassBearingDeg
             }
 
+            val lockedOut = entry.memberMacs().any { isThreatLockedOut(it, lockouts, currentLat, currentLng) }
+            entry.lockedOut = lockedOut
             DetectedThreat(
                 id = entry.id,
                 macOrId = entry.macOrId,
@@ -593,7 +611,7 @@ class ThreatFusionEngine(
                 longitude = outLng,
                 distanceMeters = outDistM,
                 bearingDegrees = outBearingDeg,
-                isLockedOut = entry.memberMacs().any { isThreatLockedOut(it, lockouts, currentLat, currentLng) },
+                isLockedOut = lockedOut,
                 isMuted = isTemporarilyMuted(entry.macOrId, nowMs),
                 subtype = null,
                 peakRssi = entry.peakRssi,
@@ -846,7 +864,7 @@ class ThreatFusionEngine(
          */
         fun staleTimeoutMs(source: SignalSource, speedMph: Float, category: ThreatCategory? = null): Long = when (source) {
             SignalSource.WIFI ->
-                if (category == ThreatCategory.MOBILE_PATROL_ROUTER && speedMph >= PASS_MIN_SPEED_MPH) {
+                if (category != null && category != ThreatCategory.FIXED_ALPR && speedMph >= PASS_MIN_SPEED_MPH) {
                     WIFI_MOBILE_ROUTER_STALE_TIMEOUT_MS
                 } else {
                     WIFI_STALE_TIMEOUT_MS

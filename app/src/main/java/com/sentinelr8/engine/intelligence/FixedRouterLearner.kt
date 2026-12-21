@@ -1,8 +1,10 @@
 package com.sentinelr8.engine.intelligence
 
+import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.SightingRecord
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
+import com.sentinelr8.domain.signatures.CivilianSsidFilter
 import com.sentinelr8.engine.location.GeoMath
 import java.util.Locale
 
@@ -38,7 +40,9 @@ object FixedRouterLearner {
         val routers = records.filter {
             it.category == ThreatCategory.MOBILE_PATROL_ROUTER &&
                 it.source == SignalSource.WIFI &&
-                it.latitude != null && it.longitude != null
+                it.latitude != null && it.longitude != null &&
+                it.confidence != ConfidenceLevel.HIGH &&
+                (it.ruleId == null || CivilianSsidFilter.isGenericRouterRule(it.ruleId))
         }
         val out = mutableListOf<FixedRouterSpot>()
         for ((key, rows) in routers.groupBy { deviceKey(it.macOrId) }) {

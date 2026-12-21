@@ -470,7 +470,8 @@ object SentinelServiceController {
                 wifiThrottled = state.wifiThrottledDetected,
                 wifiScanCount = scanCounters.value.wifiScans
             ),
-            ruleMatcher = { r -> describeMatch(r, rules, state.settings.civilianSsids) }
+            ruleMatcher = { r -> describeMatch(r, rules, state.settings.civilianSsids) },
+            userCivilianSsids = state.settings.civilianSsids
         )
         val dir = File(context.cacheDir, RF_CAPTURE_DIR).apply { mkdirs() }
         // Keep the 20 newest captures.
@@ -504,11 +505,19 @@ object SentinelServiceController {
         SignatureMatcher.matchDetailed(obs, rules, civilianSsids)?.let {
             return "${it.rule.id} (${it.evidenceLabel})" + if (it.hudOnly) " hud-only-fleet" else ""
         }
-        // Explain silent drops of generic router OUIs so the capture is unambiguous.
-        if (record is RawWifiRecord && CivilianSsidFilter.isCivilian(record.ssid)) {
-            val wouldMatch = SignatureMatcher.matchDetailed(obs.copy(nameOrSsid = null), rules, civilianSsids)
-            if (wouldMatch != null && CivilianSsidFilter.isGenericRouterRule(wouldMatch.rule.id)) {
-                return "filtered-civilian-ssid (${wouldMatch.rule.id})"
+        // Explain silent drops of generic router OUIs (including user-muted SSIDs) so the capture is unambiguous.
+        if (record is RawWifiRecord) {
+            val ssid = record.ssid
+            val isBuiltInCivilian = CivilianSsidFilter.isCivilian(ssid)
+            val isUserCivilian = !ssid.isNullOrBlank() &&
+                civilianSsids.any { CivilianSsidFilter.normalizeUserSsid(it) == CivilianSsidFilter.normalizeUserSsid(ssid) }
+            if (isBuiltInCivilian || isUserCivilian) {
+                val wouldMatch = SignatureMatcher.matchDetailed(obs.copy(nameOrSsid = null), rules, civilianSsids)
+                if (wouldMatch != null && CivilianSsidFilter.isGenericRouterRule(wouldMatch.rule.id)) {
+                    val tag = if (isUserCivilian && !isBuiltInCivilian) "filtered-civilian-ssid-user" else "filtered-civilian-ssid"
+                    return "$tag (${wouldMatch.rule.id})"
+                }
+                if (isUserCivilian) return "filtered-civilian-ssid-user"
             }
         }
         return null
@@ -538,7 +547,20 @@ object SentinelServiceController {
     /** Recent fixes: old Wi-Fi results are placed where the car was when they were received. */
     val locationHistory = LocationHistory()
 
+    /** Recent valid heading (for keeping crowd route filtering active during short red-light stops). */
+    @Volatile internal var lastValidHeadingDeg: Float? = null
+    @Volatile internal var lastValidHeadingMs: Long = 0L
+
+    internal fun retainedHeading(nowMs: Long = System.currentTimeMillis()): Float? {
+        val hdg = lastValidHeadingDeg ?: return null
+        return if (nowMs - lastValidHeadingMs <= LAST_HEADING_RETENTION_MS) hdg else null
+    }
+
     internal fun onLocationUpdate(loc: LocationUpdate) {
+        if (loc.headingValid) {
+            lastValidHeadingDeg = loc.bearingDegrees
+            lastValidHeadingMs = loc.timestampMs
+        }
         locationHistory.record(
             LocationHistory.Fix(loc.timestampMs, loc.latitude, loc.longitude, loc.speedMph, loc.bearingDegrees, loc.headingValid)
         )
@@ -811,6 +833,7 @@ object SentinelServiceController {
     const val GPS_FRESH_MS = GpsFreshness.FRESH_MS
     const val LOCKOUT_GPS_GRACE_MS = GpsFreshness.POSITION_GRACE_MS
     private const val KNOWN_SITE_REBUILD_MIN_INTERVAL_MS = 30_000L
+    private const val LAST_HEADING_RETENTION_MS = 90_000L
     /** Ids of alerts parsed from real R8 frames ("TEST:" ids are the Test Alert demo). */
     private const val R8_LIVE_ID_PREFIX = "r8_"
 }
@@ -962,8 +985,6 @@ class SentinelScanService : Service() {
     override fun onDestroy() {
         destroyed = true
         mainHandler.removeCallbacksAndMessages(null)
-        miniHud?.detach()
-        miniHud = null
         stopAllScanning()
         cancelLocationRestartWarning()
         if (::rttEngine.isInitialized) rttEngine.release()
@@ -1013,11 +1034,7 @@ class SentinelScanService : Service() {
                     scope = serviceScope,
                     scanResultsFlow = wifiScanner.latestScanResults,
                     activeThreatBssidsProvider = {
-                        SentinelServiceController.hudState.value.activeThreats
-                            .asSequence()
-                            .filter { it.source == SignalSource.WIFI }
-                            .map { it.macOrId.uppercase(Locale.US) }
-                            .toSet()
+                        SentinelServiceController.fusionEngine.activeWifiTrackMemberMacs()
                     },
                     onVelocity = { bssid, sample ->
                         SentinelServiceController.fusionEngine.ingestRttVelocity(bssid, sample)
@@ -1312,6 +1329,21 @@ class SentinelScanService : Service() {
             if (!SentinelServiceController.hudState.value.settings.adsbEnabled) continue
             if (result.ok) aircraftProjector.ingest(result.matched, System.currentTimeMillis())
             setAdsbStatus(result.status)
+            val adsbDetails = result.matched.joinToString(" ") {
+                "${it.aircraft.hex}:${it.match.operator ?: it.aircraft.callsign ?: it.aircraft.type ?: "?"}:${it.aircraft.altBaroFt ?: "?"}ft:${it.match.kind}"
+            }.ifEmpty { null }
+            if (SentinelServiceController.hudState.value.settings.driveLogEnabled) {
+                driveLog.logAdsb(
+                    nowMs = System.currentTimeMillis(),
+                    status = result.status,
+                    usableCount = result.usableCount,
+                    matchedCount = result.matched.size,
+                    endpoint = result.endpoint,
+                    matchedDetails = adsbDetails,
+                    lat = lat,
+                    lon = lng
+                )
+            }
             Log.i(ADSB_TAG, "poll: ${result.status} catalog=${catalog.size} usable=${result.usableCount}" +
                 " police=${result.matched.size}" +
                 result.matched.joinToString(prefix = if (result.matched.isEmpty()) "" else " [", postfix = if (result.matched.isEmpty()) "" else "]") {
@@ -1480,20 +1512,45 @@ class SentinelScanService : Service() {
                 headingValid = GpsFreshness.isHeadingUsable(state.headingValid, state.locationTimestampMs, pollNow),
                 currentRoadName = state.currentRoadName,
                 sameRoadOnly = state.settings.crowdSameRoadOnly,
-                speedMph = state.speedMph
+                speedMph = state.speedMph,
+                lastHeadingDegrees = SentinelServiceController.retainedHeading(pollNow)
             )
             if (!scanningStarted || sabreClient !== client) break
+            val onRouteAlerts = result.alerts.filter { it.routeRelevance == RouteRelevance.ON_ROUTE }
+            val displayCrowdStatus = formatCrowdStatus(result.status, result.alerts.size, onRouteAlerts.size)
             SentinelServiceController.latestCrowdAlerts = result.alerts
             SentinelServiceController.updateHudState {
-                it.copy(crowdAlerts = result.alerts, crowdStatus = result.status, crowdState = result.state)
+                it.copy(crowdAlerts = result.alerts, crowdStatus = displayCrowdStatus, crowdState = result.state)
             }
-            Log.i(SABRE_TAG, "poll: ${result.state} \"${result.status}\" police_in_radius=${result.alerts.size}" +
+            Log.i(SABRE_TAG, "poll: ${result.state} \"$displayCrowdStatus\" police_in_radius=${result.alerts.size} on_route=${onRouteAlerts.size}" +
                 " road=\"${state.currentRoadName ?: "?"}\"" +
                 result.alerts.joinToString(prefix = if (result.alerts.isEmpty()) "" else " [", postfix = if (result.alerts.isEmpty()) "" else "]") {
                     "${it.displayName} ${it.distanceMeters?.toInt()}m ${it.trend} ${it.routeRelevance}"
                 })
             if (state.settings.driveLogEnabled) {
-                driveLog.enqueue(DriveLogFormat.crowdLine(System.currentTimeMillis(), result.status, result.alerts.size, lat, lng))
+                val onRouteSummary = onRouteAlerts.joinToString(" ") { a ->
+                    val dist = a.distanceMeters?.toInt()?.let { "${it}m" } ?: "?m"
+                    val hdg = a.bearingDegrees?.toInt()?.let { "brg=$it" } ?: "brg=?"
+                    "${a.id.takeLast(8)}:${a.displayName}:$hdg:$dist:${a.trend}"
+                }.ifEmpty { null }
+                driveLog.enqueue(
+                    DriveLogFormat.crowdLine(
+                        nowMs = System.currentTimeMillis(),
+                        status = displayCrowdStatus,
+                        alertCount = result.alerts.size,
+                        lat = lat,
+                        lon = lng,
+                        road = state.currentRoadName,
+                        headingDeg = if (GpsFreshness.isHeadingUsable(state.headingValid, state.locationTimestampMs, pollNow)) {
+                            state.headingDegrees
+                        } else {
+                            SentinelServiceController.retainedHeading(pollNow)
+                        },
+                        speedMph = state.speedMph,
+                        onRouteCount = onRouteAlerts.size,
+                        onRouteDetails = onRouteSummary
+                    )
+                )
             }
             SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
             delay(if (result.state == CrowdLinkState.OK) CROWD_POLL_INTERVAL_MS else CROWD_RETRY_INTERVAL_MS)
@@ -1520,7 +1577,8 @@ class SentinelScanService : Service() {
             currentRoadName = state.currentRoadName,
             sameRoadOnly = state.settings.crowdSameRoadOnly,
             nowMs = nowMs,
-            speedMph = state.speedMph
+            speedMph = state.speedMph,
+            lastHeadingDegrees = SentinelServiceController.retainedHeading(nowMs)
         )
     }
 
@@ -1542,6 +1600,9 @@ class SentinelScanService : Service() {
             wifiScanner.stop()
         }
         driveLog.stop()
+        sessionMeter.reset()
+        SentinelServiceController.lastValidHeadingDeg = null
+        SentinelServiceController.lastValidHeadingMs = 0L
         stopSabre()
         if (::rttEngine.isInitialized) rttEngine.stop()
         if (::r8MuteSender.isInitialized) r8MuteSender.stop()
@@ -1896,5 +1957,10 @@ class SentinelScanService : Service() {
         const val ACTION_STOP = "com.sentinelr8.action.STOP_SCAN"
         const val ACTION_TOGGLE_MUTE = "com.sentinelr8.action.TOGGLE_MUTE"
         const val ACTION_LOCKOUT_TOP = "com.sentinelr8.action.LOCKOUT_TOP"
+
+        internal fun formatCrowdStatus(rawStatus: String, totalAlerts: Int, onRouteCount: Int): String {
+            if (totalAlerts <= 0 || !rawStatus.contains("Live")) return rawStatus
+            return rawStatus.replace(Regex("""\b\d+\s+Police\b"""), "$onRouteCount/$totalAlerts On-Route")
+        }
     }
 }

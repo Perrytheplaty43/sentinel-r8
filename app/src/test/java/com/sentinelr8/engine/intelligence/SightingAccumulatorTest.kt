@@ -87,5 +87,34 @@ class SightingAccumulatorTest {
         acc.onTick(listOf(threat(-55, 37.001)), 7_000, 37.0, -122.0, 30f)
         assertEquals(1, acc.onTick(emptyList(), 8_000, 37.0, -122.0, 30f).size)
     }
+
+    @Test
+    fun persistsHighestConfidenceDirectionSeenDuringEncounterNotFinalUnknown() {
+        val acc = SightingAccumulator()
+        val ahead = threat(-72, 37.0, source = SignalSource.WIFI).copy(
+            direction = com.sentinelr8.domain.model.DirectionEstimate(
+                relative = com.sentinelr8.domain.model.RelativeDirection.AHEAD,
+                source = com.sentinelr8.domain.model.DirectionSource.KINEMATIC_RF,
+                angularUncertaintyDeg = 45.0,
+                confidence = 0.72f
+            )
+        )
+        val beside = ahead.copy(
+            peakRssi = -60,
+            peakLatitude = 37.001,
+            direction = ahead.direction.copy(
+                relative = com.sentinelr8.domain.model.RelativeDirection.BEHIND,
+                confidence = 0.55f
+            )
+        )
+        val finalUnknown = beside.copy(
+            direction = com.sentinelr8.domain.model.DirectionEstimate.NONE
+        )
+        acc.onTick(listOf(ahead), 1_000, 37.0, -122.0, 35f)
+        acc.onTick(listOf(beside), 2_000, 37.001, -122.0, 35f)
+        acc.onTick(listOf(finalUnknown), 3_000, 37.002, -122.0, 5f)
+        val flushed = acc.onTick(emptyList(), 4_000, 37.003, -122.0, 0f).single()
+        assertEquals("AHEAD", flushed.directionClass)
+    }
 }
 

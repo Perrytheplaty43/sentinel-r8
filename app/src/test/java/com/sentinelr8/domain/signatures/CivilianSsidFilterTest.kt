@@ -132,6 +132,10 @@ class CivilianSsidFilterTest {
         assertEquals(RouterSsidClass.DEFAULT_MODEL, CivilianSsidFilter.classify("IBR900-a1b", isDefaultModelName = true))
         assertEquals(RouterSsidClass.OTHER_NAMED, CivilianSsidFilter.classify("Business-Net"))
         assertEquals(RouterSsidClass.OTHER_NAMED, CivilianSsidFilter.classify("Pride Net"))
+        // 3-letter fire department codes (SFD, KFD, BFD, RFD).
+        for (code in listOf("SFD", "KFD", "BFD-12", "RFD Engine 4")) {
+            assertEquals(code, RouterSsidClass.EMERGENCY_SERVICES, CivilianSsidFilter.classify(code))
+        }
     }
 
     @Test

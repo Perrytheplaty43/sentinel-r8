@@ -97,6 +97,85 @@ class RawRfCaptureTest {
     }
 
     @Test
+    fun trimTrailingZerosPreservesLegitimateZeroPayloadBytesInsideTlv() {
+        // Length=0x09, AD type=0xFF, 8 payload bytes ending in 0x00, 0x00 (must be preserved).
+        val pktWithTrailingPayloadZeros = byteArrayOf(
+            0x09, 0xFF.toByte(), 0x38, 0x8D.toByte(), 0x3D, 0xF1.toByte(), 0x0F, 0xE6.toByte(), 0x00, 0x00
+        )
+        assertEquals(
+            "09FF388D3DF10FE60000",
+            RawRfCaptureFormatter.hex(RawRfCaptureFormatter.trimTrailingZeros(pktWithTrailingPayloadZeros))
+        )
+        // Same TLV followed by real 0x00 padding bytes: only the padding is stripped.
+        val pktWithZeroPadding = pktWithTrailingPayloadZeros + byteArrayOf(0x00, 0x00, 0x00)
+        assertEquals(
+            "09FF388D3DF10FE60000",
+            RawRfCaptureFormatter.hex(RawRfCaptureFormatter.trimTrailingZeros(pktWithZeroPadding))
+        )
+        // Two valid TLVs where the first has an internal zero, followed by padding.
+        val multiTlv = byteArrayOf(0x02, 0x01, 0x06, 0x03, 0xFF.toByte(), 0x4C, 0x00, 0x00, 0x00)
+        assertEquals(
+            "02010603FF4C00",
+            RawRfCaptureFormatter.hex(RawRfCaptureFormatter.trimTrailingZeros(multiTlv))
+        )
+        // Truncated final TLV keeps all bytes rather than chopping trailing zeros.
+        val truncated = byteArrayOf(0x05, 0xFF.toByte(), 0x01, 0x00)
+        assertEquals(
+            "05FF0100",
+            RawRfCaptureFormatter.hex(RawRfCaptureFormatter.trimTrailingZeros(truncated))
+        )
+    }
+
+    @Test
+    fun formatAnnotatesUserCivilianSsidsWhenMatcherReturnsNull() {
+        val text = RawRfCaptureFormatter.format(
+            records = listOf(wifi(2_000, ssid = "Shuttle WiFi")),
+            context = CaptureContext(
+                capturedAtMs = 3_000L, windowMs = 15_000L, latitude = 37.775, longitude = -122.419,
+                speedMph = 12f, headingDegrees = 90f, appVersion = "1.0.0"
+            ),
+            ruleMatcher = { null },
+            userCivilianSsids = setOf("shuttle wifi")
+        )
+        assertTrue(text, text.contains("filtered-civilian-ssid (user)"))
+    }
+
+    @Test
+    fun driveLogCrowdAndAdsbLinesIncludeDiagnostics() {
+        val crowd = DriveLogFormat.crowdLine(
+            nowMs = 0L,
+            status = "SABRE Plus · Live · 1/3 On-Route",
+            alertCount = 3,
+            lat = 37.77495,
+            lon = -122.41945,
+            road = "US-101;NB",
+            headingDeg = 355.4f,
+            speedMph = 62.3f,
+            onRouteCount = 1,
+            onRouteDetails = "id1:US-101:hdg=350:1200m:ON_ROUTE"
+        )
+        assertEquals(DriveLogFormat.HEADER.split(",").size, crowd.split(",").size)
+        assertTrue(crowd, crowd.contains(",CROWD,"))
+        assertTrue(crowd, crowd.contains("status=SABRE Plus · Live · 1/3 On-Route;alerts=3"))
+        assertTrue(crowd, crowd.contains("road=US-101 NB;hdg=355;spd=62.3;on_route=1"))
+        assertTrue(crowd, crowd.contains("on_route_alerts=id1:US-101:hdg=350:1200m:ON_ROUTE"))
+
+        val adsb = DriveLogFormat.adsbLine(
+            nowMs = 0L,
+            status = "ADS-B OK",
+            usableCount = 18,
+            matchedCount = 1,
+            endpoint = "https://api.adsb.lol",
+            matchedDetails = "A1B2C3:C206:2400ft",
+            lat = 37.77495,
+            lon = -122.41945
+        )
+        assertEquals(DriveLogFormat.HEADER.split(",").size, adsb.split(",").size)
+        assertTrue(adsb, adsb.contains(",ADSB,"))
+        assertTrue(adsb, adsb.contains("status=ADS-B OK;usable=18;matched=1;ep=https://api.adsb.lol;ac=A1B2C3:C206:2400ft"))
+    }
+
+    @Test
     fun driveLogLinesAndThrottle() {
         val obs = RawSignalObservation(
             macOrId = "00:30:44:B2:23:41", nameOrSsid = "H&R Block IoT", rssi = -64, source = SignalSource.WIFI,

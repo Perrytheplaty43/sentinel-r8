@@ -247,4 +247,18 @@ class KnownSiteIndexTest {
         val disabled = rules.map { if (it.id == "flock_safety_alpr") it.copy(enabled = false) else it }
         assertTrue(KnownSiteIndex.build(records, emptyList(), disabled).isEmpty())
     }
+
+    @Test
+    fun buildKeepsMultipleDistinctClustersForSameMac() {
+        val day1 = 1_700_000_000_000L
+        val records = listOf(
+            sighting("B4:1E:52:00:00:AA", ThreatCategory.FIXED_ALPR, -62, 37.7000, -122.4000, day1),
+            sighting("B4:1E:52:00:00:AA", ThreatCategory.FIXED_ALPR, -70, 37.7100, -122.4000, day1 + 60_000L),
+            sighting("B4:1E:52:00:00:AA", ThreatCategory.FIXED_ALPR, -92, 37.7200, -122.4000, day1 + 120_000L)
+        )
+        val sites = KnownSiteIndex.build(records, emptyList())
+        assertEquals(2, sites.size)
+        assertTrue(sites.any { kotlin.math.abs(it.latitude - 37.7000) < 1e-4 })
+        assertTrue(sites.any { kotlin.math.abs(it.latitude - 37.7100) < 1e-4 })
+    }
 }

@@ -101,11 +101,17 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+            ) {
                 Text(
                     text = "TELEMETRY LOGS",
                     style = SentinelTextStyles.BannerTitle.copy(fontSize = 18.sp),
-                    color = SentinelColors.TextPrimary
+                    color = SentinelColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = if (sightingCount > sightings.size) {
@@ -114,7 +120,9 @@ fun SightingsLogScreen(modifier: Modifier = Modifier) {
                         "$sightingCount sightings • ${lockouts.size} GPS lockouts"
                     },
                     style = SentinelTextStyles.TelemetryMonoSmall,
-                    color = SentinelColors.TextMuted
+                    color = SentinelColors.TextMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 

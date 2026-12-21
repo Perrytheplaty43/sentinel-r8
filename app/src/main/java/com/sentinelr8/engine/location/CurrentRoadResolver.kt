@@ -44,7 +44,7 @@ object RoadAgreement {
         val currentIsHighway = current != null && RoadNameNormalizer.normalize(current)?.isHighway == true
         val candidateIsHighway = candidate != null && RoadNameNormalizer.normalize(candidate)?.isHighway == true
         return when {
-            current == null -> if (fast && !candidateIsHighway) 2 else 1
+            current == null -> if ((fast && !candidateIsHighway) || (!fast && candidateIsHighway)) 2 else 1
             fast && currentIsHighway && !candidateIsHighway -> 3
             else -> 2
         }
@@ -146,6 +146,7 @@ class CurrentRoadResolver(
     private var resolvedLng = 0.0
     private var lastLat: Double? = null
     private var lastLng: Double? = null
+    @Volatile private var latestSpeedMph: Float = 0f
     /** A different road seen [pendingCount] times in a row; replaces [currentRoad] once enough agree. */
     private var pendingRoad: String? = null
     private var hasPending = false
@@ -162,6 +163,7 @@ class CurrentRoadResolver(
         val launch = synchronized(lock) {
             lastLat = latitude
             lastLng = longitude
+            latestSpeedMph = speedMph
             expireLocked(nowMs)
             if (inFlight) return
             if (!policy.shouldQuery(nowMs, latitude, longitude, lastQueryMs, lastQueryLat, lastQueryLng, lastQueryFailed, speedMph)) {
@@ -183,7 +185,7 @@ class CurrentRoadResolver(
                 } catch (t: Throwable) {
                     Result.failure(t)
                 }
-                onResult(result, latitude, longitude, nowMs, speedMph)
+                onResult(result, latitude, longitude, nowMs, latestSpeedMph)
             }
         }
     }
@@ -216,6 +218,15 @@ class CurrentRoadResolver(
                 lastQueryFailed = false
                 val road = result.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                 val current = _currentRoad.value
+                // Never let an empty Geocoder answer wipe a valid non-stale road; expiry clears it
+                // once time or distance says it is no longer trustworthy.
+                if (road == null && current != null) {
+                    log("road lookup empty, keeping $current")
+                    hasPending = false
+                    pendingRoad = null
+                    pendingCount = 0
+                    return
+                }
                 // A single answer on a freeway is often the overpass or frontage street (field:
                 // the road under the speed readout jumped between local streets on interstates).
                 val agreeing = if (hasPending && pendingRoad == road) pendingCount + 1 else 1
@@ -254,8 +265,11 @@ class CurrentRoadResolver(
         private const val TAG = "CurrentRoadResolver"
         const val LOOKUP_TIMEOUT_MS = 8_000L
 
-        fun android(context: Context, scope: CoroutineScope): CurrentRoadResolver =
-            CurrentRoadResolver(scope, AndroidGeocoderRoadLookup(context.applicationContext), log = { Log.d(TAG, it) })
+        fun android(context: Context, scope: CoroutineScope): CurrentRoadResolver {
+            var resolverRef: CurrentRoadResolver? = null
+            val lookup = AndroidGeocoderRoadLookup(context.applicationContext) { resolverRef?.latestSpeedMph ?: 0f }
+            return CurrentRoadResolver(scope, lookup, log = { Log.d(TAG, it) }).also { resolverRef = it }
+        }
 
         /**
          * The road name from a reverse-geocoded address: the feature name when it is a numbered
@@ -276,13 +290,20 @@ class CurrentRoadResolver(
         fun pickRoadName(candidates: List<Pair<String?, String?>>): String? =
             pickRoadNameFrom(candidates.map { (t, f) -> RoadCandidate(t, f, null) })
 
+        const val HIGHWAY_PROMOTION_MIN_SPEED_MPH = 35f
+
         /**
          * As [pickRoadName], also reading the first part of each formatted address line
          * ("I-5, Springfield, ST 00000"): for freeway positions the Geocoder often names the highway
          * only there, with thoroughfare and feature name empty or set to a nearby street.
+         *
+         * Below [HIGHWAY_PROMOTION_MIN_SPEED_MPH], only candidate [0] is checked for a highway so
+         * driving slowly parallel to or over an interstate never snaps the road to candidates [1..4].
          */
-        fun pickRoadNameFrom(candidates: List<RoadCandidate>): String? {
-            for (c in candidates) {
+        fun pickRoadNameFrom(candidates: List<RoadCandidate>, speedMph: Float = 0f): String? {
+            val scanLimit = if (speedMph >= HIGHWAY_PROMOTION_MIN_SPEED_MPH) candidates.size else minOf(1, candidates.size)
+            for (i in 0 until scanLimit) {
+                val c = candidates[i]
                 val firstPart = c.addressLine?.substringBefore(',')
                 for (name in listOf(c.featureName, c.thoroughfare, firstPart)) {
                     val n = name?.trim()?.takeIf { it.isNotEmpty() } ?: continue
@@ -297,7 +318,10 @@ class CurrentRoadResolver(
 }
 
 /** [RoadLookup] backed by Android's [Geocoder] (no API key). */
-class AndroidGeocoderRoadLookup(private val context: Context) : RoadLookup {
+class AndroidGeocoderRoadLookup(
+    private val context: Context,
+    private val speedMphProvider: () -> Float = { 0f }
+) : RoadLookup {
 
     override suspend fun lookup(latitude: Double, longitude: Double): Result<String?> {
         if (!Geocoder.isPresent()) return Result.failure(IllegalStateException("no geocoder"))
@@ -316,7 +340,8 @@ class AndroidGeocoderRoadLookup(private val context: Context) : RoadLookup {
         } ?: return Result.failure(IllegalStateException("geocoder timeout"))
         return addresses.map { list ->
             CurrentRoadResolver.pickRoadNameFrom(
-                list.map { RoadCandidate(it.thoroughfare, it.featureName, runCatching { it.getAddressLine(0) }.getOrNull()) }
+                list.map { RoadCandidate(it.thoroughfare, it.featureName, runCatching { it.getAddressLine(0) }.getOrNull()) },
+                speedMph = speedMphProvider()
             )
         }
     }

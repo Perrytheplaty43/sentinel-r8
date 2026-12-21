@@ -15,6 +15,7 @@ import com.sentinelr8.engine.location.RoadMatchResult
 import com.sentinelr8.engine.location.RoadNameNormalizer
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -62,7 +63,8 @@ object CrowdAlertProjector {
         nowMs: Long,
         currentRoadName: String? = null,
         sameRoadOnly: Boolean = true,
-        speedMph: Float = 0f
+        speedMph: Float = 0f,
+        lastHeadingDegrees: Float? = null
     ): List<DetectedThreat> {
         val maxDistanceMeters = radiusMiles.coerceIn(MIN_RADIUS_MILES, MAX_RADIUS_MILES) * METERS_PER_MILE
         val results = mutableListOf<DetectedThreat>()
@@ -117,12 +119,14 @@ object CrowdAlertProjector {
             val offRoute = sameRoadOnly && routeRelevance(
                 distMeters = distMeters,
                 relativeBearing = relativeBearing,
+                compassBearing = compassBearing,
                 vehicleHeadingDegrees = vehicleHeadingDegrees,
                 headingValid = headingValid,
                 alertHeadingDegrees = alert.headingDegrees,
                 currentRoadName = currentRoadName,
                 alertStreet = alert.street,
-                speedMph = speedMph
+                speedMph = speedMph,
+                lastHeadingDegrees = lastHeadingDegrees
             ) == RouteRelevance.OFF_ROUTE_MUTED
 
             results.add(
@@ -162,16 +166,17 @@ object CrowdAlertProjector {
      * [RouteRelevance.OFF_ROUTE_MUTED]. Anything uncertain stays ON_ROUTE: a missed mute costs a
      * callout, a wrong mute costs a missed police report.
      *
-     * - Heading invalid (stopped/crawling): no opposite-direction guesses. Muted only when the road
-     *   names clearly differ and the report is more than [STOPPED_DIFFERENT_ROAD_M] away.
+     * - Heading invalid (stopped/crawling): when [lastHeadingDegrees] is provided (e.g. a recent
+     *   valid heading retained through a red-light stop), Layers A/B/C still filter against it.
+     *   Without any heading (cold start / parked), no opposite-direction guesses are made and only
+     *   reports on clearly different roads beyond [STOPPED_DIFFERENT_ROAD_M] are muted.
      * - Layer A, SABRE `heading_deg` vs the car's heading: opposite (>= [OPPOSITE_HEADING_DEG]) is
      *   muted; crossing ([CROSS_HEADING_MIN_DEG] up to opposite) is muted beyond [CROSS_STREET_MIN_M].
      * - Layer B, road names ([RoadNameNormalizer.compareRoads]): opposite carriageway is muted; a
-     *   different road is muted beyond [DIFFERENT_ROAD_MIN_M], so an intersection or on-ramp report
-     *   right next to the car stays live; the same road and direction is on route unless it is
-     *   already behind.
+     *   different road is muted beyond [DIFFERENT_ROAD_MIN_M] (and always at freeway speed); the
+     *   same road and direction is on route unless it is already behind.
      * - Layer C, forward corridor (no usable road names): behind, outside the forward cone, or
-     *   laterally beyond a corridor that widens with distance is muted.
+     *   laterally beyond a smooth speed-aware corridor is muted.
      */
     fun routeRelevance(
         distMeters: Double,
@@ -181,11 +186,25 @@ object CrowdAlertProjector {
         alertHeadingDegrees: Double?,
         currentRoadName: String?,
         alertStreet: String?,
-        speedMph: Float = 0f
+        speedMph: Float = 0f,
+        lastHeadingDegrees: Float? = null,
+        compassBearing: Double? = null
     ): RouteRelevance {
-        val roadMatch = RoadNameNormalizer.compareRoads(currentRoadName, alertStreet, vehicleHeadingDegrees, headingValid, speedMph)
+        val useLiveHeading = headingValid && relativeBearing != null
+        val useRetainedHeading = !useLiveHeading && lastHeadingDegrees != null && compassBearing != null
+        val effectiveHeadingValid = useLiveHeading || useRetainedHeading
+        val effectiveHeadingDeg = if (useLiveHeading) vehicleHeadingDegrees else (lastHeadingDegrees ?: vehicleHeadingDegrees)
+        val effectiveRelBearing = when {
+            useLiveHeading -> relativeBearing!!
+            useRetainedHeading -> computeRelativeBearing(compassBearing!!, lastHeadingDegrees!!.toDouble())
+            else -> null
+        }
 
-        if (!headingValid || relativeBearing == null) {
+        val roadMatch = RoadNameNormalizer.compareRoads(
+            currentRoadName, alertStreet, effectiveHeadingDeg, effectiveHeadingValid, speedMph
+        )
+
+        if (!effectiveHeadingValid || effectiveRelBearing == null) {
             return if (roadMatch == RoadMatchResult.DIFFERENT_ROAD && distMeters > STOPPED_DIFFERENT_ROAD_M) {
                 RouteRelevance.OFF_ROUTE_MUTED
             } else {
@@ -195,22 +214,23 @@ object CrowdAlertProjector {
 
         // Layer A: the reporter's direction of travel.
         if (alertHeadingDegrees != null) {
-            val diff = RoadNameNormalizer.angularDifference(alertHeadingDegrees, vehicleHeadingDegrees.toDouble())
+            val diff = RoadNameNormalizer.angularDifference(alertHeadingDegrees, effectiveHeadingDeg.toDouble())
             if (diff >= OPPOSITE_HEADING_DEG) return RouteRelevance.OFF_ROUTE_MUTED
             if (diff >= CROSS_HEADING_MIN_DEG && distMeters > CROSS_STREET_MIN_M) return RouteRelevance.OFF_ROUTE_MUTED
         }
 
         // Layer B: road names.
+        val isFreeway = speedMph >= RoadNameNormalizer.FREEWAY_SPEED_MPH
         when (roadMatch) {
             RoadMatchResult.SAME_ROAD_OPPOSITE_DIR -> return RouteRelevance.OFF_ROUTE_MUTED
-            RoadMatchResult.DIFFERENT_ROAD -> return if (distMeters > DIFFERENT_ROAD_MIN_M) {
+            RoadMatchResult.DIFFERENT_ROAD -> return if (isFreeway || distMeters > DIFFERENT_ROAD_MIN_M) {
                 RouteRelevance.OFF_ROUTE_MUTED
             } else {
                 RouteRelevance.ON_ROUTE
             }
             RoadMatchResult.SAME_ROAD_SAME_DIR -> return if (
                 distMeters > SAME_ROAD_BEHIND_MIN_M &&
-                relativeBearing in SAME_ROAD_BEHIND_FROM_DEG..SAME_ROAD_BEHIND_TO_DEG
+                effectiveRelBearing in SAME_ROAD_BEHIND_FROM_DEG..SAME_ROAD_BEHIND_TO_DEG
             ) {
                 RouteRelevance.OFF_ROUTE_MUTED
             } else {
@@ -219,27 +239,37 @@ object CrowdAlertProjector {
             RoadMatchResult.UNKNOWN -> Unit
         }
 
-        // Layer C: forward geometry corridor.
-        if (relativeBearing in CORRIDOR_BEHIND_FROM_DEG..CORRIDOR_BEHIND_TO_DEG && distMeters > CORRIDOR_BEHIND_MIN_M) {
+        // Layer C: forward geometry corridor (smooth, speed-aware, no 1,500 m step jump).
+        if (effectiveRelBearing in CORRIDOR_BEHIND_FROM_DEG..CORRIDOR_BEHIND_TO_DEG && distMeters > CORRIDOR_BEHIND_MIN_M) {
             return RouteRelevance.OFF_ROUTE_MUTED
         }
-        // Reports are placed by hand (~100 m error): right next to the car the bearing says little.
+        // Reports are placed by hand: right on top of the car the bearing says little.
         if (distMeters <= DIFFERENT_ROAD_MIN_M) return RouteRelevance.ON_ROUTE
-        // Far reports: a curving freeway puts the road ahead well off the car's heading, so past
-        // [CORRIDOR_CONE_MAX_M] only a wide cone applies (re-checked every tick as it gets closer).
-        if (distMeters > CORRIDOR_CONE_MAX_M) {
-            val off = relativeBearing > FAR_CONE_HALF_DEG && relativeBearing < 360.0 - FAR_CONE_HALF_DEG
-            return if (off) RouteRelevance.OFF_ROUTE_MUTED else RouteRelevance.ON_ROUTE
+
+        val offAxisDeg = RoadNameNormalizer.angularDifference(effectiveRelBearing, 0.0)
+        val rad = Math.toRadians(effectiveRelBearing)
+        val fwdM = (distMeters * cos(rad)).coerceAtLeast(0.0)
+        val lateralM = abs(distMeters * sin(rad))
+
+        if (!isFreeway) {
+            if (offAxisDeg > CITY_CORRIDOR_CONE_HALF_DEG) return RouteRelevance.OFF_ROUTE_MUTED
+            val halfWidth = (CORRIDOR_BASE_HALF_WIDTH_M + CORRIDOR_WIDENING_PER_M * fwdM)
+                .coerceIn(CORRIDOR_BASE_HALF_WIDTH_M, CITY_CORRIDOR_MAX_HALF_WIDTH_M)
+            return if (lateralM > halfWidth) RouteRelevance.OFF_ROUTE_MUTED else RouteRelevance.ON_ROUTE
         }
-        if (relativeBearing > CORRIDOR_CONE_HALF_DEG && relativeBearing < 360.0 - CORRIDOR_CONE_HALF_DEG) {
-            return RouteRelevance.OFF_ROUTE_MUTED
+
+        // Freeway speed: tight lateral corridor up to CORRIDOR_CONE_MAX_M, then smoothly widen the
+        // angular cone to FAR_CONE_HALF_DEG by CORRIDOR_FAR_RAMP_END_M for sweeping highway curves.
+        if (distMeters <= CORRIDOR_CONE_MAX_M) {
+            if (offAxisDeg > CORRIDOR_CONE_HALF_DEG) return RouteRelevance.OFF_ROUTE_MUTED
+            val halfWidth = (CORRIDOR_BASE_HALF_WIDTH_M + CORRIDOR_WIDENING_PER_M * fwdM)
+                .coerceIn(CORRIDOR_BASE_HALF_WIDTH_M, CORRIDOR_MAX_HALF_WIDTH_M)
+            return if (lateralM > halfWidth) RouteRelevance.OFF_ROUTE_MUTED else RouteRelevance.ON_ROUTE
         }
-        val rad = Math.toRadians(relativeBearing)
-        val fwdM = distMeters * cos(rad)
-        val lateralM = distMeters * sin(rad)
-        val halfWidth = (CORRIDOR_BASE_HALF_WIDTH_M + CORRIDOR_WIDENING_PER_M * fwdM)
-            .coerceIn(CORRIDOR_BASE_HALF_WIDTH_M, CORRIDOR_MAX_HALF_WIDTH_M)
-        return if (abs(lateralM) > halfWidth) RouteRelevance.OFF_ROUTE_MUTED else RouteRelevance.ON_ROUTE
+        val baseDegAtMax = Math.toDegrees(asin((CORRIDOR_MAX_HALF_WIDTH_M / CORRIDOR_CONE_MAX_M).coerceIn(0.0, 1.0)))
+        val ramp = ((distMeters - CORRIDOR_CONE_MAX_M) / (CORRIDOR_FAR_RAMP_END_M - CORRIDOR_CONE_MAX_M)).coerceIn(0.0, 1.0)
+        val allowedDeg = baseDegAtMax + ramp * (FAR_CONE_HALF_DEG - baseDegAtMax)
+        return if (offAxisDeg > allowedDeg) RouteRelevance.OFF_ROUTE_MUTED else RouteRelevance.ON_ROUTE
     }
 
     /** Relative bearing in [0, 360) where 0 is dead ahead, 90 is right, 180 is behind, 270 is left. */
@@ -257,9 +287,9 @@ object CrowdAlertProjector {
     const val STOPPED_DIFFERENT_ROAD_M = 150.0
     const val OPPOSITE_HEADING_DEG = 125.0
     const val CROSS_HEADING_MIN_DEG = 55.0
-    const val CROSS_STREET_MIN_M = 150.0
-    /** Different-road reports closer than this stay live (intersections, on-ramps). */
-    const val DIFFERENT_ROAD_MIN_M = 120.0
+    const val CROSS_STREET_MIN_M = 60.0
+    /** Different-road reports closer than this stay live below freeway speed (intersections). */
+    const val DIFFERENT_ROAD_MIN_M = 50.0
     const val SAME_ROAD_BEHIND_MIN_M = 100.0
     const val SAME_ROAD_BEHIND_FROM_DEG = 125.0
     const val SAME_ROAD_BEHIND_TO_DEG = 235.0
@@ -267,12 +297,15 @@ object CrowdAlertProjector {
     const val CORRIDOR_BEHIND_TO_DEG = 240.0
     const val CORRIDOR_BEHIND_MIN_M = 80.0
     const val CORRIDOR_CONE_HALF_DEG = 50.0
+    const val CITY_CORRIDOR_CONE_HALF_DEG = 35.0
     const val CORRIDOR_BASE_HALF_WIDTH_M = 90.0
     const val CORRIDOR_WIDENING_PER_M = 0.16
     const val CORRIDOR_MAX_HALF_WIDTH_M = 320.0
-    /** The narrow cone and lateral corridor apply only this close; beyond, [FAR_CONE_HALF_DEG]. */
+    const val CITY_CORRIDOR_MAX_HALF_WIDTH_M = 400.0
+    /** Above this distance at freeway speed, the cone ramps smoothly toward [FAR_CONE_HALF_DEG]. */
     const val CORRIDOR_CONE_MAX_M = 1_500.0
-    const val FAR_CONE_HALF_DEG = 75.0
+    const val CORRIDOR_FAR_RAMP_END_M = 3_000.0
+    const val FAR_CONE_HALF_DEG = 60.0
 
     private fun distanceToSignalBars(distanceMeters: Double, maxDistanceMeters: Double): Int {
         val ratio = (1.0 - (distanceMeters / maxDistanceMeters)).coerceIn(0.0, 1.0)
