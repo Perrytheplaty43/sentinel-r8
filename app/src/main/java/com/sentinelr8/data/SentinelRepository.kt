@@ -81,7 +81,7 @@ class SentinelRepository(context: Context) {
     /** Built-in catalog (with enable overrides applied) followed by user rules. */
     fun observeEffectiveRules(): Flow<List<SignatureRule>> =
         combine(observeCustomSignatures(), observeRuleOverrides()) { custom, overrides ->
-            mergeRules(DefaultSignatureCatalog.defaultRules, overrides, custom)
+            mergeRules(Edition.builtInRules, overrides, custom)
         }
 
     fun observeSettings(): StateFlow<SentinelSettings> = settingsFlow.asStateFlow()
@@ -111,6 +111,23 @@ class SentinelRepository(context: Context) {
 
     suspend fun clearSightings() {
         database.sightingDao().clearAll()
+    }
+
+    /**
+     * Everything stored here that says where the driver has been: sightings, trips, remembered
+     * reports, session statistics, lockouts and leftover export files. Settings and rules stay.
+     */
+    suspend fun deleteAllLocationData() = withContext(Dispatchers.IO) {
+        val all = Long.MAX_VALUE
+        database.sightingDao().clearAll()
+        database.tripDao().deletePointsOfTripsBefore(all)
+        database.tripDao().deleteTripsBefore(all)
+        database.crowdReportDao().deleteBefore(all)
+        database.r8AlertDao().deleteBefore(all)
+        database.sessionStatDao().deleteOlderThan(all)
+        observeLockouts().first().forEach { database.lockoutDao().deleteById(it.id) }
+        File(appContext.cacheDir, EXPORT_DIR).listFiles()?.forEach { it.delete() }
+        Unit
     }
 
     /**
@@ -281,7 +298,7 @@ class SentinelRepository(context: Context) {
             quietRideEnabled = prefs.getBoolean(KEY_QUIET_RIDE_ENABLED, true),
             quietRideMph = prefs.getInt(KEY_QUIET_RIDE_MPH, 15),
             // A new key: the old Waze toggle meant a different (now removed) source, so SABRE starts on.
-            crowdEnabled = prefs.getBoolean(KEY_CROWD_ENABLED, true),
+            crowdEnabled = prefs.getBoolean(KEY_CROWD_ENABLED, Edition.CROWD_ON_BY_DEFAULT),
             crowdRadiusMiles = prefs.getFloat(KEY_CROWD_RADIUS_MILES, 3.0f).toDouble(),
             minRssiThreshold = prefs.getInt(KEY_MIN_RSSI_THRESHOLD, -98),
             lockoutRadiusMeters = prefs.getFloat(KEY_LOCKOUT_RADIUS_METERS, 150.0f).toDouble(),

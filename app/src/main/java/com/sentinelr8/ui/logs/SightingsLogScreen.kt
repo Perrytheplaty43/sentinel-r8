@@ -135,29 +135,31 @@ fun SightingsLogScreen(modifier: Modifier = Modifier, onShowOnMap: () -> Unit = 
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // 1-tap ground truth: dump the last 15 s of raw BLE + Wi-Fi after passing a patrol car.
-                Surface(
-                    modifier = Modifier.clickable { captureAndShareRawRf(context, scope) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = SentinelColors.ElevatedCard,
-                    border = BorderStroke(1.dp, SentinelColors.RouterAmber.copy(alpha = 0.6f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                if (Edition.HAS_RF_DIAGNOSTICS) {
+                    // 1-tap ground truth: dump the last 15 s of raw BLE + Wi-Fi after passing a patrol car.
+                    Surface(
+                        modifier = Modifier.clickable { captureAndShareRawRf(context, scope) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = SentinelColors.ElevatedCard,
+                        border = BorderStroke(1.dp, SentinelColors.RouterAmber.copy(alpha = 0.6f))
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Sensors,
-                            contentDescription = "Capture nearby raw RF (last 45 seconds)",
-                            tint = SentinelColors.RouterAmber,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "CAPTURE RF",
-                            style = SentinelTextStyles.PillLabel,
-                            color = SentinelColors.RouterAmber
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Sensors,
+                                contentDescription = "Capture nearby raw RF (last 45 seconds)",
+                                tint = SentinelColors.RouterAmber,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "CAPTURE RF",
+                                style = SentinelTextStyles.PillLabel,
+                                color = SentinelColors.RouterAmber
+                            )
+                        }
                     }
                 }
 

@@ -71,6 +71,9 @@ android {
             buildConfigField("String", "APP_NAME", "\"$name\"")
             buildConfigField("String", "APP_SHORT_NAME", "\"$shortName\"")
             buildConfigField("boolean", "PLAY_EDITION", playEdition.toString())
+            // docs/privacy-policy.md, published by GitHub Pages from docs/.
+            val policyUrl = if (playEdition) "https://perrytheplaty43.github.io/sentinel-r8/privacy-policy.html" else ""
+            buildConfigField("String", "PRIVACY_POLICY_URL", "\"$policyUrl\"")
         }
         // The developer's own build: the id, name and behaviour installed on the phone today.
         create("lab") {

@@ -8,6 +8,7 @@
         <exclude domain="file" path="drive_logs/" />
         <exclude domain="file" path="osmdroid/" />
         <exclude domain="sharedpref" path="sentinel_r8_secrets.xml" />
+        <exclude domain="sharedpref" path="first_run.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="sentinel_r8.db" />
@@ -17,5 +18,6 @@
         <exclude domain="file" path="drive_logs/" />
         <exclude domain="file" path="osmdroid/" />
         <exclude domain="sharedpref" path="sentinel_r8_secrets.xml" />
+        <exclude domain="sharedpref" path="first_run.xml" />
     </device-transfer>
 </data-extraction-rules>

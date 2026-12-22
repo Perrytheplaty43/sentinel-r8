@@ -56,6 +56,31 @@ class ParkedTimer {
 }
 
 /**
+ * "Nobody has been driving for N minutes": ends a forgotten session. Unlike [ParkedTimer] it needs
+ * no GPS fix to start counting and ignores the car's Bluetooth: 30 minutes without ever reaching
+ * [ParkedTimer.MOVING_MPH] is not traffic.
+ */
+class IdleTimer {
+    private var lastMovingMs: Long? = null
+
+    /** Returns true when scanning should stop now. [minutes] 0 = never. */
+    @Synchronized
+    fun onTick(speedMph: Float, gpsFresh: Boolean, minutes: Int, nowMs: Long): Boolean {
+        val since = lastMovingMs
+        if (since == null || nowMs < since || (gpsFresh && speedMph >= ParkedTimer.MOVING_MPH)) {
+            lastMovingMs = nowMs
+            return false
+        }
+        return minutes > 0 && nowMs - since >= minutes * 60_000L
+    }
+
+    @Synchronized
+    fun reset() {
+        lastMovingMs = null
+    }
+}
+
+/**
  * "Is the car parked right now?" for alert decisions (independent of the auto-stop [ParkedTimer],
  * which is inert unless the user picked a parked-minutes value).
  *

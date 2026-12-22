@@ -63,7 +63,11 @@ class ThreatFusionEngine(
     private val coOccurrenceWindowMs: Long = DEFAULT_CO_OCCURRENCE_WINDOW_MS,
     private val trendEnterDb: Double = DEFAULT_TREND_ENTER_DB,
     private val trendExitDb: Double = DEFAULT_TREND_EXIT_DB,
-    private val edgeHysteresisDb: Int = DEFAULT_EDGE_HYSTERESIS_DB
+    private val edgeHysteresisDb: Int = DEFAULT_EDGE_HYSTERESIS_DB,
+    /** Matches that must not become a track (see [CarriedDevices]); null = every match does. */
+    private val areaOnly: ((RawSignalObservation, com.sentinelr8.domain.signatures.MatchResult) -> Boolean)? = null,
+    /** Receives the matches [areaOnly] held back: the time of the packet and the match confidence. */
+    private val onAreaSignal: (timestampMs: Long, confidence: ConfidenceLevel) -> Unit = { _, _ -> }
 ) {
     private class TrackedEntry(
         val id: String,
@@ -234,6 +238,10 @@ class ThreatFusionEngine(
         if (existing == null && nowMs != null &&
             nowMs - ts > staleTimeoutMs(observation.source, speedMph, match.rule.category)
         ) {
+            return ObservationOutcome.IGNORED
+        }
+        if (areaOnly?.invoke(observation, match) == true) {
+            onAreaSignal(ts, match.effectiveConfidence)
             return ObservationOutcome.IGNORED
         }
         val name = observation.nameOrSsid?.trim()?.takeIf { it.isNotEmpty() }

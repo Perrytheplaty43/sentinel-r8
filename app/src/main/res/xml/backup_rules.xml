@@ -10,4 +10,5 @@
     <exclude domain="file" path="drive_logs/" />
     <exclude domain="file" path="osmdroid/" />
     <exclude domain="sharedpref" path="sentinel_r8_secrets.xml" />
+    <exclude domain="sharedpref" path="first_run.xml" />
 </full-backup-content>

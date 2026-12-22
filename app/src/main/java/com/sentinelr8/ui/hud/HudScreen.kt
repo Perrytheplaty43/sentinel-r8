@@ -201,11 +201,13 @@ fun HudScreen(
                     masterMuted = hudState.settings.masterMuted,
                     compact = true,
                     reducedMotion = reducedMotion,
-                    armedSources = armedSources
+                    armedSources = armedSources,
+                    areaActivity = hudState.areaActivity
                 )
                 HudNotices(hudState = hudState, context = context)
                 ReadinessNotice(hudState = hudState, context = context)
                 PowerNotice(hudState = hudState)
+                AreaActivityNotice(hudState = hudState)
                 SceneNotice(hudState = hudState)
                 PatrolSpotNotice(hudState = hudState)
                 R8HistoryNotices(hudState = hudState)
@@ -272,11 +274,13 @@ fun HudScreen(
                 masterMuted = hudState.settings.masterMuted,
                 compact = false,
                 reducedMotion = reducedMotion,
-                armedSources = armedSources
+                armedSources = armedSources,
+                areaActivity = hudState.areaActivity
             )
             HudNotices(hudState = hudState, context = context)
             ReadinessNotice(hudState = hudState, context = context)
             PowerNotice(hudState = hudState)
+            AreaActivityNotice(hudState = hudState)
             SceneNotice(hudState = hudState)
             PatrolSpotNotice(hudState = hudState)
             R8HistoryNotices(hudState = hudState)
@@ -341,7 +345,9 @@ private fun TopThreatBanner(
     compact: Boolean,
     reducedMotion: Boolean = false,
     /** Idle ARMED subtitle: the sources that are actually on ("BLE + Wi-Fi + Crowd + Air"). */
-    armedSources: String = "BLE + Wi-Fi"
+    armedSources: String = "BLE + Wi-Fi",
+    /** The area notice is showing below: "all clear" would contradict it. */
+    areaActivity: Boolean = false
 ) {
     // A silent RF track fades: it is still listed (it may come back) but is no longer live.
     val staleTop = topThreat?.isStale == true
@@ -425,7 +431,7 @@ private fun TopThreatBanner(
                     }
                     Column {
                         Text(
-                            text = if (isScanning) "ARMED — ALL CLEAR" else "STANDBY",
+                            text = if (!isScanning) "STANDBY" else if (areaActivity) "STAY ALERT" else "ARMED — ALL CLEAR",
                             style = SentinelTextStyles.BannerTitle.copy(
                                 fontSize = if (compact) 16.sp else 19.sp
                             ),
@@ -1428,7 +1434,7 @@ private fun SpeedAndHeartbeatColumn(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                R8StatusPill(
+                if (Edition.HAS_R8_BRIDGE) R8StatusPill(
                     state = HudStatusText.withVoltage(HudStatusText.r8Pill(hudState.settings.unidenR8Enabled, hudState.unidenR8Status), hudState.r8Voltage),
                     modifier = Modifier.weight(1.3f)
                 )
@@ -1526,7 +1532,7 @@ private fun TelemetryAndControlsStrip(
                 active = hudState.wifiActive,
                 modifier = Modifier.weight(1f)
             )
-            R8StatusPill(
+            if (Edition.HAS_R8_BRIDGE) R8StatusPill(
                 state = HudStatusText.withVoltage(HudStatusText.r8Pill(hudState.settings.unidenR8Enabled, hudState.unidenR8Status), hudState.r8Voltage),
                 modifier = Modifier.weight(1.3f)
             )
@@ -1692,35 +1698,37 @@ private fun QuickControlsRow(
             }
         }
 
-        // 1-tap ground truth after passing a patrol car: last 45 s of raw RF, then the share sheet.
-        Surface(
-            modifier = Modifier
-                .size(width = 56.dp, height = 48.dp)
-                .clickable(onClickLabel = "Capture last 45 seconds of raw RF") {
-                    captureAndShareRawRf(context, scope)
-                },
-            shape = RoundedCornerShape(10.dp),
-            color = SentinelColors.ElevatedCard,
-            border = BorderStroke(1.dp, SentinelColors.RouterAmber.copy(alpha = 0.6f))
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+        if (Edition.HAS_RF_DIAGNOSTICS) {
+            // 1-tap ground truth after passing a patrol car: last 45 s of raw RF, then the share sheet.
+            Surface(
+                modifier = Modifier
+                    .size(width = 56.dp, height = 48.dp)
+                    .clickable(onClickLabel = "Capture last 45 seconds of raw RF") {
+                        captureAndShareRawRf(context, scope)
+                    },
+                shape = RoundedCornerShape(10.dp),
+                color = SentinelColors.ElevatedCard,
+                border = BorderStroke(1.dp, SentinelColors.RouterAmber.copy(alpha = 0.6f))
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Sensors,
-                    contentDescription = null,
-                    tint = SentinelColors.RouterAmber,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = "RAW RF",
-                    style = SentinelTextStyles.PillLabel.copy(fontSize = 8.sp, letterSpacing = 0.4.sp),
-                    color = SentinelColors.RouterAmber,
-                    maxLines = 1,
-                    softWrap = false
-                )
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Sensors,
+                        contentDescription = null,
+                        tint = SentinelColors.RouterAmber,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "RAW RF",
+                        style = SentinelTextStyles.PillLabel.copy(fontSize = 8.sp, letterSpacing = 0.4.sp),
+                        color = SentinelColors.RouterAmber,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
 
@@ -2412,6 +2420,17 @@ private fun ReadinessNotice(hudState: SentinelHudState, context: Context) {
             Text(text = text, style = SentinelTextStyles.PillLabel, color = color, maxLines = 2)
         }
     }
+}
+
+/** The whole of what an edition that does not track carried devices says about one. */
+@Composable
+private fun AreaActivityNotice(hudState: SentinelHudState) {
+    if (!hudState.isScanning || !hudState.areaActivity) return
+    HistoryNotice(
+        text = "POLICE ACTIVITY NEARBY • GENERAL AREA ONLY",
+        color = SentinelColors.PatrolCrimson,
+        dim = SentinelColors.PatrolCrimsonDim
+    )
 }
 
 /** Red card while several police units are together ahead (scene alerts, opt-in). */

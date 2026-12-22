@@ -66,7 +66,11 @@ import com.sentinelr8.engine.readiness.ReadinessAnnouncer
 import com.sentinelr8.engine.readiness.ReadinessCheck
 import com.sentinelr8.engine.readiness.StatusSpeech
 import com.sentinelr8.engine.power.PowerAnnouncer
+import com.sentinelr8.FirstRun
+import com.sentinelr8.engine.auto.IdleTimer
 import com.sentinelr8.engine.intelligence.AlertInsights
+import com.sentinelr8.engine.intelligence.AreaActivityMonitor
+import com.sentinelr8.engine.intelligence.CarriedDevices
 import com.sentinelr8.engine.power.PowerGovernor
 import com.sentinelr8.engine.power.PowerInputs
 import com.sentinelr8.engine.power.PowerLevel
@@ -227,10 +231,34 @@ object SentinelServiceController {
     private val _hudState = MutableStateFlow(SentinelHudState())
     val hudState: StateFlow<SentinelHudState> = _hudState.asStateFlow()
 
-    private val _rules = MutableStateFlow(DefaultSignatureCatalog.defaultRules)
+    private val _rules = MutableStateFlow(Edition.builtInRules)
     val rules: StateFlow<List<SignatureRule>> = _rules.asStateFlow()
 
-    internal val fusionEngine = ThreatFusionEngine()
+    /** "Police activity nearby": what an edition that does not track carried devices says instead. */
+    internal val areaActivity = AreaActivityMonitor()
+
+    internal val fusionEngine = ThreatFusionEngine(
+        areaOnly = if (Edition.TRACKS_CARRIED_DEVICES) null else { obs, match -> CarriedDevices.mayBeCarried(obs, match.rule) },
+        onAreaSignal = ::onAreaSignal
+    )
+
+    private fun onAreaSignal(timestampMs: Long, confidence: ConfidenceLevel) {
+        val now = System.currentTimeMillis()
+        val state = _hudState.value
+        val started = areaActivity.onSignal(
+            signalMs = timestampMs,
+            confidence = confidence,
+            speedMph = state.speedMph,
+            gpsFresh = GpsFreshness.isFresh(state.locationTimestampMs, now),
+            lat = state.currentLatitude,
+            lng = state.currentLongitude,
+            nowMs = now
+        )
+        if (started) {
+            _hudState.update { it.copy(areaActivity = true) }
+            activeService?.onAreaNotice(now)
+        }
+    }
 
     /** Last ~20 s of every raw BLE packet and Wi-Fi result, for "Capture Nearby Raw RF". */
     internal val rawRecorder = RawRfRecorder()
@@ -350,6 +378,8 @@ object SentinelServiceController {
     }
 
     fun startScanning(context: Context, automatic: Boolean = false) {
+        // Nothing is scanned or sent before the driver has been through the first-run screens.
+        if (!FirstRun.isComplete(context)) return
         val intent = Intent(context, SentinelScanService::class.java).apply {
             action = SentinelScanService.ACTION_START
             if (automatic) putExtra(SentinelScanService.EXTRA_AUTOMATIC, true)
@@ -375,6 +405,10 @@ object SentinelServiceController {
         service?.onCarConnected()
         val state = _hudState.value
         if (!state.settings.autoStartOnCarConnect || state.isScanning) return
+        if (!Edition.STARTS_IN_BACKGROUND) {
+            AutoScanNotifier.postTapToStart(context, "Ready when you are.")
+            return
+        }
         val fine = ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
         if (!fine) {
@@ -972,8 +1006,14 @@ object SentinelServiceController {
         testAircraftAlerts = listOf(aircraft)
         testAlertExpiryMs = now + TEST_ALERT_DURATION_MS
 
+        val simulated = buildList {
+            if (Edition.TRACKS_CARRIED_DEVICES) add(simulatedAxon) else areaActivity.showTest(now, TEST_ALERT_DURATION_MS)
+            add(simulatedRouter)
+            add(simulatedFlock)
+            if (Edition.HAS_R8_BRIDGE) add(r8)
+        }
         fusionEngine.injectSimulatedThreats(
-            listOf(simulatedAxon, simulatedRouter, simulatedFlock, r8),
+            simulated,
             durationMs = TEST_ALERT_DURATION_MS, nowMs = now
         )
         refreshHudFromEngine(triggerAudio = true)
@@ -1104,6 +1144,12 @@ class SentinelScanService : Service() {
     @Volatile
     private var powerPlan: PowerPlan = PowerGovernor.plan(PowerLevel.NORMAL)
     private val parkedTimer = ParkedTimer()
+    private val idleTimer = IdleTimer()
+
+    private val areaAnnouncer = com.sentinelr8.engine.intelligence.OnceAnnouncer(rearmMs = 0L, expiryMs = 8_000L)
+
+    /** A new "Police activity nearby" notice: said (or chimed) once, on the next tick. */
+    internal fun onAreaNotice(nowMs: Long) = areaAnnouncer.onKey(nowMs, AreaActivityMonitor.PHRASE, nowMs)
     private val watchBuzz = WatchBuzzPolicy()
     private val carDisconnectStop = Runnable {
         val settings = SentinelServiceController.hudState.value.settings
@@ -1113,7 +1159,10 @@ class SentinelScanService : Service() {
     }
 
     /** Police aircraft over public ADS-B: polled every 30 s, re-projected every second. */
-    private val adsbClient = AdsbAircraftClient(clock = System::currentTimeMillis)
+    private val adsbClient = AdsbAircraftClient(
+        clock = System::currentTimeMillis,
+        positionGridDeg = Edition.AIRCRAFT_POSITION_GRID_DEG
+    )
     private val aircraftProjector = AircraftProjector()
     private val aircraftCatalog: PoliceAircraftCatalogLoader by lazy {
         PoliceAircraftCatalogLoader { assets.open(PoliceAircraftCatalog.ASSET_NAME).bufferedReader() }
@@ -1270,6 +1319,9 @@ class SentinelScanService : Service() {
                     Log.w(TAG, "Cannot scan (foreground=$foregrounded, fineLocation=${hasFineLocation()}); stopping")
                     if (intent?.getBooleanExtra(EXTRA_AUTOMATIC, false) == true && !scanningStarted) {
                         AutoScanNotifier.postTapToStart(this, "Android did not let ${Edition.APP_NAME} start in the background.")
+                    } else if (intent == null && !Edition.STARTS_IN_BACKGROUND) {
+                        // Android closed the app and brought the service back: location needs a new tap.
+                        AutoScanNotifier.postStopped(this, "Android closed the app")
                     }
                     stopAllScanning()
                     if (foregrounded) stopForeground(STOP_FOREGROUND_REMOVE)
@@ -1399,15 +1451,18 @@ class SentinelScanService : Service() {
         scanningStarted = true
         readinessAnnouncer.onScanStarted(System.currentTimeMillis())
         parkedTimer.reset()
+        idleTimer.reset()
         watchBuzz.reset()
         AutoScanNotifier.cancel(this)
         acquireWakeLock()
         registerScreenReceiver()
 
-        val recorder = SentinelServiceController.rawRecorder
-        recorder.clear()
-        bleScanner.rawSink = { recorder.add(it) }
-        wifiScanner.rawSink = { recorder.add(it) }
+        if (Edition.HAS_RF_DIAGNOSTICS) {
+            val recorder = SentinelServiceController.rawRecorder
+            recorder.clear()
+            bleScanner.rawSink = { recorder.add(it) }
+            wifiScanner.rawSink = { recorder.add(it) }
+        }
         val bleStarted = bleScanner.start { obs -> observationChannel.trySend(obs) }
         val wifiStarted = wifiScanner.start(serviceScope) { obs -> observationChannel.trySend(obs) }
         val resolver = CurrentRoadResolver.android(this, serviceScope).also { roadResolver = it }
@@ -1624,6 +1679,7 @@ class SentinelScanService : Service() {
                 aircraftAlerts = snapshot.aircraftAlerts,
                 topThreat = snapshot.topThreat,
                 quietRideActive = snapshot.quietRideActive,
+                areaActivity = SentinelServiceController.areaActivity.isShowing(now),
                 gpsStale = GpsFreshness.isStale(it.locationTimestampMs, now)
             )
             }
@@ -1646,6 +1702,16 @@ class SentinelScanService : Service() {
             snapshot.activeThreats, now, current.currentLatitude, current.currentLongitude, current.speedMph
         ))
 
+        runGuarded(TAG, "Area notice") {
+            if (!scanningStarted) return@runGuarded
+            val settings = current.settings
+            val quiet = snapshot.quietRideActive || ThreatCategory.MOBILE_PATROL_BLE in settings.silencedCategories
+            areaAnnouncer.tick(now) { phrase ->
+                if (quiet) StatusSpeech.SILENCED
+                else audioEngine.speakStatus(phrase, settings, chime = ThreatCategory.MOBILE_PATROL_BLE)
+            }
+        }
+
         // Optional watch buzz for strong patrol alerts (what the phone would also voice).
         runGuarded(TAG, "Watch buzz") {
             val top = snapshot.topAudibleThreat
@@ -1662,6 +1728,10 @@ class SentinelScanService : Service() {
             if (parkedTimer.onTick(st.speedMph, GpsFreshness.isFresh(st.locationTimestampMs, now), carOn, minutes, now)) {
                 parkedTimer.reset()
                 mainHandler.post { autoStop("Parked for $minutes minutes") }
+            }
+            if (idleTimer.onTick(st.speedMph, GpsFreshness.isFresh(st.locationTimestampMs, now), Edition.IDLE_STOP_MINUTES, now)) {
+                idleTimer.reset()
+                mainHandler.post { autoStop("Not driving for ${Edition.IDLE_STOP_MINUTES} minutes") }
             }
         }
 
@@ -2264,6 +2334,8 @@ class SentinelScanService : Service() {
         pacingAnnouncer.reset()
         sceneAnnouncer.reset()
         patrolSpotAnnouncer.reset()
+        areaAnnouncer.reset()
+        SentinelServiceController.areaActivity.reset()
         r8HotspotAnnouncer.reset()
         corroborationAnnouncer.reset()
         recapTracker.reset()
@@ -2274,7 +2346,7 @@ class SentinelScanService : Service() {
         whatIsItPending = null
         SentinelServiceController.updateHudState {
             it.copy(
-                seenBefore = emptyMap(), scene = null, onFootIds = emptySet(), patrolSpotAhead = null,
+                areaActivity = false, seenBefore = emptyMap(), scene = null, onFootIds = emptySet(), patrolSpotAhead = null,
                 r8HotspotAhead = null, lastRecap = null, r8Voltage = null
             )
         }
@@ -2529,7 +2601,8 @@ class SentinelScanService : Service() {
     }
 
     /**
-     * Tries LOCATION+CONNECTED_DEVICE, then each alone. Never calls the untyped overload: on API 34+
+     * Tries LOCATION+CONNECTED_DEVICE, then each alone (LOCATION only in an edition without the R8
+     * bridge, the one feature that is a connected device). Never calls the untyped overload: on API 34+
      * that uses every manifest type and throws again. Returns false if no variant is allowed.
      */
     private fun startForegroundCompat(notification: Notification): Boolean {
@@ -2537,7 +2610,7 @@ class SentinelScanService : Service() {
         // "unchanged" because an older session last posted the same key.
         lastNotificationKey = null
         val location = hasAnyLocation()
-        val bluetooth = hasBluetoothScan()
+        val bluetooth = Edition.HAS_R8_BRIDGE && hasBluetoothScan()
         val candidates = buildList {
             if (location && bluetooth) {
                 add(ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
@@ -2606,7 +2679,11 @@ class SentinelScanService : Service() {
     private fun notificationContent(): NotificationContent {
         val state = SentinelServiceController.hudState.value
         val top = state.topThreat
-        val title = if (top != null) ScanNotificationText.alertTitle(top) else "${Edition.APP_NAME} · Armed"
+        val title = when {
+            top != null -> ScanNotificationText.alertTitle(top)
+            state.areaActivity -> AreaActivityMonitor.PHRASE
+            else -> "${Edition.APP_NAME} · Armed"
+        }
         val subtitle = if (top != null) {
             ScanNotificationText.alertSubtitle(top)
         } else {
@@ -2644,7 +2721,7 @@ class SentinelScanService : Service() {
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+            .setCategory(Edition.SCAN_NOTIFICATION_CATEGORY)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(contentPending)
             .addAction(0, if (content.muted) "Unmute" else "Mute", servicePending(1, ACTION_TOGGLE_MUTE))
@@ -2701,7 +2778,7 @@ class SentinelScanService : Service() {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(WATCH_BUZZ_TIMEOUT_MS)
-            .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+            .setCategory(Edition.SCAN_NOTIFICATION_CATEGORY)
             .build()
         runCatching { manager.notify(WATCH_BUZZ_NOTIFICATION_ID, notification) }
             .onFailure { Log.w(TAG, "Watch buzz failed", it) }

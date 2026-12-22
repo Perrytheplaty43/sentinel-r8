@@ -270,15 +270,19 @@ class SentinelAudioEngine(
      * Visual Only, tones-only, zero volume and calls keep it silent), but it never competes with
      * an alert: while a threat is audible, being spoken or was just announced it reports [StatusSpeech.BUSY]
      * and the caller tries again later. Quiet Ride does not apply: the driver asked for this line.
+     *
+     * With [chime] the line is a small alert of its own: that category's tone comes first, and is
+     * all there is in tones-only mode or without a speech engine.
      */
     @Synchronized
-    fun speakStatus(phrase: String, settings: SentinelSettings): StatusSpeech {
+    fun speakStatus(phrase: String, settings: SentinelSettings, chime: ThreatCategory? = null): StatusSpeech {
         if (released) return StatusSpeech.SILENCED
-        if (isUserSilenced(settings) || settings.audioMode != AudioMode.VOICE_AND_TONES) return StatusSpeech.SILENCED
+        val voice = settings.audioMode == AudioMode.VOICE_AND_TONES
+        if (isUserSilenced(settings) || (!voice && chime == null)) return StatusSpeech.SILENCED
         if (isInCall()) return StatusSpeech.SILENCED
         // The speech engine binds a few seconds after START: wait for it (the caller gives up after
         // its own retry window if it never comes).
-        if (!ttsReady) return StatusSpeech.BUSY
+        if (!ttsReady && chime == null) return StatusSpeech.BUSY
         applyRouting(settings.alertsViaCarAudio)
         applyVolume(settings.alertVolume)
         applyVoice(settings)
@@ -289,9 +293,10 @@ class SentinelAudioEngine(
         ) return StatusSpeech.BUSY
         // A moment of silence opens the tone session: it takes audio focus (music ducks) and holds
         // it until the sentence is done, exactly like the chime before an alert callout.
-        if (!playTone(statusLeadIn)) return StatusSpeech.BUSY
+        val leadIn = chime?.let { pcmFor(it, shortPulse = false) } ?: statusLeadIn
+        if (!playTone(leadIn)) return StatusSpeech.BUSY
         lastGlobalVoiceMs = mono
-        scheduleSpeech(phrase, flush = false, delayMs = STATUS_LEAD_IN_MS + 60L)
+        if (voice && ttsReady) scheduleSpeech(phrase, flush = false, delayMs = leadIn.size * 1000L / SAMPLE_RATE + 60L)
         return StatusSpeech.SPOKEN
     }
 

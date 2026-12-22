@@ -86,7 +86,8 @@ class FloatingMiniHudController(context: Context) {
             hasPermission = hasPermission(),
             isScanning = hud.isScanning,
             appInForeground = appInForeground,
-            topThreat = hud.topThreat
+            topThreat = hud.topThreat,
+            areaActivity = hud.areaActivity
         )
         if (!visible) {
             detach()

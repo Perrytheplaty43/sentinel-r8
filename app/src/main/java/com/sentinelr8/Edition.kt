@@ -1,6 +1,10 @@
 package com.sentinelr8
 
+import androidx.core.app.NotificationCompat
 import com.sentinelr8.domain.model.SentinelSettings
+import com.sentinelr8.domain.model.SignatureRule
+import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
+import com.sentinelr8.engine.intelligence.CarriedDevices
 
 /**
  * What this build is and what it may do: the one place that reads [BuildConfig]. Code asks for a
@@ -28,14 +32,72 @@ object Edition {
     const val HAS_R8_BRIDGE: Boolean = !PLAY
 
     /**
+     * Scanning may be started without the driver touching the phone (car Bluetooth). Google Play
+     * accepts a location service only as the continuation of a tap, so there the car connecting
+     * posts a notification to tap instead.
+     */
+    const val STARTS_IN_BACKGROUND: Boolean = !PLAY
+
+    /** Safety notice, data disclosure and permissions are walked through before the first scan. */
+    const val HAS_FIRST_RUN: Boolean = PLAY
+
+    /** Permissions of optional features are asked for up front, not when the feature is turned on. */
+    const val ASKS_ALL_PERMISSIONS_AT_START: Boolean = !PLAY
+
+    /** Radios a person may be carrying become tracks like any other. See [CarriedDevices]. */
+    const val TRACKS_CARRIED_DEVICES: Boolean = !PLAY
+
+    /** Raw RF capture and the drive log: records of every radio nearby, for signature research. */
+    const val HAS_RF_DIAGNOSTICS: Boolean = !PLAY
+
+    /** Status-bar chip for a live alert. Android's guidance for promoted notifications rules out alerts. */
+    const val HAS_LIVE_UPDATE_CHIP: Boolean = !PLAY
+
+    /** Crowd reports before the driver has chosen (a stored choice always wins). */
+    const val CROWD_ON_BY_DEFAULT: Boolean = !PLAY
+
+    /** Position sent to the aircraft feeds, rounded to this many degrees. 0.03 is at least 3 km² up to 71° north. */
+    val AIRCRAFT_POSITION_GRID_DEG: Double = if (PLAY) 0.03 else 0.01
+
+    /** Notification category of the ongoing scan. The app does not navigate; the lab value is historical. */
+    val SCAN_NOTIFICATION_CATEGORY: String =
+        if (PLAY) NotificationCompat.CATEGORY_SERVICE else NotificationCompat.CATEGORY_NAVIGATION
+
+    /** Scanning always ends after this long without driving; 0 = only when the driver asked for it. */
+    val IDLE_STOP_MINUTES: Int = if (PLAY) 30 else 0
+
+    /** Privacy policy page; empty when the edition has none. */
+    const val PRIVACY_POLICY_URL: String = BuildConfig.PRIVACY_POLICY_URL
+
+    /** The built-in signatures, labelled for what this edition can show. */
+    val builtInRules: List<SignatureRule> =
+        if (TRACKS_CARRIED_DEVICES) DefaultSignatureCatalog.defaultRules
+        else CarriedDevices.inCarLabels(DefaultSignatureCatalog.defaultRules)
+
+    /**
      * Turns off what this edition does not have. Applied wherever settings enter the app (load,
      * update, profile import), so a hidden feature cannot come back through a backup file.
      * Returns the same instance in the lab build: stored values there never change.
      */
-    fun sanitize(settings: SentinelSettings): SentinelSettings = sanitize(settings, hasR8Bridge = HAS_R8_BRIDGE)
+    fun sanitize(settings: SentinelSettings): SentinelSettings = sanitize(
+        settings,
+        hasR8Bridge = HAS_R8_BRIDGE,
+        hasRfDiagnostics = HAS_RF_DIAGNOSTICS,
+        hasLiveUpdateChip = HAS_LIVE_UPDATE_CHIP,
+        tracksCarriedDevices = TRACKS_CARRIED_DEVICES
+    )
 
-    internal fun sanitize(settings: SentinelSettings, hasR8Bridge: Boolean): SentinelSettings {
+    internal fun sanitize(
+        settings: SentinelSettings,
+        hasR8Bridge: Boolean,
+        hasRfDiagnostics: Boolean = true,
+        hasLiveUpdateChip: Boolean = true,
+        tracksCarriedDevices: Boolean = true
+    ): SentinelSettings {
         var s = settings
+        if (!hasRfDiagnostics) s = s.copy(driveLogEnabled = false)
+        if (!hasLiveUpdateChip) s = s.copy(liveUpdateChipEnabled = false)
+        if (!tracksCarriedDevices) s = s.copy(onFootHintEnabled = false)
         if (!hasR8Bridge) {
             s = s.copy(
                 unidenR8Enabled = false,

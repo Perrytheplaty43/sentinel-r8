@@ -41,4 +41,14 @@ class EditionTest {
         assertFalse(ControlEntry.isTrustedClass("com.sentinelr8.MainActivity"))
         assertFalse(ControlEntry.isTrustedClass(null))
     }
+
+    @Test
+    fun missingCapabilitiesSwitchTheirSettingsOff() {
+        val on = SentinelSettings(driveLogEnabled = true, liveUpdateChipEnabled = true, onFootHintEnabled = true)
+        assertSame(on, Edition.sanitize(on, hasR8Bridge = true))
+        val off = Edition.sanitize(
+            on, hasR8Bridge = true, hasRfDiagnostics = false, hasLiveUpdateChip = false, tracksCarriedDevices = false
+        )
+        assertEquals(SentinelSettings(), off)
+    }
 }

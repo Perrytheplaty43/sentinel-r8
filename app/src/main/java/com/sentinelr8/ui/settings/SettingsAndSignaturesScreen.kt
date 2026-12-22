@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import com.sentinelr8.openAppSettings
+import com.sentinelr8.openWebPage
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -132,7 +133,7 @@ fun SettingsAndSignaturesScreen(
         .collectAsState(initial = emptyList())
     val overrides by remember { SentinelApp.repository.observeRuleOverrides() }
         .collectAsState(initial = emptyMap())
-    val builtInRules = remember { DefaultSignatureCatalog.defaultRules }
+    val builtInRules = remember { Edition.builtInRules }
 
     // Built-in rules always come from the current catalog; only their on/off state is stored.
     val mergedBuiltIn = remember(builtInRules, overrides) {
@@ -168,6 +169,10 @@ fun SettingsAndSignaturesScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val overlayGranted = remember(resumeTick) { Settings.canDrawOverlays(context) }
+    val withRangingPermission = rememberPermissionGate(
+        Manifest.permission.NEARBY_WIFI_DEVICES, sinceSdk = Build.VERSION_CODES.TIRAMISU,
+        denied = "Wi-Fi ranging needs the Nearby devices permission."
+    )
 
     LazyColumn(
         modifier = modifier
@@ -179,8 +184,8 @@ fun SettingsAndSignaturesScreen(
     ) {
         // 1. Pixel 10a Setup Card
         item {
-            SectionCard(title = "PIXEL 10a SETUP & PERMISSIONS") {
-                PermissionStatusRow("Bluetooth Scan & Connect", btGranted)
+            SectionCard(title = if (Edition.HAS_FIRST_RUN) "SETUP & PERMISSIONS" else "PIXEL 10a SETUP & PERMISSIONS") {
+                PermissionStatusRow(if (Edition.ASKS_ALL_PERMISSIONS_AT_START) "Bluetooth Scan & Connect" else "Nearby Devices (Bluetooth)", btGranted)
                 PermissionStatusRow("Precise GPS Location", locGranted)
                 PermissionStatusRow("Foreground Notifications", notifGranted)
 
@@ -385,7 +390,7 @@ fun SettingsAndSignaturesScreen(
 
         // 2. Audio & Filtering Controls
         item {
-            SectionCard(title = "AUDIO & R8 FILTERING") {
+            SectionCard(title = if (Edition.HAS_R8_BRIDGE) "AUDIO & R8 FILTERING" else "AUDIO & FILTERING") {
                 Text(
                     text = "Alert Audio Mode",
                     style = SentinelTextStyles.TelemetryMonoSmall,
@@ -485,8 +490,13 @@ fun SettingsAndSignaturesScreen(
 
                 SettingSwitchRow(
                     title = "Scene Alerts",
-                    subtitle = "Two or more patrol cars together (two patrol routers or light-bar controllers), or one " +
-                        "car with two officers' devices around it: a red POLICE SCENE card, said once.",
+                    subtitle = if (Edition.TRACKS_CARRIED_DEVICES) {
+                        "Two or more patrol cars together (two patrol routers or light-bar controllers), or one " +
+                            "car with two officers' devices around it: a red POLICE SCENE card, said once."
+                    } else {
+                        "Two or more patrol cars together (two patrol routers or light-bar controllers): a red " +
+                            "POLICE SCENE card, said once."
+                    },
                     checked = settings.sceneAlertsEnabled,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(sceneAlertsEnabled = v) } }
                 )
@@ -499,13 +509,15 @@ fun SettingsAndSignaturesScreen(
                     onCheckedChange = { v -> onUpdateSettings { it.copy(patrolSpotMemoryEnabled = v) } }
                 )
 
-                SettingSwitchRow(
-                    title = "On-Foot Hint",
-                    subtitle = "An officer-worn device (body camera, sidearm sensor) heard for 20 s with no car " +
-                        "equipment anywhere around gets an ON FOOT? badge.",
-                    checked = settings.onFootHintEnabled,
-                    onCheckedChange = { v -> onUpdateSettings { it.copy(onFootHintEnabled = v) } }
-                )
+                if (Edition.TRACKS_CARRIED_DEVICES) {
+                    SettingSwitchRow(
+                        title = "On-Foot Hint",
+                        subtitle = "An officer-worn device (body camera, sidearm sensor) heard for 20 s with no car " +
+                            "equipment anywhere around gets an ON FOOT? badge.",
+                        checked = settings.onFootHintEnabled,
+                        onCheckedChange = { v -> onUpdateSettings { it.copy(onFootHintEnabled = v) } }
+                    )
+                }
 
                 SettingSwitchRow(
                     title = "\"What Is It?\" Button",
@@ -805,7 +817,8 @@ fun SettingsAndSignaturesScreen(
                         checked = settings.wifiRttEnabled,
                         enabled = hudState.wifiRttSupported || settings.wifiRttEnabled,
                         onCheckedChange = { enabled ->
-                            onUpdateSettings { it.copy(wifiRttEnabled = enabled) }
+                            val apply = { onUpdateSettings { it.copy(wifiRttEnabled = enabled) } }
+                            if (enabled) withRangingPermission(apply) else apply()
                         },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = SentinelColors.PitchBlack,
@@ -814,164 +827,168 @@ fun SettingsAndSignaturesScreen(
                     )
                 }
 
-                // Uniden R8 / R8w BLE Bridge
-                val r8Pill = HudStatusText.r8Pill(settings.unidenR8Enabled, hudState.unidenR8Status)
-                val r8Connected = r8Pill.level == PillLevel.OK
-                val r8Active = settings.unidenR8Enabled && r8Pill.level != PillLevel.OFF
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                if (Edition.HAS_R8_BRIDGE) {
+                    // Uniden R8 / R8w BLE Bridge
+                    val r8Pill = HudStatusText.r8Pill(settings.unidenR8Enabled, hudState.unidenR8Status)
+                    val r8Connected = r8Pill.level == PillLevel.OK
+                    val r8Active = settings.unidenR8Enabled && r8Pill.level != PillLevel.OFF
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Uniden R8 / R8w BLE Bridge",
+                                    style = SentinelTextStyles.TelemetryMono,
+                                    color = SentinelColors.TextPrimary
+                                )
+                                StatusBadge(
+                                    text = hudState.unidenR8Status.uppercase(),
+                                    color = when {
+                                        r8Connected -> SentinelColors.ArmedGreen
+                                        r8Active -> SentinelColors.RadarBandMagenta
+                                        else -> SentinelColors.TextMuted
+                                    },
+                                    bg = when {
+                                        r8Connected -> SentinelColors.ArmedGreenDim
+                                        r8Active -> SentinelColors.RadarBandMagentaDim
+                                        else -> SentinelColors.ElevatedCard
+                                    }
+                                )
+                            }
                             Text(
-                                text = "Uniden R8 / R8w BLE Bridge",
-                                style = SentinelTextStyles.TelemetryMono,
-                                color = SentinelColors.TextPrimary
-                            )
-                            StatusBadge(
-                                text = hudState.unidenR8Status.uppercase(),
-                                color = when {
-                                    r8Connected -> SentinelColors.ArmedGreen
-                                    r8Active -> SentinelColors.RadarBandMagenta
-                                    else -> SentinelColors.TextMuted
-                                },
-                                bg = when {
-                                    r8Connected -> SentinelColors.ArmedGreenDim
-                                    r8Active -> SentinelColors.RadarBandMagentaDim
-                                    else -> SentinelColors.ElevatedCard
-                                }
+                                text = "Pair your R8@XX detector in Android Bluetooth settings to fuse live Ka/K/Laser arrows into ${Edition.APP_NAME}'s HUD. Radar audio stays on the R8 to prevent double-beeps.",
+                                style = SentinelTextStyles.TelemetryMonoSmall,
+                                color = SentinelColors.TextMuted
                             )
                         }
-                        Text(
-                            text = "Pair your R8@XX detector in Android Bluetooth settings to fuse live Ka/K/Laser arrows into ${Edition.APP_NAME}'s HUD. Radar audio stays on the R8 to prevent double-beeps.",
-                            style = SentinelTextStyles.TelemetryMonoSmall,
-                            color = SentinelColors.TextMuted
+                        Switch(
+                            checked = settings.unidenR8Enabled,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(unidenR8Enabled = enabled) }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = SentinelColors.PitchBlack,
+                                checkedTrackColor = SentinelColors.RadarBandMagenta
+                            )
                         )
                     }
-                    Switch(
-                        checked = settings.unidenR8Enabled,
-                        onCheckedChange = { enabled ->
-                            onUpdateSettings { it.copy(unidenR8Enabled = enabled) }
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = SentinelColors.PitchBlack,
-                            checkedTrackColor = SentinelColors.RadarBandMagenta
-                        )
-                    )
-                }
 
-                if (settings.unidenR8Enabled) {
-                    SettingSwitchRow(
-                        title = "Send Mute to R8 (experimental)",
-                        subtitle = "Tapping Mute on an R8 alert also mutes it on the R8. ${Edition.SHORT_NAME} only ever sends Mute: " +
-                            "it never unmutes the R8 or overrides its own mute, auto-mute or Quiet Ride, and sends " +
-                            "nothing when unsure. The command is untested on most firmware: turn on the Drive Log first.",
-                        checked = settings.r8HardwareMuteEnabled,
-                        onCheckedChange = { enabled -> onUpdateSettings { it.copy(r8HardwareMuteEnabled = enabled) } }
-                    )
-                    if (settings.r8HardwareMuteEnabled) {
+                    if (settings.unidenR8Enabled) {
                         SettingSwitchRow(
-                            title = "Master Mute also mutes current R8 alert",
-                            subtitle = "Switching Master Mute on mutes the alert the R8 is sounding, once. Switching it off sends nothing.",
-                            checked = settings.r8MuteWithMasterMute,
-                            onCheckedChange = { enabled -> onUpdateSettings { it.copy(r8MuteWithMasterMute = enabled) } }
+                            title = "Send Mute to R8 (experimental)",
+                            subtitle = "Tapping Mute on an R8 alert also mutes it on the R8. ${Edition.SHORT_NAME} only ever sends Mute: " +
+                                "it never unmutes the R8 or overrides its own mute, auto-mute or Quiet Ride, and sends " +
+                                "nothing when unsure. The command is untested on most firmware: turn on the Drive Log first.",
+                            checked = settings.r8HardwareMuteEnabled,
+                            onCheckedChange = { enabled -> onUpdateSettings { it.copy(r8HardwareMuteEnabled = enabled) } }
                         )
-                        SettingSwitchRow(
-                            title = "Auto-mute locked-out R8 alerts",
-                            subtitle = "R8 alerts inside a ${Edition.SHORT_NAME} lockout (same band and frequency) are muted on the R8. Never Laser.",
-                            checked = settings.r8AutoMuteLockedOut,
-                            onCheckedChange = { enabled -> onUpdateSettings { it.copy(r8AutoMuteLockedOut = enabled) } }
-                        )
-                    }
-                    hudState.r8MuteStatus?.let { status ->
-                        Text(
-                            text = status,
-                            style = SentinelTextStyles.TelemetryMonoSmall,
-                            color = SentinelColors.RouterAmber
-                        )
+                        if (settings.r8HardwareMuteEnabled) {
+                            SettingSwitchRow(
+                                title = "Master Mute also mutes current R8 alert",
+                                subtitle = "Switching Master Mute on mutes the alert the R8 is sounding, once. Switching it off sends nothing.",
+                                checked = settings.r8MuteWithMasterMute,
+                                onCheckedChange = { enabled -> onUpdateSettings { it.copy(r8MuteWithMasterMute = enabled) } }
+                            )
+                            SettingSwitchRow(
+                                title = "Auto-mute locked-out R8 alerts",
+                                subtitle = "R8 alerts inside a ${Edition.SHORT_NAME} lockout (same band and frequency) are muted on the R8. Never Laser.",
+                                checked = settings.r8AutoMuteLockedOut,
+                                onCheckedChange = { enabled -> onUpdateSettings { it.copy(r8AutoMuteLockedOut = enabled) } }
+                            )
+                        }
+                        hudState.r8MuteStatus?.let { status ->
+                            Text(
+                                text = status,
+                                style = SentinelTextStyles.TelemetryMonoSmall,
+                                color = SentinelColors.RouterAmber
+                            )
+                        }
                     }
                 }
             }
         }
 
         // 3c. Field diagnostics: ground truth for what patrol cars actually broadcast
-        item {
-            SectionCard(title = "FIELD DIAGNOSTICS") {
-                SettingSwitchRow(
-                    title = "Drive Log (CSV)",
-                    subtitle = "Records every BLE / Wi-Fi observation with GPS, plus crowd/SABRE status, to a local file. Off by default; uses storage.",
-                    checked = settings.driveLogEnabled,
-                    onCheckedChange = { enabled -> onUpdateSettings { it.copy(driveLogEnabled = enabled) } }
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        val file = SentinelServiceController.latestDriveLog(context)
-                        if (file == null) {
-                            Toast.makeText(context, "No drive log yet: enable it and drive.", Toast.LENGTH_LONG).show()
-                        } else {
-                            runCatching { shareExportFile(context, file, "text/csv", "${Edition.APP_NAME} drive log ${file.name}") }
-                                .onFailure { Toast.makeText(context, "Share failed: ${it.message}", Toast.LENGTH_LONG).show() }
-                        }
-                    }) {
-                        Text("SHARE DRIVE LOG", style = SentinelTextStyles.PillLabel)
-                    }
-                    OutlinedButton(onClick = { captureAndShareRawRf(context, scope) }) {
-                        Text("CAPTURE RAW RF", style = SentinelTextStyles.PillLabel)
-                    }
-                }
-                var driveLogBytes by remember { mutableStateOf(0L) }
-                var confirmDeleteDriveLogs by remember { mutableStateOf(false) }
-                LaunchedEffect(resumeTick) {
-                    driveLogBytes = withContext(Dispatchers.IO) { SentinelServiceController.driveLogBytes(context) }
-                }
-                if (confirmDeleteDriveLogs) {
-                    // Drive logs are field evidence that cannot be recreated: one tap no longer deletes them.
-                    ConfirmDeleteDialog(
-                        title = "Delete Drive Logs?",
-                        message = "This permanently deletes every drive log on this phone " +
-                            "(${String.format(java.util.Locale.US, "%.1f", driveLogBytes / (1024.0 * 1024.0))} MB). Share any you need first.",
-                        onConfirm = {
-                            confirmDeleteDriveLogs = false
-                            scope.launch {
-                                val removed = runCatching { SentinelServiceController.deleteDriveLogs(context) }.getOrDefault(0)
-                                driveLogBytes = withContext(Dispatchers.IO) { SentinelServiceController.driveLogBytes(context) }
-                                Toast.makeText(context, "Deleted $removed drive log file(s)", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        onDismiss = { confirmDeleteDriveLogs = false }
+        if (Edition.HAS_RF_DIAGNOSTICS) {
+            item {
+                SectionCard(title = "FIELD DIAGNOSTICS") {
+                    SettingSwitchRow(
+                        title = "Drive Log (CSV)",
+                        subtitle = "Records every BLE / Wi-Fi observation with GPS, plus crowd/SABRE status, to a local file. Off by default; uses storage.",
+                        checked = settings.driveLogEnabled,
+                        onCheckedChange = { enabled -> onUpdateSettings { it.copy(driveLogEnabled = enabled) } }
                     )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        enabled = driveLogBytes > 0L,
-                        onClick = { confirmDeleteDriveLogs = true }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            val file = SentinelServiceController.latestDriveLog(context)
+                            if (file == null) {
+                                Toast.makeText(context, "No drive log yet: enable it and drive.", Toast.LENGTH_LONG).show()
+                            } else {
+                                runCatching { shareExportFile(context, file, "text/csv", "${Edition.APP_NAME} drive log ${file.name}") }
+                                    .onFailure { Toast.makeText(context, "Share failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                            }
+                        }) {
+                            Text("SHARE DRIVE LOG", style = SentinelTextStyles.PillLabel)
+                        }
+                        OutlinedButton(onClick = { captureAndShareRawRf(context, scope) }) {
+                            Text("CAPTURE RAW RF", style = SentinelTextStyles.PillLabel)
+                        }
+                    }
+                    var driveLogBytes by remember { mutableStateOf(0L) }
+                    var confirmDeleteDriveLogs by remember { mutableStateOf(false) }
+                    LaunchedEffect(resumeTick) {
+                        driveLogBytes = withContext(Dispatchers.IO) { SentinelServiceController.driveLogBytes(context) }
+                    }
+                    if (confirmDeleteDriveLogs) {
+                        // Drive logs are field evidence that cannot be recreated: one tap no longer deletes them.
+                        ConfirmDeleteDialog(
+                            title = "Delete Drive Logs?",
+                            message = "This permanently deletes every drive log on this phone " +
+                                "(${String.format(java.util.Locale.US, "%.1f", driveLogBytes / (1024.0 * 1024.0))} MB). Share any you need first.",
+                            onConfirm = {
+                                confirmDeleteDriveLogs = false
+                                scope.launch {
+                                    val removed = runCatching { SentinelServiceController.deleteDriveLogs(context) }.getOrDefault(0)
+                                    driveLogBytes = withContext(Dispatchers.IO) { SentinelServiceController.driveLogBytes(context) }
+                                    Toast.makeText(context, "Deleted $removed drive log file(s)", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onDismiss = { confirmDeleteDriveLogs = false }
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("DELETE DRIVE LOGS", style = SentinelTextStyles.PillLabel)
+                        OutlinedButton(
+                            enabled = driveLogBytes > 0L,
+                            onClick = { confirmDeleteDriveLogs = true }
+                        ) {
+                            Text("DELETE DRIVE LOGS", style = SentinelTextStyles.PillLabel)
+                        }
+                        Text(
+                            text = "${String.format(java.util.Locale.US, "%.1f", driveLogBytes / (1024.0 * 1024.0))} MB on this phone. Kept: newest 14 days, 200 MB at most.",
+                            style = SentinelTextStyles.TelemetryMonoSmall,
+                            color = SentinelColors.TextMuted
+                        )
                     }
                     Text(
-                        text = "${String.format(java.util.Locale.US, "%.1f", driveLogBytes / (1024.0 * 1024.0))} MB on this phone. Kept: newest 14 days, 200 MB at most.",
+                        text = "CAPTURE RAW RF saves the last 45 s of every BLE packet (MAC, name, UUIDs, manufacturer bytes) and Wi-Fi result (BSSID, SSID, frequency, vendor IEs). Tap it within about 30 s of passing a patrol car.",
                         style = SentinelTextStyles.TelemetryMonoSmall,
                         color = SentinelColors.TextMuted
                     )
                 }
-                Text(
-                    text = "CAPTURE RAW RF saves the last 45 s of every BLE packet (MAC, name, UUIDs, manufacturer bytes) and Wi-Fi result (BSSID, SSID, frequency, vendor IEs). Tap it within about 30 s of passing a patrol car.",
-                    style = SentinelTextStyles.TelemetryMonoSmall,
-                    color = SentinelColors.TextMuted
-                )
             }
         }
 
@@ -986,7 +1003,7 @@ fun SettingsAndSignaturesScreen(
             ) {
                 Column {
                     Text(
-                        text = "RF SIGNATURE CATALOG",
+                        text = if (Edition.TRACKS_CARRIED_DEVICES) "RF SIGNATURE CATALOG" else "WHAT IT LISTENS FOR",
                         style = SentinelTextStyles.TelemetryMono.copy(fontSize = 14.sp),
                         color = SentinelColors.TextPrimary
                     )
@@ -1016,6 +1033,16 @@ fun SettingsAndSignaturesScreen(
             }
         }
 
+        if (!Edition.TRACKS_CARRIED_DEVICES) item {
+            Text(
+                text = "These are fitted to vehicles and roadside cameras. Equipment that an officer may be carrying is never " +
+                    "listed, placed on the map or saved: it only gives a short \"Police activity nearby\" notice for the " +
+                    "general area, and only while you are driving. Switching a rule off switches off its notice too.",
+                style = SentinelTextStyles.TelemetryMonoSmall,
+                color = SentinelColors.TextSecondary
+            )
+        }
+
         // Custom rules first
         items(userOnlyRules, key = { "custom_${it.id}" }) { rule ->
             SignatureRuleRow(
@@ -1043,6 +1070,8 @@ fun SettingsAndSignaturesScreen(
                 onDelete = {}
             )
         }
+
+        if (Edition.PRIVACY_POLICY_URL.isNotEmpty()) item { AboutAndPrivacySection() }
     }
 
     rulePendingDelete?.let { rule ->
@@ -1105,6 +1134,11 @@ private fun CarAutomationSection(
     // Turning a Bluetooth automation on with no car picked opens the picker, then applies it.
     var afterPick by remember { mutableStateOf<((SentinelSettings) -> SentinelSettings)?>(null) }
     val hasCar = settings.carDeviceAddress.isNotBlank()
+    val withPairedDevices = rememberPermissionGate(
+        Manifest.permission.BLUETOOTH_CONNECT, sinceSdk = Build.VERSION_CODES.S,
+        denied = "Choosing your car needs the Nearby devices permission."
+    )
+    val openPicker = { withPairedDevices { showPicker = true } }
 
     if (showPicker) {
         CarDevicePickerDialog(
@@ -1132,8 +1166,13 @@ private fun CarAutomationSection(
 
     SectionCard(title = "CAR AUTOMATION") {
         Text(
-            text = "Optional. ${Edition.SHORT_NAME} can start itself when your phone connects to the car's Bluetooth and stop " +
-                "when you leave. Turn on the Spoken Readiness Check to hear that it started.",
+            text = if (Edition.STARTS_IN_BACKGROUND) {
+                "Optional. ${Edition.SHORT_NAME} can start itself when your phone connects to the car's Bluetooth and stop " +
+                    "when you leave. Turn on the Spoken Readiness Check to hear that it started."
+            } else {
+                "Optional. ${Edition.SHORT_NAME} can remind you to start when your phone connects to the car's Bluetooth, and " +
+                    "stop when you leave. A scan never starts by itself."
+            },
             style = SentinelTextStyles.TelemetryMonoSmall,
             color = SentinelColors.TextMuted
         )
@@ -1150,20 +1189,24 @@ private fun CarAutomationSection(
                     color = if (hasCar) SentinelColors.FixedAlprCyan else SentinelColors.TextMuted
                 )
             }
-            OutlinedButton(onClick = { showPicker = true }, shape = RoundedCornerShape(10.dp)) {
+            OutlinedButton(onClick = openPicker, shape = RoundedCornerShape(10.dp)) {
                 Text(if (hasCar) "CHANGE" else "CHOOSE", style = SentinelTextStyles.PillLabel, color = SentinelColors.TextPrimary)
             }
         }
         SettingSwitchRow(
-            title = "Start When Car Connects",
-            subtitle = "Starts scanning when the phone connects to the car's Bluetooth. If Android blocks a " +
-                "background start, a notification starts it with one tap.",
+            title = if (Edition.STARTS_IN_BACKGROUND) "Start When Car Connects" else "Remind Me When Car Connects",
+            subtitle = if (Edition.STARTS_IN_BACKGROUND) {
+                "Starts scanning when the phone connects to the car's Bluetooth. If Android blocks a " +
+                    "background start, a notification starts it with one tap."
+            } else {
+                "Shows a notification when the phone connects to the car's Bluetooth. Tap it to start scanning."
+            },
             checked = hasCar && settings.autoStartOnCarConnect,
             onCheckedChange = { on ->
                 val change: (SentinelSettings) -> SentinelSettings = { it.copy(autoStartOnCarConnect = on) }
                 if (on && !hasCar) {
                     afterPick = change
-                    showPicker = true
+                    openPicker()
                 } else {
                     onUpdateSettings(change)
                 }
@@ -1177,7 +1220,7 @@ private fun CarAutomationSection(
                 val change: (SentinelSettings) -> SentinelSettings = { it.copy(autoStopOnCarDisconnect = on) }
                 if (on && !hasCar) {
                     afterPick = change
-                    showPicker = true
+                    openPicker()
                 } else {
                     onUpdateSettings(change)
                 }
@@ -1192,10 +1235,14 @@ private fun CarAutomationSection(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            ParkedTimer.MINUTE_CHOICES.forEach { minutes ->
+            val limit = Edition.IDLE_STOP_MINUTES
+            val choices = if (limit == 0) ParkedTimer.MINUTE_CHOICES else ParkedTimer.MINUTE_CHOICES.filter { it in 1..limit }
+            // With a limit, "off" and anything longer mean the limit.
+            val current = settings.autoStopParkedMinutes.let { if (limit > 0 && it !in 1..limit) limit else it }
+            choices.forEach { minutes ->
                 AudioModeChip(
                     label = if (minutes == 0) "OFF" else "$minutes MIN",
-                    selected = settings.autoStopParkedMinutes == minutes,
+                    selected = current == minutes,
                     onClick = { onUpdateSettings { it.copy(autoStopParkedMinutes = minutes) } },
                     modifier = Modifier.weight(1f)
                 )
@@ -1204,7 +1251,8 @@ private fun CarAutomationSection(
         Text(
             text = "Parked means GPS below 3 mph for the whole time. It never stops while the car's Bluetooth is " +
                 "connected (engine on, so that's traffic). Without a car picked, a long standstill in traffic " +
-                "counts as parked.",
+                "counts as parked." +
+                if (Edition.IDLE_STOP_MINUTES > 0) " A scan always ends after ${Edition.IDLE_STOP_MINUTES} minutes without driving." else "",
             style = SentinelTextStyles.TelemetryMonoSmall,
             color = SentinelColors.TextMuted
         )
@@ -1270,30 +1318,32 @@ private fun StatusBarAndWatchSection(
             context.getSystemService(android.app.NotificationManager::class.java)?.canPostPromotedNotifications() ?: true
         }.getOrDefault(true)
     }
-    SectionCard(title = "STATUS BAR & WATCH") {
-        SettingSwitchRow(
-            title = "Live Update Chip",
-            subtitle = if (supported) {
-                "While an alert is live, a chip next to the clock shows its distance or type (\"0.4 mi\", " +
-                    "\"PATROL\"), even over other apps."
-            } else {
-                "Needs Android 16 or newer."
-            },
-            checked = supported && settings.liveUpdateChipEnabled,
-            onCheckedChange = { on -> if (supported) onUpdateSettings { it.copy(liveUpdateChipEnabled = on) } }
-        )
-        if (supported && settings.liveUpdateChipEnabled && !promotionAllowed) {
-            OutlinedButton(
-                onClick = {
-                    val intent = android.content.Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    runCatching { context.startActivity(intent) }.onFailure { openAppSettings(context) }
+    SectionCard(title = if (Edition.HAS_LIVE_UPDATE_CHIP) "STATUS BAR & WATCH" else "WATCH") {
+        if (Edition.HAS_LIVE_UPDATE_CHIP) {
+            SettingSwitchRow(
+                title = "Live Update Chip",
+                subtitle = if (supported) {
+                    "While an alert is live, a chip next to the clock shows its distance or type (\"0.4 mi\", " +
+                        "\"PATROL\"), even over other apps."
+                } else {
+                    "Needs Android 16 or newer."
                 },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text("LIVE UPDATES ARE OFF FOR SENTINEL • ALLOW", style = SentinelTextStyles.PillLabel, color = SentinelColors.RouterAmber)
+                checked = supported && settings.liveUpdateChipEnabled,
+                onCheckedChange = { on -> if (supported) onUpdateSettings { it.copy(liveUpdateChipEnabled = on) } }
+            )
+            if (supported && settings.liveUpdateChipEnabled && !promotionAllowed) {
+                OutlinedButton(
+                    onClick = {
+                        val intent = android.content.Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(intent) }.onFailure { openAppSettings(context) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("LIVE UPDATES ARE OFF FOR ${Edition.SHORT_NAME.uppercase(java.util.Locale.US)} • ALLOW", style = SentinelTextStyles.PillLabel, color = SentinelColors.RouterAmber)
+                }
             }
         }
         SettingSwitchRow(
@@ -1303,6 +1353,31 @@ private fun StatusBarAndWatchSection(
             checked = settings.watchBuzzEnabled,
             onCheckedChange = { on -> onUpdateSettings { it.copy(watchBuzzEnabled = on) } }
         )
+    }
+}
+
+/**
+ * Runs an action that needs [permission], asking for it first when it is missing. The action runs
+ * only if the permission is granted; otherwise [denied] says why nothing happened.
+ */
+@Composable
+private fun rememberPermissionGate(permission: String, sinceSdk: Int, denied: String): (() -> Unit) -> Unit {
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val action = pending
+        pending = null
+        if (granted) action?.invoke() else Toast.makeText(context, denied, Toast.LENGTH_LONG).show()
+    }
+    return { action ->
+        if (Build.VERSION.SDK_INT < sinceSdk ||
+            ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+        ) {
+            action()
+        } else {
+            pending = action
+            launcher.launch(permission)
+        }
     }
 }
 
@@ -1620,7 +1695,7 @@ private fun SignatureRuleRow(
                         bg = accent.copy(alpha = 0.16f)
                     )
                 }
-                val summary = buildList {
+                val summary = if (!Edition.HAS_RF_DIAGNOSTICS && !rule.isCustom) rule.vendor else buildList {
                     if (rule.ouiPrefixes.isNotEmpty()) add("OUI: ${rule.ouiPrefixes.take(2).joinToString(",")}")
                     if (!rule.ssidOrNameRegex.isNullOrBlank()) add("Regex: ${rule.ssidOrNameRegex}")
                     if (rule.bleServiceUuids.isNotEmpty()) add("UUID: ${rule.bleServiceUuids.first().take(8)}")
@@ -1983,7 +2058,8 @@ private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
 private fun hasBluetoothPermissions(context: Context): Boolean {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+            (!Edition.ASKS_ALL_PERMISSIONS_AT_START ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
     } else {
         true
     }
@@ -1995,7 +2071,7 @@ private fun HistorySection(
     settings: SentinelSettings,
     onUpdateSettings: ((SentinelSettings) -> SentinelSettings) -> Unit
 ) {
-    SectionCard(title = "DRIVE HISTORY & R8 EXTRAS") {
+    SectionCard(title = if (Edition.HAS_R8_BRIDGE) "DRIVE HISTORY & R8 EXTRAS" else "DRIVE HISTORY") {
         SettingSwitchRow(
             title = "Trip Recorder",
             subtitle = "Each scanning session becomes a trip: a light GPS trail (about one point per 50 m) and a " +
@@ -2009,27 +2085,29 @@ private fun HistorySection(
             checked = settings.encounterRecapEnabled,
             onCheckedChange = { v -> onUpdateSettings { it.copy(encounterRecapEnabled = v) } }
         )
-        SettingSwitchRow(
-            title = "R8 Hotspot Memory",
-            subtitle = "Remembers R8 alerts. Where Ka or laser went off on 3+ separate drives the same way, a " +
-                "\"Ka HISTORY AHEAD\" card shows within half a mile and it is said once. Needs the R8 link.",
-            checked = settings.r8HotspotMemoryEnabled,
-            onCheckedChange = { v -> onUpdateSettings { it.copy(r8HotspotMemoryEnabled = v) } }
-        )
-        SettingSwitchRow(
-            title = "R8 + Patrol Confirmation",
-            subtitle = "R8 Ka or laser while a patrol radio is live: both cards get CONFIRMED and \"Ka with patrol " +
-                "signal\" is said once. It waits for the phone to be quiet; it never repeats the R8's own callout.",
-            checked = settings.r8CorroborationEnabled,
-            onCheckedChange = { v -> onUpdateSettings { it.copy(r8CorroborationEnabled = v) } }
-        )
-        SettingSwitchRow(
-            title = "R8 Car Voltage (Experimental)",
-            subtitle = "Shows the car's voltage next to the R8 pill if the R8's telemetry spells one out. Its format " +
-                "is unverified: nothing shows unless a plain voltage reading arrives.",
-            checked = settings.r8VoltageEnabled,
-            onCheckedChange = { v -> onUpdateSettings { it.copy(r8VoltageEnabled = v) } }
-        )
+        if (Edition.HAS_R8_BRIDGE) {
+            SettingSwitchRow(
+                title = "R8 Hotspot Memory",
+                subtitle = "Remembers R8 alerts. Where Ka or laser went off on 3+ separate drives the same way, a " +
+                    "\"Ka HISTORY AHEAD\" card shows within half a mile and it is said once. Needs the R8 link.",
+                checked = settings.r8HotspotMemoryEnabled,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(r8HotspotMemoryEnabled = v) } }
+            )
+            SettingSwitchRow(
+                title = "R8 + Patrol Confirmation",
+                subtitle = "R8 Ka or laser while a patrol radio is live: both cards get CONFIRMED and \"Ka with patrol " +
+                    "signal\" is said once. It waits for the phone to be quiet; it never repeats the R8's own callout.",
+                checked = settings.r8CorroborationEnabled,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(r8CorroborationEnabled = v) } }
+            )
+            SettingSwitchRow(
+                title = "R8 Car Voltage (Experimental)",
+                subtitle = "Shows the car's voltage next to the R8 pill if the R8's telemetry spells one out. Its format " +
+                    "is unverified: nothing shows unless a plain voltage reading arrives.",
+                checked = settings.r8VoltageEnabled,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(r8VoltageEnabled = v) } }
+            )
+        }
         SettingSwitchRow(
             title = "Android Auto Mode",
             subtitle = "While Android Auto is connected: no floating overlay on the phone, and callouts always use " +
@@ -2174,6 +2252,46 @@ private fun VoiceSection(
         ) {
             Text("PREVIEW", style = SentinelTextStyles.PillLabel, color = SentinelColors.TextPrimary)
         }
+    }
+}
+
+/** App version, the privacy policy, and one button that removes every stored place and time. */
+@Composable
+private fun AboutAndPrivacySection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (confirmDelete) {
+        ConfirmDeleteDialog(
+            title = "Delete All Location Data?",
+            message = "This permanently deletes your alert history, trips, saved reports and GPS lockouts from this phone. " +
+                "Your settings stay. It cannot be undone.",
+            onConfirm = {
+                confirmDelete = false
+                scope.launch {
+                    val ok = runCatching { SentinelApp.repository.deleteAllLocationData() }.isSuccess
+                    Toast.makeText(context, if (ok) "Location data deleted" else "Could not delete everything. Try again.", Toast.LENGTH_LONG).show()
+                }
+            },
+            onDismiss = { confirmDelete = false }
+        )
+    }
+    SectionCard(title = "ABOUT & PRIVACY") {
+        Text(
+            text = "${Edition.APP_NAME} ${com.sentinelr8.BuildConfig.VERSION_NAME}. Your alert history stays on this phone.",
+            style = SentinelTextStyles.TelemetryMonoSmall,
+            color = SentinelColors.TextSecondary
+        )
+        OutlinedButton(
+            onClick = { openWebPage(context, Edition.PRIVACY_POLICY_URL) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp)
+        ) { Text("PRIVACY POLICY", style = SentinelTextStyles.PillLabel, color = SentinelColors.TextPrimary) }
+        OutlinedButton(
+            onClick = { confirmDelete = true },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp)
+        ) { Text("DELETE ALL LOCATION DATA", style = SentinelTextStyles.PillLabel, color = SentinelColors.PatrolCrimson) }
     }
 }
 

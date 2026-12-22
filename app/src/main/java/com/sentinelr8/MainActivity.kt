@@ -62,6 +62,7 @@ import com.sentinelr8.service.SentinelServiceController
 import com.sentinelr8.ui.hud.HudScreen
 import com.sentinelr8.ui.logs.SightingsLogScreen
 import com.sentinelr8.ui.map.RadarMapScreen
+import com.sentinelr8.ui.onboarding.FirstRunScreen
 import com.sentinelr8.ui.settings.SettingsAndSignaturesScreen
 import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
@@ -86,6 +87,11 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             SentinelTheme {
+                var ready by remember { mutableStateOf(FirstRun.isComplete(this)) }
+                if (!ready) {
+                    FirstRunScreen(permissions = buildStartPermissions(), onDecline = { finish() }, onDone = { ready = true })
+                    return@SentinelTheme
+                }
                 SentinelRootApp(
                     onKeepScreenOnChanged = { keepOn ->
                         if (keepOn) {
@@ -182,7 +188,7 @@ private fun SentinelRootApp(
     var initialPermissionRequestDone by rememberSaveable { mutableStateOf(false) }
     var permissionProblem by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val requiredPermissions = remember { buildRequiredPermissions() }
+    val requiredPermissions = remember { buildStartPermissions() }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -246,7 +252,8 @@ private fun SentinelRootApp(
     // is saveable: a plain LaunchedEffect(Unit) re-ran on every rotation, so a dash-mounted phone
     // re-opened the permission dialog each time it turned while anything was still denied.
     LaunchedEffect(Unit) {
-        if (initialPermissionRequestDone) return@LaunchedEffect
+        // With first-run screens the permissions were just explained and asked for there.
+        if (initialPermissionRequestDone || Edition.HAS_FIRST_RUN) return@LaunchedEffect
         initialPermissionRequestDone = true
         val missing = requiredPermissions.filter { perm ->
             ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
@@ -415,6 +422,13 @@ fun openAppSettings(context: Context) {
     runCatching { context.startActivity(intent) }
 }
 
+fun openWebPage(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }.onFailure {
+        android.widget.Toast.makeText(context, "No web browser found: $url", android.widget.Toast.LENGTH_LONG).show()
+    }
+}
+
 private fun permissionLabel(permission: String): String = when (permission) {
     Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION -> "Location"
     Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
@@ -423,20 +437,25 @@ private fun permissionLabel(permission: String): String = when (permission) {
     else -> permission.substringAfterLast('.')
 }
 
-private fun buildRequiredPermissions(): Array<String> {
+/**
+ * Asked for before scanning. The two that only optional features need (paired-device names, Wi-Fi
+ * ranging) are included only where the edition asks for everything up front; otherwise the switch
+ * that needs one asks for it.
+ */
+private fun buildStartPermissions(): Array<String> {
     val perms = mutableListOf(
         Manifest.permission.ACCESS_FINE_LOCATION,
         Manifest.permission.ACCESS_COARSE_LOCATION
     )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         perms += Manifest.permission.BLUETOOTH_SCAN
-        perms += Manifest.permission.BLUETOOTH_CONNECT
+        if (Edition.ASKS_ALL_PERMISSIONS_AT_START) perms += Manifest.permission.BLUETOOTH_CONNECT
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         perms += Manifest.permission.POST_NOTIFICATIONS
         // Same "Nearby devices" group as BLUETOOTH_SCAN, so normally no extra dialog. Only the opt-in
         // Wi-Fi RTT engine needs it; scanning itself is gated on fine location alone.
-        perms += Manifest.permission.NEARBY_WIFI_DEVICES
+        if (Edition.ASKS_ALL_PERMISSIONS_AT_START) perms += Manifest.permission.NEARBY_WIFI_DEVICES
     }
     return perms.toTypedArray()
 }

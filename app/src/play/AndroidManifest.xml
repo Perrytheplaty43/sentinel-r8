@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the Google Play edition does not ask for. Each entry matches a capability that is off in
+     Edition.kt; play/data-safety.md and play/fgs-declarations.md rely on this list. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- No R8 bridge, so no connected device: the scan service is a location service only. -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"
+        tools:node="remove" />
+    <!-- No Live Update chip. -->
+    <uses-permission
+        android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"
+        tools:node="remove" />
+
+    <application>
+        <service
+            android:name=".service.SentinelScanService"
+            android:foregroundServiceType="location"
+            tools:replace="android:foregroundServiceType" />
+    </application>
+
+</manifest>

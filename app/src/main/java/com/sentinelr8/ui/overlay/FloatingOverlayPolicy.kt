@@ -9,6 +9,7 @@ import com.sentinelr8.domain.model.RouteRelevance
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
+import com.sentinelr8.engine.intelligence.AreaActivityMonitor
 import com.sentinelr8.engine.r8.R8MuteCodes
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -58,12 +59,13 @@ object FloatingOverlayPolicy {
         hasPermission: Boolean,
         isScanning: Boolean,
         appInForeground: Boolean,
-        topThreat: DetectedThreat?
+        topThreat: DetectedThreat?,
+        areaActivity: Boolean = false
     ): Boolean {
         if (!hasPermission || !isScanning || appInForeground || mode == OverlayMode.OFF) return false
         return when (mode) {
             OverlayMode.ALWAYS_WHILE_SCANNING -> true
-            OverlayMode.ALERTS_ONLY -> topThreat != null &&
+            OverlayMode.ALERTS_ONLY -> areaActivity || topThreat != null &&
                 !topThreat.isMuted &&
                 !topThreat.isLockedOut &&
                 topThreat.routeRelevance != RouteRelevance.OFF_ROUTE_MUTED
@@ -85,9 +87,9 @@ object FloatingOverlayPolicy {
             return OverlayDisplayModel(
                 arrowGlyph = "•",
                 sourceTag = "RF",
-                accentArgb = ARGB_ARMED_GREEN,
-                badge = "ARMED",
-                title = ALL_CLEAR_TITLE,
+                accentArgb = if (hudState.areaActivity) ARGB_PATROL_CRIMSON else ARGB_ARMED_GREEN,
+                badge = if (hudState.areaActivity) "AREA" else "ARMED",
+                title = if (hudState.areaActivity) AreaActivityMonitor.PHRASE.uppercase(Locale.US) else ALL_CLEAR_TITLE,
                 secondary = "SCANNING · ${hudState.speedMph.roundToInt()} mph",
                 signalBars = 0,
                 isMuted = masterMuted,

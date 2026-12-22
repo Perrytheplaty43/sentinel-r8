@@ -257,8 +257,8 @@ class UrlConnectionAdsbHttp(
  *    cellular handover, a dead spot): nothing is backed off and the poll is retried after a flat
  *    [LOCAL_RETRY_MS]. Treating that like a rate limit kept aircraft detection off for up to ten
  *    minutes after the signal came back.
- *  - The car's position is rounded to 0.01 degrees (~1 km) before it leaves the phone: the search
- *    circle is 5-25 nm, so this costs nothing and leaks less.
+ *  - The car's position is rounded to [positionGridDeg] before it leaves the phone (0.01 degrees is
+ *    ~1 km): the search circle is 5-25 nm and widened to match, so this costs nothing and leaks less.
  *
  * [poll] and [resetBackoff] are serialised: a scan restart can briefly leave the old poll loop
  * finishing its request while the new one starts, and the backoff state must not be torn.
@@ -272,7 +272,8 @@ class AdsbAircraftClient(
      * Wall clock read when a reply arrives. Aircraft positions are dated from the reply, not from
      * the start of a request that can take seconds. Null (tests): the poll's own `nowMs`.
      */
-    private val clock: (() -> Long)? = null
+    private val clock: (() -> Long)? = null,
+    private val positionGridDeg: Double = DEFAULT_GRID_DEG
 ) {
     private var primaryBackoffUntilMs = 0L
     private var primaryFailures = 0
@@ -290,7 +291,7 @@ class AdsbAircraftClient(
         catalog: PoliceAircraftCatalog,
         nowMs: Long
     ): AdsbPollResult {
-        val radiusNm = radiusNm(radiusMiles)
+        val radiusNm = radiusNm(radiusMiles, positionGridDeg)
         var lastStatus = STATUS_OFFLINE
 
         val attempts = buildList {
@@ -319,7 +320,7 @@ class AdsbAircraftClient(
                 lastStatus = STATUS_BAD_KEY
                 continue
             }
-            val url = buildUrl(base, lat, lon, radiusNm)
+            val url = buildUrl(base, lat, lon, radiusNm, positionGridDeg)
             val headers = buildMap {
                 put("User-Agent", userAgent)
                 if (primary && key.isNotEmpty()) put(API_KEY_HEADER, key)
@@ -480,6 +481,7 @@ class AdsbAircraftClient(
         const val MAX_RADIUS_NM = 25
         /** Worst-case shift of the search centre from rounding the car to 0.01 degrees (~750 m). */
         const val POSITION_ROUNDING_NM = 0.41
+        private const val DEFAULT_GRID_DEG = 0.01
 
         /**
          * Search radius sent to the aggregator, in whole nautical miles. Rounded up and widened so
@@ -488,17 +490,21 @@ class AdsbAircraftClient(
          * from a centre up to 750 m off dropped edge aircraft, and aircraft in the slack band
          * stopped being refreshed and sat frozen on the HUD until their cache entry expired.
          */
-        fun radiusNm(radiusMiles: Double): Int {
+        fun radiusNm(radiusMiles: Double, gridDeg: Double = DEFAULT_GRID_DEG): Int {
             if (radiusMiles.isNaN()) return MIN_RADIUS_NM
-            val nm = radiusMiles.coerceIn(0.0, 1_000.0) * AircraftProjector.RADIUS_SLACK * NM_PER_MILE + POSITION_ROUNDING_NM
+            val nm = radiusMiles.coerceIn(0.0, 1_000.0) * AircraftProjector.RADIUS_SLACK * NM_PER_MILE +
+                POSITION_ROUNDING_NM * maxOf(1.0, gridDeg / DEFAULT_GRID_DEG)
             return ceil(nm).toInt().coerceIn(MIN_RADIUS_NM, MAX_RADIUS_NM)
         }
 
         /** Printable ASCII without spaces: anything else cannot be sent as an HTTP header value. */
         fun isValidApiKey(key: String): Boolean = key.isNotEmpty() && key.all { it in '!'..'~' }
 
-        fun buildUrl(base: String, lat: Double, lon: Double, radiusNm: Int): String =
-            String.format(Locale.US, "%s/v2/point/%.2f/%.2f/%d", base.trimEnd('/'), lat, lon, radiusNm)
+        fun buildUrl(base: String, lat: Double, lon: Double, radiusNm: Int, gridDeg: Double = DEFAULT_GRID_DEG): String {
+            // %.2f already rounds to the default grid.
+            fun snap(v: Double) = if (gridDeg > DEFAULT_GRID_DEG) Math.round(v / gridDeg) * gridDeg else v
+            return String.format(Locale.US, "%s/v2/point/%.2f/%.2f/%d", base.trimEnd('/'), snap(lat), snap(lon), radiusNm)
+        }
 
         /** Retry-After when the server gave one, else 60 s doubling per failure; capped at 10 min. */
         fun backoffMs(failures: Int, retryAfterSec: Long?): Long {

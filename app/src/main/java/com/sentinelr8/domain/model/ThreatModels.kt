@@ -466,6 +466,8 @@ data class SentinelHudState(
     val seenBefore: Map<String, com.sentinelr8.engine.intelligence.SeenBefore> = emptyMap(),
     /** Several units together right now (scene alerts, opt-in). */
     val scene: com.sentinelr8.engine.intelligence.SceneInfo? = null,
+    /** "Police activity nearby" is showing (editions that do not track carried devices). */
+    val areaActivity: Boolean = false,
     /** Threat ids that may be an officer on foot (opt-in). */
     val onFootIds: Set<String> = emptySet(),
     /** Nearest R8 Ka/laser hotspot ahead (R8 hotspot memory, opt-in). */
