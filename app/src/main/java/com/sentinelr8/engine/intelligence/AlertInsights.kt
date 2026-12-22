@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.intelligence
 
+import com.sentinelr8.Edition
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
@@ -120,7 +121,7 @@ object AlertInsights {
         currentLng: Double? = null,
         timeZone: TimeZone = TimeZone.getDefault()
     ): String {
-        if (!isScanning) return "Sentinel is not scanning."
+        if (!isScanning) return "${Edition.SHORT_NAME} is not scanning."
         if (threat == null) return "No alerts. All clear."
         val parts = mutableListOf<String>()
         parts += (threat.spokenLabel?.takeIf { it.isNotBlank() } ?: threat.displayName).trimEnd('.') + "."

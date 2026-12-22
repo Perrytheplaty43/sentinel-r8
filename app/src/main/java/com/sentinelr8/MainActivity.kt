@@ -112,15 +112,24 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * A car-automation notification asks to start scanning ("Car connected" when Android refused a
+     * Control actions from the launcher shortcuts, the tile, the widget and notifications, e.g. a
+     * car-automation notification that asks to start scanning ("Car connected" when Android refused a
      * background start, or "stopped" to undo an auto stop). Opening the app is always allowed to
      * start the location service, so the tap that opened it starts the scan.
      */
     private fun handleStartRequest(intent: Intent?) {
         intent ?: return
-        // Launcher shortcuts (res/xml/shortcuts.xml). Opening the app is what makes a start allowed.
-        when (intent.action) {
-            ACTION_SHORTCUT_START -> intent.putExtra(EXTRA_START_SCAN, true)
+        val action = intent.action
+        if (action?.startsWith(SHORTCUT_ACTION_PREFIX) != true) return
+        // Consumed: a recreated activity must not repeat it.
+        intent.action = Intent.ACTION_MAIN
+        // The exported launcher entry accepts no control actions (see ControlEntry).
+        if (!ControlEntry.isTrusted(intent)) return
+        when (action) {
+            // Opening the app is what makes a location service start allowed.
+            ACTION_SHORTCUT_START -> if (hasFineLocation(this) && !SentinelServiceController.hudState.value.isScanning) {
+                SentinelServiceController.startScanning(this)
+            }
             ACTION_SHORTCUT_STOP -> SentinelServiceController.stopScanning(this)
             ACTION_SHORTCUT_MUTE -> {
                 SentinelServiceController.toggleMasterMute()
@@ -133,16 +142,9 @@ class MainActivity : ComponentActivity() {
                 android.widget.Toast.makeText(this, "Start scanning first, then run the test alert", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
-        if (intent.action?.startsWith(SHORTCUT_ACTION_PREFIX) == true) intent.action = Intent.ACTION_MAIN
-        if (!intent.getBooleanExtra(EXTRA_START_SCAN, false)) return
-        intent.removeExtra(EXTRA_START_SCAN)
-        if (hasFineLocation(this) && !SentinelServiceController.hudState.value.isScanning) {
-            SentinelServiceController.startScanning(this)
-        }
     }
 
     companion object {
-        const val EXTRA_START_SCAN = "com.sentinelr8.extra.START_SCAN"
         private const val SHORTCUT_ACTION_PREFIX = "com.sentinelr8.action.SHORTCUT_"
         const val ACTION_SHORTCUT_START = SHORTCUT_ACTION_PREFIX + "START"
         const val ACTION_SHORTCUT_STOP = SHORTCUT_ACTION_PREFIX + "STOP"
@@ -200,7 +202,7 @@ private fun SentinelRootApp(
             val maybeBlocked = activity != null &&
                 !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_FINE_LOCATION)
             permissionProblem = if (maybeBlocked) {
-                "Sentinel R8 needs precise location to receive BLE and Wi-Fi scan results. If Android didn't " +
+                "${Edition.APP_NAME} needs precise location to receive BLE and Wi-Fi scan results. If Android didn't " +
                     "show a permission dialog, open App settings > Permissions > Location and choose " +
                     "\"Allow only while using the app\" with Precise on."
             } else {
@@ -287,7 +289,7 @@ private fun SentinelRootApp(
             .fillMaxSize()
             .background(SentinelColors.PitchBlack),
         containerColor = SentinelColors.PitchBlack,
-        // Edge-to-edge (targetSdk 35): keep content clear of a landscape camera cutout as well as
+        // Edge-to-edge (always on since targetSdk 35): keep content clear of a landscape camera cutout as well as
         // the system bars.
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
         bottomBar = {

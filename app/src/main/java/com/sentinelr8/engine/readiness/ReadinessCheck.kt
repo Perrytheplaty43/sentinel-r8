@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.readiness
 
+import com.sentinelr8.Edition
 import com.sentinelr8.domain.model.AudioMode
 import com.sentinelr8.domain.model.CrowdLinkState
 import com.sentinelr8.domain.model.SentinelHudState
@@ -95,8 +96,8 @@ object ReadinessCheck {
     /** The one sentence spoken after START. */
     fun summaryPhrase(readiness: Readiness): String {
         val missing = readiness.missing
-        if (missing.isEmpty()) return "Sentinel ready. All systems online."
-        return "Sentinel armed, but " + joinNaturally(missing.map { it.part.spokenMissing }) + "."
+        if (missing.isEmpty()) return "${Edition.SHORT_NAME} ready. All systems online."
+        return "${Edition.SHORT_NAME} armed, but " + joinNaturally(missing.map { it.part.spokenMissing }) + "."
     }
 
     /** Spoken when parts that were missing at the start check come up ("GPS locked and R8 connected"). */

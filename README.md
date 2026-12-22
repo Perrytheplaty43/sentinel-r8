@@ -211,22 +211,31 @@ Debug with `adb logcat -s SentinelSabre`. Reports are also filtered to your road
 
 ## Building & Installing
 
-Requires Android SDK (API 35) and JDK 17/21 (e.g., Android Studio's JBR).
+Requires Android SDK (API 36) and JDK 17/21 (e.g., Android Studio's JBR).
+
+The project builds two editions from the same code:
+
+| Edition | Application id | Name | Signing | Purpose |
+|---|---|---|---|---|
+| `lab` | `com.sentinelr8` | Sentinel R8 | debug key | The full experimental app described in this README, for sideloading. |
+| `play` | `com.harkway.app` | Harkway | upload key, kept outside the repo | The Google Play edition. Some features described here are changed or left out. |
 
 ```powershell
-# Run unit tests
-.\gradlew.bat testDebugUnitTest
+# Run unit tests for both editions
+.\gradlew.bat testLabDebugUnitTest testPlayDebugUnitTest
 
-# Build debug APK
-.\gradlew.bat assembleDebug
+# Build the lab APK
+.\gradlew.bat assembleLabDebug
 
-# Install on a connected Android device via ADB
-adb install -r app\build\outputs\apk\debug\app-debug.apk
+# Install it on a connected Android device via ADB
+adb install -r app\build\outputs\apk\lab\debug\app-lab-debug.apk
 ```
 
-`gradlew` / `gradlew.bat` download Gradle 8.10.2 on first use through `gradle/wrapper/gradle-wrapper.jar`. They pick a JDK in this order: `JAVA_HOME`, then Android Studio's bundled JBR, then `java` on `PATH` (the Android Gradle plugin needs JDK 17 or newer).
+`gradlew` / `gradlew.bat` download Gradle 8.11.1 on first use through `gradle/wrapper/gradle-wrapper.jar`. They pick a JDK in this order: `JAVA_HOME`, then Android Studio's bundled JBR, then `java` on `PATH` (the Android Gradle plugin needs JDK 17 or newer).
 
-`assembleRelease` shrinks the app with R8 (`app/proguard-rules.pro`) but has no signing config, so it writes `app-release-unsigned.apk`. Sign it with your own key before installing.
+`bundlePlayRelease` writes the Play bundle, shrunk with R8 (`app/proguard-rules.pro`), to `app/build/outputs/bundle/playRelease/`. It is unsigned unless `play.keystoreProperties` in `local.properties`, or the `PLAY_KEYSTORE_PROPERTIES` environment variable, points to a `keystore.properties` file with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Never put that file or the keystore in this repository.
+
+The version lives in `gradle.properties`: raise `APP_BUILD` for every upload to Google Play.
 
 ### Recommended Pixel / Android Setup (No Root Required)
 1. **Disable Wi-Fi Scan Throttling:** Open **Setup → Dev Options** in Sentinel R8 and turn **OFF** *Wi-Fi scan throttling* so Wi-Fi sweeps run every ~3 seconds instead of Android's default 4-scans-per-2-minutes cap.

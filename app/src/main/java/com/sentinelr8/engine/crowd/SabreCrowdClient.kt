@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.crowd
 
+import com.sentinelr8.Edition
 import com.sentinelr8.domain.model.CrowdLinkState
 import com.sentinelr8.domain.model.DetectedThreat
 import kotlinx.coroutines.CompletableDeferred
@@ -46,7 +47,7 @@ data class CrowdPollResult(
 class SabreCrowdClient(
     private val transport: SabreTransport,
     private val hostPackage: String,
-    private val hostName: String = "Sentinel R8",
+    private val hostName: String = "${Edition.APP_NAME}",
     /** A per-run random prefix, so nothing else can guess (and spoof) the reply actions. */
     responseActionPrefix: String = "$hostPackage.sabre.${UUID.randomUUID().toString().take(8)}",
     private val handshakeTimeoutMs: Long = HANDSHAKE_TIMEOUT_MS,
@@ -125,7 +126,7 @@ class SabreCrowdClient(
                 return CrowdPollResult(emptyList(), "No SABRE plugin installed", CrowdLinkState.NO_PLUGIN)
             }
             is HandshakeOutcome.NoAnswer -> return cached(
-                "No answer from ${hs.packageName} · allow Sentinel R8 in the plugin",
+                "No answer from ${hs.packageName} · allow ${Edition.APP_NAME} in the plugin",
                 CrowdLinkState.AWAITING_APPROVAL
             )
         }
@@ -163,7 +164,7 @@ class SabreCrowdClient(
             log("fetch $requestId: no answer, failures=$consecutiveFetchFailures")
             maybeAlternativeStartup(info, nowMs)
             if (consecutiveFetchFailures >= REHANDSHAKE_AFTER_FAILURES) forgetPlugin()
-            val hint = if (startupPending) " · open Sentinel to restart it" else ""
+            val hint = if (startupPending) " · open ${Edition.SHORT_NAME} to restart it" else ""
             return cached("No answer from $label$hint", CrowdLinkState.ERROR)
         }
 
@@ -334,7 +335,7 @@ class SabreCrowdClient(
         if (consecutiveFetchFailures < ALT_STARTUP_AFTER_FAILURES) return
         if (nowMs - lastAltStartupMs < ALT_STARTUP_MIN_INTERVAL_MS) return
         if (!isHostInForeground()) {
-            if (deferredStartup == null) log("alternative startup $activity deferred: Sentinel is in the background")
+            if (deferredStartup == null) log("alternative startup $activity deferred: ${Edition.SHORT_NAME} is in the background")
             deferredStartup = info.packageName to activity
             return
         }

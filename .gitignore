@@ -30,3 +30,14 @@ Thumbs.db
 *.jks
 *.keystore
 keystore.properties
+*.p12
+*.pepk
+
+# Google Play / Cloud credentials (never commit)
+*service-account*.json
+play-credentials*.json
+fastlane/report.xml
+fastlane/Preview.html
+
+# Audit notes with local paths (public repo: never commit)
+docs/play-launch/audit-findings.md

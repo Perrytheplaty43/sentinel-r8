@@ -1,5 +1,6 @@
 package com.sentinelr8.data
 
+import com.sentinelr8.Edition
 import com.sentinelr8.domain.model.LockoutEntry
 import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.SignatureRule
@@ -49,9 +50,9 @@ object ProfileBackups {
     /** Throws IllegalArgumentException for anything that is not a Sentinel profile. */
     fun decode(text: String): ProfileBackup {
         val backup = runCatching { json.decodeFromString(ProfileBackup.serializer(), text) }
-            .getOrElse { throw IllegalArgumentException("Not a Sentinel R8 profile file") }
-        require(backup.format == ProfileBackup.FORMAT) { "Not a Sentinel R8 profile file" }
-        require(backup.version <= 1) { "Profile is from a newer version of Sentinel R8" }
+            .getOrElse { throw IllegalArgumentException("Not a ${Edition.APP_NAME} profile file") }
+        require(backup.format == ProfileBackup.FORMAT) { "Not a ${Edition.APP_NAME} profile file" }
+        require(backup.version <= 1) { "Profile is from a newer version of ${Edition.APP_NAME}" }
         return sanitize(backup)
     }
 

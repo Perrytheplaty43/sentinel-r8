@@ -18,3 +18,12 @@
 # Readable stack traces from release builds.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Verbose, debug and info logs name roads, distances and nearby radios: strip them from release
+# builds. Warnings and errors stay, and must never contain a position, SSID or MAC address.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+    public static boolean isLoggable(java.lang.String, int);
+}

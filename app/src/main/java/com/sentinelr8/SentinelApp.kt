@@ -21,6 +21,8 @@ class SentinelApp : Application() {
         // Load persisted settings, lockouts and rules before any screen or the service reads them.
         SentinelServiceController.bind(repository)
 
+        appScope.launch { AppShortcuts.publish(this@SentinelApp) }
+
         // Home-screen widget: redrawn only when its text changes (a no-op with no widget placed).
         appScope.launch {
             SentinelServiceController.hudState
@@ -30,7 +32,7 @@ class SentinelApp : Application() {
         }
 
         val osmConfig = Configuration.getInstance()
-        osmConfig.userAgentValue = "SentinelR8/1.0 ($packageName)"
+        osmConfig.userAgentValue = Edition.USER_AGENT
         osmConfig.osmdroidBasePath = filesDir
         // filesDir, not cacheDir: the system may purge cacheDir, which defeats offline map use.
         osmConfig.osmdroidTileCache = filesDir.resolve("osmdroid/tiles")

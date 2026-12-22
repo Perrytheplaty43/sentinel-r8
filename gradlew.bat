@@ -19,11 +19,11 @@ if exist "%WRAPPER_JAR%" (
     exit /b %ERRORLEVEL%
 )
 
-set "CACHED_GRADLE=%USERPROFILE%\.gradle\wrapper\dists\gradle-8.10.2-bin\a04bxjujx95o3nb99gddekhwo\gradle-8.10.2\bin\gradle.bat"
+set "CACHED_GRADLE=%USERPROFILE%\.gradle\wrapper\dists\gradle-8.11.1-bin\bpt9gzteqjrbo1mjrsomdt32c\gradle-8.11.1\bin\gradle.bat"
 if exist "%CACHED_GRADLE%" (
     call "%CACHED_GRADLE%" %*
     exit /b %ERRORLEVEL%
 )
 
-echo ERROR: Neither gradle-wrapper.jar nor cached Gradle 8.10.2 was found. 1>&2
+echo ERROR: Neither gradle-wrapper.jar nor cached Gradle 8.11.1 was found. 1>&2
 exit /b 1

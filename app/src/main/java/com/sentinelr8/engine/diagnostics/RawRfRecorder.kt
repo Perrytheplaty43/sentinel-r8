@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.diagnostics
 
+import com.sentinelr8.Edition
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -140,7 +141,7 @@ object RawRfCaptureFormatter {
     ): String {
         val sb = StringBuilder(records.size * 160 + 2048)
         val iso = isoFormatter()
-        sb.append("# Sentinel R8 raw RF capture\n")
+        sb.append("# ${Edition.APP_NAME} raw RF capture\n")
         sb.append("# captured_at_utc=").append(iso.format(Date(context.capturedAtMs)))
             .append(" window_s=").append(context.windowMs / 1000).append('\n')
         sb.append("# position=")

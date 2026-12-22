@@ -1,5 +1,6 @@
 package com.sentinelr8.ui.overlay
 
+import com.sentinelr8.Edition
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -257,7 +258,7 @@ class FloatingMiniHudController(context: Context) {
 
         // The drag listener consumes touches and calls performClick() for a tap, so this listener
         // runs for taps and for accessibility clicks (TalkBack could not open the app before).
-        container.contentDescription = "Sentinel R8 mini HUD. Opens Sentinel R8"
+        container.contentDescription = "${Edition.APP_NAME} mini HUD. Opens ${Edition.APP_NAME}"
         container.setOnClickListener { openApp() }
         container.setOnTouchListener(DragTouchListener())
         return container

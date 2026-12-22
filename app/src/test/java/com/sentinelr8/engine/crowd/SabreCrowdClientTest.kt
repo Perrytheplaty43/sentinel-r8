@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.crowd
 
+import com.sentinelr8.Edition
 import com.sentinelr8.domain.model.RouteRelevance
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
@@ -62,7 +63,7 @@ class SabreCrowdClientTest {
         val (plugin, client) = setup { answersHandshake = false }
         val waiting = client.poll(lat, lng, 0f, 3.0, headingValid = true, nowMs = 0L)
         assertEquals(CrowdLinkState.AWAITING_APPROVAL, waiting.state)
-        assertTrue(waiting.status, waiting.status.contains("allow Sentinel R8"))
+        assertTrue(waiting.status, waiting.status.contains("allow ${Edition.APP_NAME}"))
         assertTrue(plugin.requests(FakeSabrePlugin.REQUEST_ACTION).isEmpty())
 
         val hs = Json.parseToJsonElement(plugin.requests(SabreProtocol.ACTION_HANDSHAKE).single().second!!).jsonObject
@@ -246,7 +247,7 @@ class SabreCrowdClientTest {
         }
         assertTrue(plugin.altStartups.isEmpty())
         assertTrue(client.startupPending)
-        assertTrue(last!!.status.contains("open Sentinel"))
+        assertTrue(last!!.status.contains("open ${Edition.SHORT_NAME}"))
 
         foreground = true
         client.onHostForeground(nowMs = 40_000L)

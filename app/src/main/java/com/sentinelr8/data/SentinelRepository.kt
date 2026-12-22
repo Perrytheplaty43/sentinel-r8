@@ -1,5 +1,6 @@
 package com.sentinelr8.data
 
+import com.sentinelr8.Edition
 import android.content.Context
 import android.content.SharedPreferences
 import com.sentinelr8.data.db.CustomSignatureEntity
@@ -58,7 +59,7 @@ class SentinelRepository(context: Context) {
 
     private val settingsFlow = MutableStateFlow(run {
         migrateLegacyPrefs()
-        loadSettings()
+        Edition.sanitize(loadSettings())
     })
 
     fun observeLockouts(): Flow<List<LockoutEntry>> =
@@ -170,7 +171,7 @@ class SentinelRepository(context: Context) {
      */
     fun updateSettings(transform: (SentinelSettings) -> SentinelSettings): SentinelSettings =
         synchronized(settingsFlow) {
-            val next = transform(settingsFlow.value)
+            val next = Edition.sanitize(transform(settingsFlow.value))
             if (next != settingsFlow.value) {
                 saveSettings(next)
                 settingsFlow.value = next
@@ -207,7 +208,7 @@ class SentinelRepository(context: Context) {
             val dir = File(appContext.cacheDir, EXPORT_DIR).apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
             val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-            val file = File(dir, "sentinel-sightings-$stamp.${if (asJson) "json" else "csv"}")
+            val file = File(dir, "${Edition.SHORT_NAME.lowercase(Locale.US)}-sightings-$stamp.${if (asJson) "json" else "csv"}")
             // Page by page: the whole history never has to fit in memory as one String. Keyset
             // pages, because the scanner keeps logging (and may prune) while an export runs: OFFSET
             // pages shifted under those writes and exported rows twice or not at all.

@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.aircraft
 
+import com.sentinelr8.Edition
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -428,7 +429,7 @@ class AdsbAircraftClient(
         const val FALLBACK_BASE_URL = "https://api.airplanes.live"
         /** adsb.lol OpenAPI `securitySchemes.ApiKey`: header `x-api-key`. */
         const val API_KEY_HEADER = "x-api-key"
-        const val DEFAULT_USER_AGENT = "SentinelR8/1.0 (Android)"
+        val DEFAULT_USER_AGENT: String = Edition.USER_AGENT
 
         const val POLL_INTERVAL_MS = 30_000L
         /** While a police aircraft is in range: poll this often, so an orbit or hover shows quickly. */

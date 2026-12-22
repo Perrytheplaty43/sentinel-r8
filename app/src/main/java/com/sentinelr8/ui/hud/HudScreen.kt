@@ -1,5 +1,6 @@
 package com.sentinelr8.ui.hud
 
+import com.sentinelr8.Edition
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -2247,7 +2248,7 @@ private fun ThreatFeedCard(
                         imageVector = if (threat.isMuted) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
                         contentDescription = when {
                             threat.isMuted && threat.source == SignalSource.UNIDEN_R8 ->
-                                "Unmute in Sentinel only. The R8 is not changed"
+                                "Unmute in ${Edition.SHORT_NAME} only. The R8 is not changed"
                             threat.isMuted -> "Unmute threat"
                             else -> "Mute threat for 5 minutes"
                         },
@@ -2557,7 +2558,7 @@ private fun WifiThrottleGuideDialog(onOpenDevOptions: () -> Unit, onDismiss: () 
                     "1. Settings > About phone > tap Build number 7 times (enables Developer options).\n" +
                     "2. Settings > System > Developer options > Networking.\n" +
                     "3. Turn OFF \"Wi-Fi scan throttling\".\n\n" +
-                    "Until then Sentinel slows to one Wi-Fi scan every 30 s. BLE is unaffected."
+                    "Until then ${Edition.SHORT_NAME} slows to one Wi-Fi scan every 30 s. BLE is unaffected."
             )
         },
         confirmButton = { TextButton(onClick = onOpenDevOptions) { Text("DEVELOPER OPTIONS") } },

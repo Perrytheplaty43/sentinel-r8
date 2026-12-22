@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.readiness
 
+import com.sentinelr8.Edition
 import com.sentinelr8.domain.model.AudioMode
 import com.sentinelr8.domain.model.CrowdLinkState
 import com.sentinelr8.domain.model.SentinelHudState
@@ -40,7 +41,7 @@ class ReadinessCheckTest {
         val r = ReadinessCheck.evaluate(state(), now)
         assertTrue(r.allReady)
         assertEquals(listOf(ReadinessPart.RF, ReadinessPart.GPS, ReadinessPart.R8, ReadinessPart.CROWD, ReadinessPart.AIR), r.parts.map { it.part })
-        assertEquals("Sentinel ready. All systems online.", ReadinessCheck.summaryPhrase(r))
+        assertEquals("${Edition.SHORT_NAME} ready. All systems online.", ReadinessCheck.summaryPhrase(r))
         assertTrue(r.parts.all { it.problem == null })
     }
 
@@ -56,13 +57,13 @@ class ReadinessCheckTest {
     fun missingPartsAreNamedInTheSpokenSummaryAndOnTheCard() {
         val r = ReadinessCheck.evaluate(state(gps = false, r8Status = "Connecting R8-1234..."), now)
         assertFalse(r.allReady)
-        assertEquals("Sentinel armed, but no GPS yet and R8 not connected.", ReadinessCheck.summaryPhrase(r))
+        assertEquals("${Edition.SHORT_NAME} armed, but no GPS yet and R8 not connected.", ReadinessCheck.summaryPhrase(r))
         assertEquals("no fix yet", r.missing.first { it.part == ReadinessPart.GPS }.problem)
         assertEquals("searching", r.missing.first { it.part == ReadinessPart.R8 }.problem)
 
         val three = ReadinessCheck.evaluate(state(gps = false, r8Status = "Bluetooth off", crowd = CrowdLinkState.NO_PLUGIN), now)
         assertEquals(
-            "Sentinel armed, but no GPS yet, R8 not connected, and crowd reports offline.",
+            "${Edition.SHORT_NAME} armed, but no GPS yet, R8 not connected, and crowd reports offline.",
             ReadinessCheck.summaryPhrase(three)
         )
         assertEquals("SABRE not installed", three.missing.first { it.part == ReadinessPart.CROWD }.problem)
@@ -112,7 +113,7 @@ class ReadinessCheckTest {
         run.tick(1_000L, at(1_000L))
         assertTrue("Too early, even though all is up", run.speaker.said.isEmpty())
         run.tick(3_000L, at(3_000L))
-        assertEquals(listOf("Sentinel ready. All systems online."), run.speaker.said)
+        assertEquals(listOf("${Edition.SHORT_NAME} ready. All systems online."), run.speaker.said)
         for (t in 4_000L..60_000L step 1_000L) run.tick(t, at(t))
         assertEquals("Said once", 1, run.speaker.said.size)
     }
@@ -124,7 +125,7 @@ class ReadinessCheckTest {
         for (t in 1_000L..9_000L step 1_000L) run.tick(t, at(t, gps = false, r8 = "Connecting"))
         assertTrue(run.speaker.said.isEmpty())
         run.tick(10_000L, at(10_000L, gps = false, r8 = "Connecting"))
-        assertEquals("Sentinel armed, but no GPS yet and R8 not connected.", run.speaker.said.single())
+        assertEquals("${Edition.SHORT_NAME} armed, but no GPS yet and R8 not connected.", run.speaker.said.single())
 
         // GPS flickers on for one tick: not yet.
         run.tick(15_000L, at(15_000L, gps = true, r8 = "Connecting"))
@@ -156,7 +157,7 @@ class ReadinessCheckTest {
         run.tick(4_000L, at(4_000L))
         speaker.answer = StatusSpeech.SPOKEN
         run.tick(5_000L, at(5_000L))
-        assertEquals(listOf("Sentinel ready. All systems online."), speaker.said)
+        assertEquals(listOf("${Edition.SHORT_NAME} ready. All systems online."), speaker.said)
 
         val slow = Speaker(StatusSpeech.BUSY)
         val run2 = AnnouncerRun(ReadinessAnnouncer(retryMs = 5_000L), slow)

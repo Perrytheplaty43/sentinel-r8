@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.diagnostics
 
+import com.sentinelr8.Edition
 import com.sentinelr8.domain.model.RawSignalObservation
 import com.sentinelr8.domain.model.SignalSource
 import org.junit.Assert.assertEquals
@@ -76,7 +77,7 @@ class RawRfCaptureTest {
             ruleMatcher = { r -> if (r is RawBleRecord) "axon_signal_ble (OUI 00:25:DF)" else "filtered-civilian-ssid (sierra_airlink_router)" }
         )
         val lines = text.lines()
-        assertTrue(lines[0].startsWith("# Sentinel R8 raw RF capture"))
+        assertTrue(lines[0].startsWith("# ${Edition.APP_NAME} raw RF capture"))
         assertTrue(text.contains("position=37.775000,-122.419000"))
         assertTrue(text.contains("ble_packets=1 ble_devices=1 wifi_results=1 wifi_bssids=1"))
         assertTrue("Summary sorted by peak RSSI", text.indexOf("# BLE 00:25:DF:11:22:33") < text.indexOf("# WIFI 50:13:9D:0D:D9:F4"))

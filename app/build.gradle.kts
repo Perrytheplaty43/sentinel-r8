@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -6,26 +8,90 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+/** local.properties (never committed): machine paths and keys. */
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+
+/** A value from local.properties, else from the environment, else null. */
+fun localValue(key: String, env: String): String? =
+    (localProps.getProperty(key) ?: System.getenv(env))?.trim()?.takeIf { it.isNotEmpty() }
+
+/**
+ * Upload signing for the play flavor. keystore.properties lives OUTSIDE this public repo; its path
+ * comes from local.properties (`play.keystoreProperties`) or PLAY_KEYSTORE_PROPERTIES. Without it
+ * the play release still builds, unsigned. See RELEASE.md.
+ */
+val uploadKeystore: Properties? = localValue("play.keystoreProperties", "PLAY_KEYSTORE_PROPERTIES")
+    ?.let { file(it) }
+    ?.also { require(it.isFile) { "play.keystoreProperties points at a missing file: $it" } }
+    ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
+
+// versionCode = major * 1,000,000 + minor * 10,000 + patch * 100 + build. Every Play upload uses up
+// a code, on every track: raise APP_BUILD (0-99) for each upload of the same APP_VERSION.
+val appVersion = providers.gradleProperty("APP_VERSION").get()
+val appBuild = providers.gradleProperty("APP_BUILD").get().toInt()
+val appVersionCode = appVersion.split(".").map { it.toInt() }.let { (major, minor, patch) ->
+    require(minor in 0..99 && patch in 0..99 && appBuild in 0..99) { "minor, patch and APP_BUILD must be 0-99" }
+    major * 1_000_000 + minor * 10_000 + patch * 100 + appBuild
+}
+
 android {
     namespace = "com.sentinelr8"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.sentinelr8"
         minSdk = 29
-        targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 36
+        versionCode = appVersionCode
+        versionName = appVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        uploadKeystore?.let { ks ->
+            create("upload") {
+                storeFile = file(ks.getProperty("storeFile"))
+                storePassword = ks.getProperty("storePassword")
+                keyAlias = ks.getProperty("keyAlias")
+                keyPassword = ks.getProperty("keyPassword")
+            }
+        }
+    }
+
+    // Everything that differs between the editions is declared here and read through Edition.kt.
+    flavorDimensions += "edition"
+    productFlavors {
+        fun com.android.build.api.dsl.ApplicationProductFlavor.edition(
+            name: String, shortName: String, playEdition: Boolean
+        ) {
+            resValue("string", "app_name", name)
+            resValue("string", "scan_tile_label", "$shortName scan")
+            buildConfigField("String", "APP_NAME", "\"$name\"")
+            buildConfigField("String", "APP_SHORT_NAME", "\"$shortName\"")
+            buildConfigField("boolean", "PLAY_EDITION", playEdition.toString())
+        }
+        // The developer's own build: the id, name and behaviour installed on the phone today.
+        create("lab") {
+            dimension = "edition"
+            applicationId = "com.sentinelr8"
+            edition("Sentinel R8", "Sentinel", playEdition = false)
+        }
+        // Google Play. The id is permanent once the first bundle is uploaded.
+        create("play") {
+            dimension = "edition"
+            applicationId = "com.harkway.app"
+            edition("Harkway", "Harkway", playEdition = true)
+            signingConfig = signingConfigs.findByName("upload")
+        }
     }
 
     buildTypes {
         release {
             // R8 shrinking: material-icons-extended alone is thousands of classes, nearly all unused.
             // App code is kept whole (proguard-rules.pro); libraries ship their own consumer rules.
-            // No signingConfig: assembleRelease writes app-release-unsigned.apk. Sign it before
-            // installing, or install the debug build (README).
+            // Signing comes from the flavor: play uses the upload key when one is configured.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -46,6 +112,8 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
+        resValues = true
     }
 
     packaging {
@@ -56,6 +124,7 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4) }
     }
 
     sourceSets {

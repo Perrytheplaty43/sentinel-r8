@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.intelligence
 
+import com.sentinelr8.Edition
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.ConfidenceLevel
 import com.sentinelr8.domain.model.DetectedThreat
@@ -104,7 +105,7 @@ class AlertInsightsTest {
             phrase
         )
         assertEquals("No alerts. All clear.", AlertInsights.describe(null, true, 0L))
-        assertEquals("Sentinel is not scanning.", AlertInsights.describe(threat, false, 0L))
+        assertEquals("${Edition.SHORT_NAME} is not scanning.", AlertInsights.describe(threat, false, 0L))
     }
 
     @Test

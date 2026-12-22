@@ -256,7 +256,7 @@ class WifiRttRangingEngine(
                 }
                 added++
             } catch (t: Throwable) {
-                Log.d(TAG, "Unable to add AP ${sr.BSSID} to RTT request", t)
+                Log.d(TAG, "Unable to add an AP to the RTT request", t)
             }
         }
         if (added == 0) return false

@@ -1,5 +1,6 @@
 package com.sentinelr8.service
 
+import com.sentinelr8.Edition
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -10,7 +11,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import com.sentinelr8.MainActivity
+import com.sentinelr8.ControlEntry
 import com.sentinelr8.engine.auto.CarBluetoothRules
 
 /**
@@ -49,10 +50,10 @@ internal object AutoScanNotifier {
     private const val NOTIFICATION_ID = 8090
 
     fun postStopped(context: Context, reason: String) =
-        post(context, "Sentinel R8 stopped", "$reason. Tap to start scanning again.")
+        post(context, "${Edition.APP_NAME} stopped", "$reason. Tap to start scanning again.")
 
     fun postTapToStart(context: Context, reason: String) =
-        post(context, "Car connected", "$reason Tap to start Sentinel R8.")
+        post(context, "Car connected", "$reason Tap to start ${Edition.APP_NAME}.")
 
     fun cancel(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -62,18 +63,15 @@ internal object AutoScanNotifier {
     private fun post(context: Context, title: String, text: String) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Sentinel R8 auto start / stop", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            NotificationChannel(CHANNEL_ID, "${Edition.APP_NAME} auto start / stop", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "When scanning was stopped automatically, or could not start by itself"
                 setShowBadge(false)
             }
         )
-        // Opening the app is always allowed to start a location service; the extra asks it to.
+        // Opening the app is always allowed to start a location service; this entry asks it to.
         val open = PendingIntent.getActivity(
             context, 5,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(MainActivity.EXTRA_START_SCAN, true)
-            },
+            ControlEntry.startIntent(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

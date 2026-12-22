@@ -1,5 +1,6 @@
 package com.sentinelr8.service
 
+import com.sentinelr8.Edition
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -377,7 +378,7 @@ object SentinelServiceController {
         val fine = ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
         if (!fine) {
-            AutoScanNotifier.postTapToStart(context, "Sentinel R8 needs precise location before it can start by itself.")
+            AutoScanNotifier.postTapToStart(context, "${Edition.APP_NAME} needs precise location before it can start by itself.")
             return
         }
         try {
@@ -387,7 +388,7 @@ object SentinelServiceController {
             // Android 12+ may refuse a foreground-service start from the background; the driver
             // can always start it with one tap (opening the app is allowed to).
             Log.w(TAG, "Auto start refused", t)
-            AutoScanNotifier.postTapToStart(context, "Android did not let Sentinel R8 start in the background.")
+            AutoScanNotifier.postTapToStart(context, "Android did not let ${Edition.APP_NAME} start in the background.")
         }
     }
 
@@ -1268,7 +1269,7 @@ class SentinelScanService : Service() {
                 if (!foregrounded || !hasFineLocation()) {
                     Log.w(TAG, "Cannot scan (foreground=$foregrounded, fineLocation=${hasFineLocation()}); stopping")
                     if (intent?.getBooleanExtra(EXTRA_AUTOMATIC, false) == true && !scanningStarted) {
-                        AutoScanNotifier.postTapToStart(this, "Android did not let Sentinel R8 start in the background.")
+                        AutoScanNotifier.postTapToStart(this, "Android did not let ${Edition.APP_NAME} start in the background.")
                     }
                     stopAllScanning()
                     if (foregrounded) stopForeground(STOP_FOREGROUND_REMOVE)
@@ -2407,8 +2408,8 @@ class SentinelScanService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val warning = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Sentinel R8 is scanning without GPS")
-            .setContentText("Tap to open Sentinel and restore location, lockouts and crowd alerts.")
+            .setContentTitle("${Edition.APP_NAME} is scanning without GPS")
+            .setContentText("Tap to open ${Edition.SHORT_NAME} and restore location, lockouts and crowd alerts.")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(open)
             .setAutoCancel(true)
@@ -2472,7 +2473,7 @@ class SentinelScanService : Service() {
         synchronized(notificationLock) {
             if (!scanningStarted || destroyed) return
             val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-            val lock = wakeLock ?: pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SentinelR8:scan").also {
+            val lock = wakeLock ?: pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "${Edition.TOKEN}:scan").also {
                 it.setReferenceCounted(false)
                 wakeLock = it
             }
@@ -2561,7 +2562,7 @@ class SentinelScanService : Service() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Sentinel R8 Active Scan",
+            "${Edition.APP_NAME} Active Scan",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
             description = "Live RF threat scanning status and quick mute controls"
@@ -2605,7 +2606,7 @@ class SentinelScanService : Service() {
     private fun notificationContent(): NotificationContent {
         val state = SentinelServiceController.hudState.value
         val top = state.topThreat
-        val title = if (top != null) ScanNotificationText.alertTitle(top) else "Sentinel R8 · Armed"
+        val title = if (top != null) ScanNotificationText.alertTitle(top) else "${Edition.APP_NAME} · Armed"
         val subtitle = if (top != null) {
             ScanNotificationText.alertSubtitle(top)
         } else {
@@ -2677,7 +2678,7 @@ class SentinelScanService : Service() {
     private fun postWatchBuzz(threat: DetectedThreat) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         manager.createNotificationChannel(
-            NotificationChannel(WATCH_CHANNEL_ID, "Sentinel R8 watch buzz", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            NotificationChannel(WATCH_CHANNEL_ID, "${Edition.APP_NAME} watch buzz", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Strong patrol alerts, so a paired watch vibrates. No sound."
                 setSound(null, null)
                 enableVibration(true)

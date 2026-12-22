@@ -1,5 +1,6 @@
 package com.sentinelr8.service
 
+import com.sentinelr8.Edition
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
@@ -7,7 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import com.sentinelr8.MainActivity
+import com.sentinelr8.ControlEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -77,16 +78,13 @@ class ScanTileService : TileService() {
     private fun render(scanning: Boolean, subtitle: String) {
         val tile = qsTile ?: return
         tile.state = if (scanning) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "Sentinel scan"
+        tile.label = "${Edition.SHORT_NAME} scan"
         tile.subtitle = subtitle
         tile.updateTile()
     }
 
     companion object {
-        /** Opens the HUD and starts scanning (MainActivity handles the extra). */
-        fun startIntent(context: Context): Intent =
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra(MainActivity.EXTRA_START_SCAN, true)
+        /** Opens the HUD and starts scanning. */
+        fun startIntent(context: Context): Intent = ControlEntry.startIntent(context)
     }
 }

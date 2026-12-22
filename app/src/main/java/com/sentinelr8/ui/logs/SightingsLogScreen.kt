@@ -1,5 +1,6 @@
 package com.sentinelr8.ui.logs
 
+import com.sentinelr8.Edition
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -203,7 +204,7 @@ fun SightingsLogScreen(modifier: Modifier = Modifier, onShowOnMap: () -> Unit = 
                                 showExportMenu = false
                                 scope.launch {
                                     runCatching { SentinelApp.repository.writeExportFile(asJson = false) }
-                                        .onSuccess { shareExportFileSafely(context, it, "text/csv", "Sentinel R8 Sightings (CSV)") }
+                                        .onSuccess { shareExportFileSafely(context, it, "text/csv", "${Edition.APP_NAME} Sightings (CSV)") }
                                         .onFailure { Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_LONG).show() }
                                 }
                             }
@@ -220,7 +221,7 @@ fun SightingsLogScreen(modifier: Modifier = Modifier, onShowOnMap: () -> Unit = 
                                 showExportMenu = false
                                 scope.launch {
                                     runCatching { SentinelApp.repository.writeExportFile(asJson = true) }
-                                        .onSuccess { shareExportFileSafely(context, it, "application/json", "Sentinel R8 Sightings (JSON)") }
+                                        .onSuccess { shareExportFileSafely(context, it, "application/json", "${Edition.APP_NAME} Sightings (JSON)") }
                                         .onFailure { Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_LONG).show() }
                                 }
                             }
@@ -717,7 +718,7 @@ internal fun captureAndShareRawRf(context: Context, scope: CoroutineScope) {
         runCatching { SentinelServiceController.captureRawRf(context, nowMs = nowMs) }
             .onSuccess { file ->
                 Toast.makeText(context, "Captured ${file.length() / 1024} KB of raw RF", Toast.LENGTH_SHORT).show()
-                shareExportFileSafely(context, file, "text/csv", "Sentinel R8 raw RF capture ${file.name}")
+                shareExportFileSafely(context, file, "text/csv", "${Edition.APP_NAME} raw RF capture ${file.name}")
             }
             .onFailure { Toast.makeText(context, "Capture failed: ${it.message}", Toast.LENGTH_LONG).show() }
     }

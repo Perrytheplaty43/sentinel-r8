@@ -1,5 +1,6 @@
 package com.sentinelr8.ui.settings
 
+import com.sentinelr8.Edition
 import android.Manifest
 import androidx.compose.ui.draw.clip
 import com.sentinelr8.engine.auto.ParkedTimer
@@ -225,7 +226,7 @@ fun SettingsAndSignaturesScreen(
                 }
                 if (!batteryOk) {
                     Text(
-                        text = "Battery optimization can stop scans during long drives. Open the list, pick Sentinel R8 and choose \"Unrestricted\" / \"Don't optimize\".",
+                        text = "Battery optimization can stop scans during long drives. Open the list, pick ${Edition.APP_NAME} and choose \"Unrestricted\" / \"Don't optimize\".",
                         style = SentinelTextStyles.TelemetryMonoSmall,
                         color = SentinelColors.TextMuted
                     )
@@ -304,7 +305,7 @@ fun SettingsAndSignaturesScreen(
                 }
                 Text(
                     text = "A compact pitch-black HUD floats over Maps and other apps while scanning in the background. " +
-                        "Drag to move, tap to open Sentinel R8, MUTE silences the shown alert.",
+                        "Drag to move, tap to open ${Edition.APP_NAME}, MUTE silences the shown alert.",
                     style = SentinelTextStyles.TelemetryMonoSmall,
                     color = SentinelColors.TextMuted
                 )
@@ -516,7 +517,7 @@ fun SettingsAndSignaturesScreen(
 
                 SettingSwitchRow(
                     title = "Spoken Readiness Check",
-                    subtitle = "A few seconds after START: \"Sentinel ready\", or what is missing (no GPS yet, R8 not " +
+                    subtitle = "A few seconds after START: \"${Edition.SHORT_NAME} ready\", or what is missing (no GPS yet, R8 not " +
                         "connected...). Then once when each missing part comes up. Never talks over an alert.",
                     checked = settings.readinessVoiceEnabled,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(readinessVoiceEnabled = v) } }
@@ -636,7 +637,7 @@ fun SettingsAndSignaturesScreen(
                             color = SentinelColors.CrowdBlue
                         )
                         Text(
-                            text = "Uses your installed SABRE plugin (e.g. SABRE Plus). Sentinel R8 only speaks the open SABRE protocol; the plugin chooses the crowd source.",
+                            text = "Uses your installed SABRE plugin (e.g. SABRE Plus). ${Edition.APP_NAME} only speaks the open SABRE protocol; the plugin chooses the crowd source.",
                             style = SentinelTextStyles.TelemetryMonoSmall,
                             color = SentinelColors.TextMuted
                         )
@@ -852,7 +853,7 @@ fun SettingsAndSignaturesScreen(
                             )
                         }
                         Text(
-                            text = "Pair your R8@XX detector in Android Bluetooth settings to fuse live Ka/K/Laser arrows into Sentinel R8's HUD. Radar audio stays on the R8 to prevent double-beeps.",
+                            text = "Pair your R8@XX detector in Android Bluetooth settings to fuse live Ka/K/Laser arrows into ${Edition.APP_NAME}'s HUD. Radar audio stays on the R8 to prevent double-beeps.",
                             style = SentinelTextStyles.TelemetryMonoSmall,
                             color = SentinelColors.TextMuted
                         )
@@ -872,7 +873,7 @@ fun SettingsAndSignaturesScreen(
                 if (settings.unidenR8Enabled) {
                     SettingSwitchRow(
                         title = "Send Mute to R8 (experimental)",
-                        subtitle = "Tapping Mute on an R8 alert also mutes it on the R8. Sentinel only ever sends Mute: " +
+                        subtitle = "Tapping Mute on an R8 alert also mutes it on the R8. ${Edition.SHORT_NAME} only ever sends Mute: " +
                             "it never unmutes the R8 or overrides its own mute, auto-mute or Quiet Ride, and sends " +
                             "nothing when unsure. The command is untested on most firmware: turn on the Drive Log first.",
                         checked = settings.r8HardwareMuteEnabled,
@@ -887,7 +888,7 @@ fun SettingsAndSignaturesScreen(
                         )
                         SettingSwitchRow(
                             title = "Auto-mute locked-out R8 alerts",
-                            subtitle = "R8 alerts inside a Sentinel lockout (same band and frequency) are muted on the R8. Never Laser.",
+                            subtitle = "R8 alerts inside a ${Edition.SHORT_NAME} lockout (same band and frequency) are muted on the R8. Never Laser.",
                             checked = settings.r8AutoMuteLockedOut,
                             onCheckedChange = { enabled -> onUpdateSettings { it.copy(r8AutoMuteLockedOut = enabled) } }
                         )
@@ -918,7 +919,7 @@ fun SettingsAndSignaturesScreen(
                         if (file == null) {
                             Toast.makeText(context, "No drive log yet: enable it and drive.", Toast.LENGTH_LONG).show()
                         } else {
-                            runCatching { shareExportFile(context, file, "text/csv", "Sentinel R8 drive log ${file.name}") }
+                            runCatching { shareExportFile(context, file, "text/csv", "${Edition.APP_NAME} drive log ${file.name}") }
                                 .onFailure { Toast.makeText(context, "Share failed: ${it.message}", Toast.LENGTH_LONG).show() }
                         }
                     }) {
@@ -1131,7 +1132,7 @@ private fun CarAutomationSection(
 
     SectionCard(title = "CAR AUTOMATION") {
         Text(
-            text = "Optional. Sentinel can start itself when your phone connects to the car's Bluetooth and stop " +
+            text = "Optional. ${Edition.SHORT_NAME} can start itself when your phone connects to the car's Bluetooth and stop " +
                 "when you leave. Turn on the Spoken Readiness Check to hear that it started.",
             style = SentinelTextStyles.TelemetryMonoSmall,
             color = SentinelColors.TextMuted
@@ -1343,7 +1344,7 @@ private fun CarDevicePickerDialog(
             ) {
                 when {
                     devices == null -> Text(
-                        "Sentinel R8 needs the Nearby devices permission and Bluetooth on to list paired devices.",
+                        "${Edition.APP_NAME} needs the Nearby devices permission and Bluetooth on to list paired devices.",
                         style = SentinelTextStyles.TelemetryMonoSmall
                     )
                     devices.isEmpty() -> Text(
@@ -1515,7 +1516,7 @@ private fun AdsbApiKeyField(savedKey: String, enabled: Boolean, onSave: (String)
         }
         Text(
             text = "Without a key, adsb.lol allows roughly 500 requests a day (about 4 hours of driving); " +
-                "Sentinel R8 then falls back to airplanes.live automatically. The key stays on this phone, " +
+                "${Edition.APP_NAME} then falls back to airplanes.live automatically. The key stays on this phone, " +
                 "outside backups and exports.",
             style = SentinelTextStyles.TelemetryMonoSmall,
             color = SentinelColors.TextMuted
@@ -2218,7 +2219,7 @@ private fun BackupSection() {
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(
-                onClick = { exportLauncher.launch("sentinel-r8-profile.json") },
+                onClick = { exportLauncher.launch("${Edition.FILE_PREFIX}-profile.json") },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(10.dp)
             ) { Text("EXPORT", style = SentinelTextStyles.PillLabel, color = SentinelColors.TextPrimary) }

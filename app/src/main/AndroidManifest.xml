@@ -66,11 +66,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Long-press launcher shortcuts: start, stop, mute, test alert. -->
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Start / stop / mute / test alert from the app's own shortcuts, tile, widget and
+             notifications. Not exported: other apps can open the app but not control it. -->
+        <activity-alias
+            android:name=".ControlEntry"
+            android:targetActivity=".MainActivity"
+            android:exported="false" />
 
         <service
             android:name=".service.SentinelScanService"
@@ -103,7 +106,7 @@
             android:name=".service.ScanTileService"
             android:exported="true"
             android:icon="@android:drawable/ic_menu_compass"
-            android:label="Sentinel scan"
+            android:label="@string/scan_tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -114,7 +117,7 @@
         <receiver
             android:name=".service.SentinelWidgetProvider"
             android:exported="true"
-            android:label="Sentinel R8">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
