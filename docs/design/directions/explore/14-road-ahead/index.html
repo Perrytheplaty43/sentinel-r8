@@ -1,0 +1,134 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>14 Road ahead</title>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;600;700&display=block" rel="stylesheet">
+<style>
+body{font-family:Overpass,sans-serif}
+[data-frame] svg.f{position:absolute;inset:0;display:block;font-family:Overpass,sans-serif;font-variant-numeric:tabular-nums}
+</style>
+<body>
+<script>
+/* ONE LAW. A thing d feet away stands at  S * d / (d + 1200 ft)  from the car, ahead and behind alike.
+   Four dashes make a quarter mile. The paint is never filled in: only the thing itself is yellow. */
+const D0=1200, FAR=10560, PITCH=330, DASH=.64, W0=34;
+const DAY  ={ink:'#F4F6F5',sub:'#AFB5B8',paint:'#8B9397',hot:'#FFC21A',on:'#000',sys:'#8CC8FF'};
+const NIGHT={ink:'#D9C9A8',sub:'#A6997E',paint:'#81765F',hot:'#D8962A',on:'#000',sys:'#7FA6C4'};
+const r1=n=>+n.toFixed(1), esc=s=>s.replace(/&/g,'&amp;');
+const T=(x,y,s,size,o={})=>`<text x="${r1(x)}" y="${r1(y)}" font-size="${size}" font-weight="${o.w||600}" fill="${o.c}" text-anchor="${o.a||'start'}"${o.ls?` letter-spacing="${r1(o.ls)}"`:''}${o.alert?' data-alert':''}>${esc(s)}</text>`;
+/* numerals: fixed slots so nothing jumps, pulled together by hand as they grow */
+const SLOT=.6166, trk=z=>z>=100?-.06:z>=66?-.05:-.03;
+const nw=(n,z)=>[...n].reduce((a,c)=>a+(c==='.'?.237:c==='~'?.639:c==='–'?.504:SLOT)+trk(z),0)*z;
+const uw={mph:2.03,ft:.758,mi:1.139};
+const NUM=(x,y,n,u,z,uz,o)=>n[0]==='~'&&z>60?T(x-z*.03,y-z*.1,'~',z*.55,{...o,ls:0})+NUM(x+z*.31,y,n.slice(1),u,z,uz,o):T(x,y,n,z,{...o,ls:trk(z)*z})+T(x+nw(n,z)+(o.ug??z*.06+1),y,u,uz,{...o,ls:0,c:o.uc||o.c});
+const numW=(n,u,z,uz)=>nw(n,z)+z*.06+1+uw[u]*uz;
+
+/* the road. h: lying (landscape). you = centre of the car along the road, x = the axis across it */
+function road(o){
+  const {x,you,end,back,c}=o, f=o.h?1:-1, g=o.g||38, gb=o.gb||32, w0=o.w||W0;
+  const S=(Math.abs(end-you)-g)*(1+D0/FAR);
+  const pos=d=>S*Math.abs(d)/(Math.abs(d)+D0), y=d=>d<0||Object.is(d,-0)?you-f*(gb+pos(d)):you+f*(g+pos(d));
+  const wid=d=>d<0?w0:Math.max(3.4,w0*D0/(d+D0)), inv=p=>D0*p/(S-p);
+  const pt=(a,b)=>o.h?`${r1(a)} ${r1(x+b)}`:`${r1(x+b)} ${r1(a)}`;
+  const q=(a,b,s)=>{const p=wid(s*a)/2,r=wid(s*b)/2,A=y(s*a),B=y(s*b);return `M${pt(A,-p)}L${pt(A,p)}L${pt(B,r)}L${pt(B,-r)}Z`;};
+  let out='', cut=o.cut||[];
+  for(let i=0;i<30;i++){ const a=i*PITCH,b=a+PITCH*DASH; if(pos(b)-pos(a)<4||b>FAR){ if(!o.deaf||i%2===0||1) out+=`<path d="${q(a,FAR,1)}" fill="${c.paint}"/>`; break; }
+    out+=o.dash?o.dash(i,q(a,b,1),y,wid,a,b,1):`<path d="${q(a,b,1)}" fill="${c.paint}"/>`; }
+  const max=inv(Math.abs(back-you)-gb);
+  for(let i=0;i<9;i++){ const a=i*PITCH,b=Math.min(a+PITCH*DASH,max); if(b-a<60) break; out+=o.dash?o.dash(i,q(a,b,-1),y,wid,a,b,-1):`<path d="${q(a,b,-1)}" fill="${c.paint}"/>`; }
+  if(o.marks!==0) for(const [d,t] of [[1320,'¼ mi'],[5280,'1 mi']]) out+= o.h ? T(y(d),x+w0/2+24,t,o.mk||19,{c:c.sub,a:'middle'}) : T(x-w0/2-12,y(d)+6.7,t,o.mk||19,{c:c.sub,a:'end'});
+  return {svg:out,y,wid,pos,S,max};
+}
+const car=(x,y,c,o={})=>`<path transform="translate(${x} ${y})${o.h?' rotate(90)':''} scale(${o.s||1})" d="M0-31L26 24L0 11.5L-26 24Z" fill="${o.open?'none':c}" stroke="${c}" stroke-width="${o.open?3:2}" stroke-linejoin="round"/>`;
+
+/* kinds, 48 grid, one weight of 4 */
+const KIND={
+  camera:(c,open,k)=>`<g stroke-linejoin="round"><path d="M34 ${open?28:25}V48" fill="none" stroke="${c}" stroke-width="5.5"/><g transform="rotate(-12 28 16)">${open?`<rect x="8.5" y="8" width="35" height="18.5" rx="2" fill="none" stroke="${c}" stroke-width="3.4"/>`:`<rect x="7" y="6" width="39" height="22" rx="3" fill="${c}"/>`}<path d="M1 6.5H46" stroke="${c}" stroke-width="5"/><circle cx="18" cy="18" r="${open?4.4:6.6}" fill="${open?c:k}"/>${open?'':`<circle cx="18" cy="18" r="2.8" fill="${c}"/>`}</g></g>`,
+  router:(c,open,k)=>`<g stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="27" width="38" height="15" rx="2.5" fill="${open?'none':c}" stroke="${c}" stroke-width="${open?3.4:2}"/><path d="M12 26V13M36 26V13" stroke="${c}" stroke-width="4.4"/><path d="M18 12A9 9 0 0 1 30 12" fill="none" stroke="${c}" stroke-width="4"/><path d="M12 34.5H19M25 34.5H36" stroke="${open?c:k}" stroke-width="3.4"/></g>`,
+  report:(c,open,k)=>`<path d="M6 7H42V33H25L14.5 43V33H6Z" fill="${open?'none':c}" stroke="${c}" stroke-width="${open?3.4:3}" stroke-linejoin="round"/><path d="M14 16H34M14 24H27" stroke="${open?c:k}" stroke-width="3.6" stroke-linecap="round"/>`,
+  plane:(c,open,k)=>`<path transform="rotate(-32 24 24)" d="M43.5 24C43.5 21.4 40.6 20.6 37 20.6H30L20.5 5H15L19.6 20.6H11L6.6 14.8H2.6L5 24L2.6 33.2H6.6L11 27.4H19.6L15 43H20.5L30 27.4H37C40.6 27.4 43.5 26.6 43.5 24Z" fill="${open?'none':c}" stroke="${c}" stroke-width="${open?3.2:1.5}" stroke-linejoin="round"/>`,
+  rule:(c,open,k)=>`<path d="M10 5H38V43L24 33L10 43Z" fill="${open?'none':c}" stroke="${c}" stroke-width="${open?3.4:3}" stroke-linejoin="round"/>`,
+  patrol:(c,open,k)=>{const b='M13.5 18.5H34.5L38.5 28L42.5 31V40H5.5V31L9.5 28Z';return `<g stroke-linejoin="round" stroke-linecap="round"><path d="${b}" fill="${open?'none':c}" stroke="${c}" stroke-width="${open?3.4:2}"/><path d="M8 40V45H14V40M34 40V45H40V40" fill="${c}" stroke="${c}" stroke-width="2"/>${open?`<path d="M10 28.5H38" stroke="${c}" stroke-width="3.4"/>`:`<path d="M16 21.6H32L34.4 27.6H13.6Z" fill="${k}"/>`}<path d="M10.5 33.8H15.5M32.5 33.8H37.5" stroke="${open?c:k}" stroke-width="3.4"/><path d="M13 10.5A15.5 15.5 0 0 1 35 10.5" fill="none" stroke="${c}" stroke-width="4"/></g>`;}
+};
+function plate(cx,cy,s,kind,o){const g=s*.76/48,x=cx-s/2,y=cy-s/2,p=o.pad||6;
+  return `<rect x="${r1(x-p)}" y="${r1(y-6)}" width="${s+2*p}" height="${s+12}" rx="${r1(s*.14)}" fill="#000"/>`+`<rect x="${r1(x)}" y="${r1(y)}" width="${s}" height="${s}" rx="${r1(s*.1)}" fill="${o.open?'#000':o.fill}" ${o.open?`stroke="${o.fill}" stroke-width="3.4"`:''}/><g transform="translate(${r1(cx-24*g)} ${r1(cy-24.5*g)}) scale(${g.toFixed(3)})">${KIND[kind](o.open?o.fill:o.ink,o.open,o.fill)}</g>`;}
+/* where the thing stands. side: r | l | 0 (unknown: it stands on the line). exact: a bar across the paint */
+function stand(L,x,d,s,side,kind,c,o={}){const a=L.y(d),hw=L.wid(d)/2,k=side==='r'?1:-1,col=o.col||c.hot,pl=(cx,cy)=>plate(cx,cy,s,kind,{fill:col,ink:c.on,open:o.open,pad:o.pad});
+  if(!side) return {svg:o.h?pl(a,x):pl(x,a),a,x0:x-s/2,x1:x+s/2};
+  const off=W0/2+6, c0=x+k*(off+s/2), b=o.exact?(o.h?[`M${r1(a)} ${r1(x-k*(hw+11))}V${r1(x+k*(off+5))}`]:[`M${r1(x-k*(hw+11))} ${r1(a)}H${r1(x+k*(off+5))}`]):[];
+  return {svg:(b[0]?`<path d="${b[0]}" stroke="#000" stroke-width="19"/>`:'')+(o.h?pl(a,c0):pl(c0,a))+(b[0]?`<path d="${b[0]}" stroke="${col}" stroke-width="9"/>`:''),a,x0:c0-s/2,x1:c0+s/2};}
+/* no distance: it stays with the car. The lit part of the ring says where; all of it says "unknown" */
+const ring=(x,y,parts,c,o={})=>{const r=o.r||50,w=o.w||11,arc=m=>{const h=42,p=a=>`${r1(x+r*Math.sin(a*Math.PI/180))} ${r1(y-r*Math.cos(a*Math.PI/180))}`;return `M${p(m-h)}A${r} ${r} 0 0 1 ${p(m+h)}`;};
+  return (parts==='all'?`<circle cx="${x}" cy="${y}" r="${r+w/2+5}" fill="#000"/>`+`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${c.hot}" stroke-width="${w}"/>`:parts.map(m=>(m%180?'':`<rect x="${x-22}" y="${m?y+22:y-r}" width="44" height="${r-22}" fill="#000"/>`)+`<path d="${arc(m)}" fill="none" stroke="#000" stroke-width="${w+11}"/><path d="${arc(m)}" fill="none" stroke="${c.hot}" stroke-width="${w}" stroke-linecap="butt"/>`).join(''));};
+
+const ICON={
+  stop:c=>`<circle cx="20" cy="20" r="14.5" fill="none" stroke="${c}" stroke-width="3.4"/><rect x="14.5" y="14.5" width="11" height="11" rx="1.5" fill="${c}"/>`,
+  sound:c=>`<path d="M6 15.5h6.5L21 8v24l-8.5-7.5H6z" fill="none" stroke="${c}" stroke-width="3.4" stroke-linejoin="round"/><path d="M27 14.5a8 8 0 0 1 0 11M32 9.5a15 15 0 0 1 0 21" fill="none" stroke="${c}" stroke-width="3.4" stroke-linecap="round"/>`,
+  muted:c=>`<path d="M5 15.5h6.5L20 8v24l-8.5-7.5H5z" fill="${c}" stroke="${c}" stroke-width="3.4" stroke-linejoin="round"/><path d="M26 14l10 12M36 14l-10 12" stroke="${c}" stroke-width="4" stroke-linecap="round"/>`,
+  map:c=>`<path d="M6 10l9.3-3.4L24.7 10 34 6.6V30l-9.3 3.4L15.3 30 6 33.4z M15.3 6.6V30 M24.7 10v23.4" fill="none" stroke="${c}" stroke-width="3.4" stroke-linejoin="round"/>`,
+  close:c=>`<path d="M10 10L30 30M30 10L10 30" stroke="${c}" stroke-width="3.8" stroke-linecap="round"/>`
+};
+const btn=(x,y,w,h,ic,label,c,o={})=>{const k=o.on?c.ink:c.sub;return `<rect data-touch="${label}" x="${x+1.5}" y="${y+1.5}" width="${w-3}" height="${h-3}" rx="12" fill="transparent"${o.on?` stroke="${k}" stroke-width="3"`:''}/><g transform="translate(${r1(x+w/2-20)} ${r1(y+h/2-32)})">${ICON[ic](k)}</g>${T(x+w/2,y+h/2+27,label,19,{c:k,a:'middle'})}`;};
+const CT=o=>[['stop','Stop'],o.muted?['muted','Muted',1]:['sound','Mute'],o.map?['close','Close',1]:['map','Map, more']];
+/* the sensor's own sign in white, the stroke through it in blue */
+const BT=(x,y,k,c,ink)=>`<g transform="translate(${x} ${y}) scale(${k})" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M9.5 12.5L30 32L20 41V3L30 12.5L9.5 32" stroke="${ink}" stroke-width="3.8"/><path d="M-1 9L39 35" stroke="#000" stroke-width="9.5"/><path d="M-1 9L39 35" stroke="${c}" stroke-width="4.6"/></g>`;
+const SAY={};
+const frame=(id,size,label,body,o={})=>{const [w,h]=size.split('x');document.write(`<section${o.say?` aria-label="${o.say}"`:''} data-frame="${id}" data-size="${size}" data-label="${label}" ${o.opt||''}><svg class="f" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg></section>`);};
+
+/* ---------- portrait: road on 100, the one text edge on 144, car on 520 ---------- */
+const X=100,TX=144,YOU=520,TOP=54,BOT=754,BASE=622,PL=72,NZ=84;
+const R=(c,o={})=>road({x:X,you:YOU,end:TOP,back:BOT,c,...o});
+const rowP=(c,o={})=>CT(o).map(([i,l,on],n)=>btn([56,168,280][n],804,88,76,i,l,c,{on})).join('');
+const speedBig=(n,c)=>NUM(TX-6,YOU+38,n,'mph',112,28,{c:c.ink,uc:c.sub});
+const speed=(n,c,x=TX,z=54)=>NUM(x-2,YOU+z*.35-2,n,'mph',z,24,{c:c.ink,uc:c.sub});
+/* words have one place, whatever is said: below the speed */
+const words=(rows,c)=>{let y=BASE,s='';for(const [t,z,o={}] of rows){ s+=T(TX-z*.05,y+(o.dy||0),t,z,{c:o.c||c.ink,alert:!o.plain}); y+=o.lead||Math.max(z>34.2?44:0,Math.round(z*1.1+2));} return s;};
+/* no place on the road: its symbol joins the words, in white, so that the only yellow is round you */
+const sym=(x,y,z,kind,c)=>`<g transform="translate(${x} ${y}) scale(${(z/48).toFixed(3)})">${KIND[kind](c.ink,0,'#000')}</g>`;
+const ride=(L,d,n,u,side,c,z=NZ)=>{const a=L.y(d);return NUM(side==='r'?X+W0/2+6+PL+9:TX,a+z*.35,n,u,z,26,{c:c.ink,alert:1});};
+const railL=(c,x,y0,w,h,gap,o={})=>CT(o).map(([i,l,on],n)=>btn(x,y0+n*(h+gap),w,h,i,l,c,{on})).join('');
+
+{ const c=DAY,l=R(c); frame('calm-p','412x915','Calm',l.svg+car(X,YOU,c.ink)+speedBig('63',c)+words([['Listening',34]],c)+rowP(c),{say:'Listening. 63 miles per hour.'}); }
+
+{ const c=DAY,l=R(c); frame('faint-p','412x915','Faint',l.svg+car(X,YOU,c.ink)+speed('58',c)+stand(l,X,-800,66,0,'camera',c,{open:1,col:c.ink}).svg+
+   words([['Possible',36],['Flock battery',36,{lead:l.y(-800)+10-BASE-42}],['Behind, ~800 ft',30]],c)+rowP(c),{say:'Possible Flock battery, behind, about 800 feet.'}); }
+
+const alertP=(id,label,c)=>{ const l=R(c); frame(id,'412x915',label,l.svg+car(X,YOU,c.ink)+speed('63',c)+stand(l,X,410,PL,'r','camera',c,{exact:1}).svg+ride(l,410,'410','ft','r',c)+
+   words([['Flock camera',41],['Ahead, right',34],['Getting closer',28]],c)+rowP(c),{say:'Flock camera, ahead on the right, 410 feet, getting closer.'}); };
+alertP('alert-p','Alert',DAY);
+
+{ const c=DAY,l=R(c); frame('nodist-p','412x915','No distance, no direction',l.svg+ring(X,YOU-2,'all',c)+car(X,YOU,c.ink,{s:.9})+speed('6',c,172)+sym(141,596,76,'patrol',c)+
+   T(229,622,'Radar',37.5,{c:c.ink,alert:1})+T(230,663,'controller',37.5,{c:c.ink,alert:1})+T(TX-2,714,'Direction unknown',29.6,{c:c.ink,alert:1})+rowP(c),{say:'Radar controller, direction unknown.'}); }
+
+{ const c=DAY,l=R(c,{dash:(i,q,y,wd,a,b,s)=>i%2?(Math.abs(y(s*a)-y(s*b))<12?'':`<path d="${q}" fill="#000" stroke="${c.sys}" stroke-width="3" stroke-linejoin="round"/>`):`<path d="${q}" fill="${c.paint}"/>`});
+  frame('deaf-p','412x915','Bluetooth off',l.svg+car(X,YOU,c.ink)+speed('63',c)+BT(304,YOU-34,1.55,c.sys,c.ink)+
+   words([['Not hearing',38],['patrol cars',38,{lead:46}],['Bluetooth is off',28,{lead:34}],['Wi-Fi still works',28,{c:c.sub}]],c)+rowP(c),{say:'Bluetooth is off. Patrol cars are not heard. Wi-Fi still works.'}); }
+
+/* ---------- landscape: the road lies down ---------- */
+{ const c=DAY,A=290,l=road({h:1,x:A,you:265,end:790,back:58,c,g:46,gb:39,w:40});
+  frame('calm-l','915x412','Calm, landscape',l.svg+car(265,A,c.ink,{h:1,s:1.2})+NUM(50,240,'63','mph',156,32,{c:c.ink,uc:c.sub,ug:10})+T(57,85,'Listening',38,{c:c.ink})+T(58,352,'Highway 9 N',28,{c:c.sub})+railL(c,806,46,92,80,24),{say:'Listening. 63 miles per hour. Highway 9 North.'}); }
+{ const c=DAY,A=226,l=road({h:1,x:A,you:240,end:522,back:82,c}),s=stand(l,A,450,70,0,'patrol',c,{h:1,pad:10});
+  frame('alert-l','640x360','Several, muted, small',l.svg+car(240,A,c.ink,{h:1})+s.svg+stand(l,A,-1056,48,0,'camera',c,{h:1,open:1,col:c.ink,pad:12}).svg+
+   T(54,66,'Radar controller',36,{c:c.ink,alert:1})+`<g transform="translate(338 33)">${ICON.muted(c.ink)}</g>`+T(55,100,'Ahead, getting closer',26,{c:c.ink,alert:1})+
+   NUM(s.a-50,177,'~450','ft',76,26,{c:c.ink,alert:1})+NUM(54,190,'47','mph',52,24,{c:c.ink,uc:c.sub})+
+   T(54,288,'Flock camera',25,{c:c.ink,alert:1})+T(54,318,'Behind, 0.2 mi',25,{c:c.ink,alert:1})+T(520,318,'+3 more',25,{c:c.sub,a:'end'})+railL(c,536,36,92,76,24,{muted:1}),{say:'Muted. Radar controller, ahead, about 450 feet, getting closer. 4 more.'}); }
+alertP('night-p','Alert at night',NIGHT);
+/* THE MARK: an H read off the road. Left the broken lane line, right the unbroken edge line, across the lane line the yellow bar: something is here. */
+const MK=(w,h,o={})=>{ // 512 box; stems lean to one vanishing point
+  const VY=-1500, stem=(cx,ww,a,b)=>{const p=y=>{const t=(y-VY)/(452-VY);return [256+(cx-256)*t,ww/2*t];},[x0,h0]=p(a),[x1,h1]=p(b);return `M${r1(x0-h0)} ${a}H${r1(x0+h0)}L${r1(x1+h1)} ${b}H${r1(x1-h1)}Z`;};
+  const g=o.g||22,bh=o.bh||58,by=o.by||228,t=o.t||92,L=136,Rr=376,b2=o.two?by+bh+g+o.two:0;
+  const bar=y=>`<path d="M${L-t/2-26} ${y}H${Rr}V${y+bh}H${L-t/2-26}Z" fill="${h}"/>`;
+  return bar(by)+(b2?bar(b2):'')+`<path d="${stem(L,t,60,by-g)}${b2?stem(L,t,by+bh+g,b2-g):''}${stem(L,t,(b2||by)+bh+g,452)}${stem(Rr,t,60,452)}" fill="${w}"/>`;};
+const LAB='M0-100H23V-21H62V0H0Z M71 0L103-100H129L161 0H137L131-22H101L95 0ZM106-41H126L116-76Z M172-100H213Q242-100 242-74Q242-58 228-52Q246-46 246-27Q246 0 214 0H172ZM194-60H210Q219-60 219-70Q219-80 210-80H194ZM194-20H212Q223-20 223-31Q223-42 212-42H194Z';
+const tile=(id,x,y,s,shape,o={})=>{const bg=o.bg||(o.lab?'#FFC21A':'#14181A'),w=o.w||(o.lab?'#000':'#F4F6F5'),h=o.h||(o.lab?'#000':'#FFC21A'),k=(shape==='c'?.70:.82)*(o.lab?.74:1),dy=o.lab?-(shape==='c'?52:58):0;
+  return `<defs><clipPath id="${id}">${shape==='c'?'<circle cx="256" cy="256" r="256"/>':'<rect width="512" height="512" rx="116"/>'}</clipPath></defs><g transform="translate(${x} ${y}) scale(${s/512})"><g clip-path="url(#${id})"><rect width="512" height="512" fill="${bg}"/><g transform="translate(${256-256*k} ${256-256*k+dy}) scale(${k})">${MK(w,h)}</g>${o.lab?`<path transform="translate(${shape==='c'?165:150} ${shape==='c'?430:450}) scale(${shape==='c'?.74:.86})" d="${LAB}" fill-rule="evenodd" fill="${w}"/>`:''}</g></g>`;};
+const glyph=(x,y,c,lab)=>`<g transform="translate(${x} ${y}) scale(${24/512})">${MK(c,c,{g:30,bh:lab?52:70,by:lab?166:216,t:104,two:lab?30:0})}</g>`;
+{ const cap=(x,y,t,a='middle')=>T(x,y,t,14,{c:'#AFB5B8',a,w:500});
+  const cell=(x,y,f)=>`<rect x="${x}" y="${y}" width="88" height="140" rx="16" fill="${f}"/>`;
+  const row=(y,lab,n)=>tile('a'+n,40,y,140,'r',{lab})+tile('b'+n,204,y,140,'c',{lab})+
+    cell(376,y,'#23303C')+tile('c'+n,396,y+46,48,'c',{lab})+cell(476,y,'#E4E8EA')+tile('d'+n,496,y+46,48,'c',{lab})+
+    cell(576,y,'#1D2B22')+tile('e'+n,596,y+46,48,'c',{lab,bg:'#2E4A38',w:'#BFE6CB',h:'#BFE6CB'})+cell(676,y,'#000')+glyph(708,y+58,'#fff',lab);
+  const z=60,k=z*.70/392; // the mark is the H of the word: same cap height, same baseline
+  frame('icon','900x420','Icon and mark',`<rect width="900" height="420" fill="#0A0C0D"/>`+row(28,0,1)+row(184,1,2)+
+    `<g transform="translate(${r1(40-64*k)} ${r1(396-452*k)}) scale(${k.toFixed(4)})">${MK('#F4F6F5','#FFC21A',{t:106})}</g>`+T(40+r1(366*k)+5,396,'arkway',z,{c:'#F4F6F5',w:700,ls:-.6})+
+    cap(420,348,'dark home')+cap(520,348,'light home')+cap(620,348,'themed')+cap(720,348,'24 px')+cap(784,104,'Harkway','start')+cap(784,260,'Sentinel R8','start'),{opt:'data-parked data-nobars'}); }
+</script>
+<script src="../../kit/kit.js"></script>
+</body></html>

@@ -28,6 +28,34 @@ What this means for later phases:
 |---|---|---|---|---|
 | 1.1 | How to explore 12+ directions | All in Compose; all as static pictures; HTML at real phone size, then Compose for the finalists | **HTML, then Compose for finalists** | HTML makes wide exploration quick. Building the finalists in Compose proves that the type, the drawing cost and the layouts are real before the owner picks one. |
 
+## Phase 2: directions (in progress)
+
+**Done:** 16 directions drawn as nine real screens each, critiqued, revised, and scored by nine judges against today's app.
+Boards: `directions/explore/<slug>/board.png`. All votes, problems and grafts: `directions/explore/panel.json`. Redraw a page with `directions/kit/frames.mjs`.
+
+| Direction | In the cockpit lead | Average, 1-10 | Ranking points | Note |
+|---|---|---|---|---|
+| 07 Chronometer | yes | 6.88 | 28 | First with four judges. Accessibility is its weak side (4.5) |
+| 04 Night panel | yes | 6.72 | 18 | Strong calm screen |
+| 06 Horizon | yes | 6.71 | 25 | Strongest ownable idea. The enthusiast gave it 4.5 |
+| 01 Flight display | yes | 6.67 | 16 | No judge below 6.5 |
+| 05 Honest scope | yes | 6.64 | 17 | Best for safety and accessibility (8 and 8) |
+| 14 Road ahead | half | 6.46 | 9 | |
+| 08 Road studs | no | 6.32 | 12 | Best for the Play reviewer (8.5) |
+| 13 Road H | half | 6.24 | 16 | Strong brand (8), costly to build (4) |
+| 15 Contrarian | no | 6.16 | 9 | |
+| 10 Native, 03 Memo, 02 Annunciator | - | 5.89, 5.87, 5.76 | 0, 5, 15 | |
+| 11 Poster, 09 Road sign, 12 Tuning eye, 16 Warm object | no | 5.64 to 4.22 | 2, 8, 8, 1 | At least one judge named a fatal flaw in each |
+| Today's app (control) | - | 2.39 | 0 | |
+
+The panel calls none of them award level yet, so the finalists need another real round, not only more screens.
+
+**Not decided:** which four or five go to the owner. The lead has not reviewed the boards yet; the scores alone do not decide it.
+At least one finalist comes from outside the cockpit lead.
+
+**Next:** the lead reviews the boards and picks finalists with grafts; full screen sets and red-team rounds; hero screens in Compose;
+a comparison board; then the owner picks.
+
 ## Open: nothing below has been decided
 
 The brief needs a working value for each of these and marks it **[W]**, or leaves it to the designers. A recommendation in a
