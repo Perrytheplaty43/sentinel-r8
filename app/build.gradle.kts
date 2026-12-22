@@ -8,6 +8,15 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+/**
+ * Screen renders (app/src/test/.../screenshots, docs/design/discovery/rendering.md, tools/render.sh):
+ * `-Pscreenshots` renders PNGs, `-Pscreenshots=verify` compares with the ones already there. Without
+ * it those classes are left out and the unit tests run as they always did.
+ */
+val screenshots: String? = providers.gradleProperty("screenshots").orNull?.lowercase()?.ifEmpty { "record" }
+    ?.let { if (it == "true") "record" else it }
+    ?.also { require(it in setOf("record", "verify", "compare")) { "-Pscreenshots is record, verify or compare, not $it" } }
+
 /** local.properties (never committed): machine paths and keys. */
 val localProps = Properties().apply {
     rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
@@ -139,7 +148,28 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
-        unitTests.all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4) }
+        // Robolectric (screen renders only) reads the app's resources and manifest.
+        unitTests.isIncludeAndroidResources = screenshots != null
+        unitTests.all { test ->
+            if (screenshots == null) {
+                test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
+                test.exclude("**/screenshots/**")
+            } else {
+                val flavor = if (test.name.contains("Play")) "play" else "lab"
+                test.maxParallelForks = providers.gradleProperty("renderForks").orNull?.toInt() ?: 2
+                test.maxHeapSize = "2g"
+                test.include("**/screenshots/**")
+                test.systemProperty("roborazzi.test.$screenshots", "true")
+                test.systemProperty("robolectric.graphicsMode", "NATIVE")
+                test.systemProperty("render.dir", layout.buildDirectory.dir("outputs/roborazzi/$flavor").get().asFile.path)
+                listOf("shots", "matrix", "frames").forEach { key ->
+                    providers.gradleProperty(key).orNull?.let { test.systemProperty("render.$key", it) }
+                }
+                // The PNGs are the point: never skip a render because nothing changed.
+                test.outputs.upToDateWhen { false }
+                test.outputs.cacheIf { false }
+            }
+        }
     }
 
     sourceSets {
@@ -186,4 +216,10 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     // Real SQLite for the Room migration test (Room's own compiler already pulls this version).
     testImplementation("org.xerial:sqlite-jdbc:3.41.2.2")
+
+    // Screen renders on the JVM (-Pscreenshots). Test classpath only: nothing here reaches the app.
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.16.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.60.0")
 }

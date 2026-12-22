@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.service.SentinelServiceController
 import com.sentinelr8.ui.hud.GlanceableFontScale
 import com.sentinelr8.ui.hud.HudScreen
@@ -73,7 +75,7 @@ import com.sentinelr8.ui.theme.SentinelTheme
 import com.sentinelr8.ui.display.displayCare
 import com.sentinelr8.ui.display.rememberDisplayCare
 
-private enum class SentinelTab(val label: String, val icon: ImageVector) {
+internal enum class SentinelTab(val label: String, val icon: ImageVector) {
     HUD("HUD", Icons.Rounded.Radar),
     MAP("Map", Icons.Rounded.Map),
     LOGS("Logs", Icons.Rounded.History),
@@ -174,15 +176,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** [hudStates] and [initialTab] are given only by the screen renders in the test sources. */
 @Composable
-private fun SentinelRootApp(
+internal fun SentinelRootApp(
     onKeepScreenOnChanged: (Boolean) -> Unit,
-    onWindowBrightness: (Float) -> Unit = {}
+    onWindowBrightness: (Float) -> Unit = {},
+    hudStates: State<SentinelHudState> = SentinelServiceController.hudState.collectAsStateWithLifecycle(),
+    initialTab: SentinelTab = SentinelTab.HUD
 ) {
     val context = LocalContext.current
-    val hudState by SentinelServiceController.hudState.collectAsStateWithLifecycle()
+    val hudState by hudStates
     // Saveable: rotating a dash-mounted phone must not throw the driver back to the HUD tab.
-    var selectedTab by rememberSaveable { mutableStateOf(SentinelTab.HUD) }
+    var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
     // Saveable: a rotation while the system permission dialog is up recreates this composition,
     // and the result is then delivered to the new launcher. Losing these flags meant START silently
     // did nothing after the driver granted the permission.

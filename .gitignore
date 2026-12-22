@@ -42,3 +42,6 @@ fastlane/Preview.html
 # Audit notes with local paths (public repo: never commit)
 docs/play-launch/audit-findings.md
 docs/play-launch/PRESUBMIT-REVIEW.md
+
+# Contact sheets of the UI before the redesign: 26 MB, kept on disk only
+docs/design/discovery/current/
