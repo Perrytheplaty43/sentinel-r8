@@ -41,15 +41,13 @@ data class SabreFetchBatch(
  * The open SABRE v1.2 broadcast protocol (https://sabre-landing.pages.dev/tech), host side.
  *
  * Every message is a broadcast whose `data` string extra is JSON; unknown fields are ignored by
- * both sides. Sentinel R8 only builds requests and parses replies: it never talks to any crowd
+ * both sides. The app only builds requests and parses replies: it never talks to any crowd
  * service itself, the user's installed plugin does.
  */
 object SabreProtocol {
     const val PROTOCOL_VERSION = 1
     const val ACTION_HANDSHAKE = "app.sabre.HANDSHAKE"
     const val PLUGIN_PACKAGE_PREFIX = "app.sabre."
-    /** The plugin id Highway Radar looks for; preferred when several plugins are installed. */
-    const val PREFERRED_PLUGIN_PACKAGE = "app.sabre.wzsabre"
     const val EXTRA_DATA = "data"
 
     /**

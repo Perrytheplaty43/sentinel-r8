@@ -1684,7 +1684,7 @@ private fun QuickControlsRow(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.LocalPolice,
-                    contentDescription = "Crowd / SABRE: ${hudState.crowdStatus}",
+                    contentDescription = (if (Edition.EXPECTS_CROWD_PLUGIN) "Crowd / SABRE: " else "Crowd reports: ") + hudState.crowdStatus,
                     tint = if (crowdOn) crowdColor else SentinelColors.TextMuted,
                     modifier = Modifier.size(16.dp)
                 )

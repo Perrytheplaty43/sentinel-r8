@@ -18,12 +18,15 @@ data class VoiceStyle(val verbosity: VoiceVerbosity = VoiceVerbosity.FULL, val m
 
 /** The sentence Setup > Voice > PREVIEW says, built by the real callout code. */
 object VoicePreview {
+    /** An alert this edition can really give. */
+    val LABEL = if (com.sentinelr8.Edition.TRACKS_CARRIED_DEVICES) "Axon body camera" else "Patrol car router"
+
     fun phrase(style: VoiceStyle): String = SentinelAudioEngine.buildSpokenCallout(
         com.sentinelr8.domain.model.DetectedThreat(
             id = "preview",
             macOrId = "preview",
-            displayName = "Axon body camera",
-            vendor = "Axon",
+            displayName = LABEL,
+            vendor = "",
             category = com.sentinelr8.domain.model.ThreatCategory.MOBILE_PATROL_BLE,
             confidence = com.sentinelr8.domain.model.ConfidenceLevel.HIGH,
             source = com.sentinelr8.domain.model.SignalSource.BLE,
@@ -33,7 +36,7 @@ object VoicePreview {
             trend = com.sentinelr8.domain.model.ApproachTrend.APPROACHING,
             firstSeenMs = 0L,
             lastSeenMs = 0L,
-            spokenLabel = "Axon body camera",
+            spokenLabel = LABEL,
             direction = com.sentinelr8.domain.model.DirectionEstimate(
                 relative = com.sentinelr8.domain.model.RelativeDirection.AHEAD,
                 source = com.sentinelr8.domain.model.DirectionSource.KINEMATIC_RF,

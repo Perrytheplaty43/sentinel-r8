@@ -47,7 +47,9 @@ data class CrowdPollResult(
 class SabreCrowdClient(
     private val transport: SabreTransport,
     private val hostPackage: String,
-    private val hostName: String = "${Edition.APP_NAME}",
+    private val hostName: String = Edition.APP_NAME,
+    /** Shown instead of the plugin's own name (which can name other companies); null = its own name. */
+    private val pluginLabel: String? = null,
     /** A per-run random prefix, so nothing else can guess (and spoof) the reply actions. */
     responseActionPrefix: String = "$hostPackage.sabre.${UUID.randomUUID().toString().take(8)}",
     private val handshakeTimeoutMs: Long = HANDSHAKE_TIMEOUT_MS,
@@ -123,10 +125,10 @@ class SabreCrowdClient(
             is HandshakeOutcome.Connected -> hs.info
             is HandshakeOutcome.NoPlugin -> {
                 cache = RawCache(emptyList(), 0L)
-                return CrowdPollResult(emptyList(), "No SABRE plugin installed", CrowdLinkState.NO_PLUGIN)
+                return CrowdPollResult(emptyList(), if (pluginLabel == null) "No SABRE plugin installed" else "None installed", CrowdLinkState.NO_PLUGIN)
             }
             is HandshakeOutcome.NoAnswer -> return cached(
-                "No answer from ${hs.packageName} · allow ${Edition.APP_NAME} in the plugin",
+                "No answer from ${pluginLabel ?: hs.packageName} · allow ${Edition.APP_NAME} in the plugin",
                 CrowdLinkState.AWAITING_APPROVAL
             )
         }
@@ -148,7 +150,7 @@ class SabreCrowdClient(
         val sent = transport.sendToPlugin(target, info.requestAction, request)
         val completed = if (sent) withTimeoutOrNull(fetchTimeoutMs) { collector.done.await() } else null
         synchronized(lock) { if (pendingFetch === collector) pendingFetch = null }
-        val label = shortName(info.name)
+        val label = pluginLabel ?: shortName(info.name)
 
         if (completed == null) {
             val partial = collector.snapshot()

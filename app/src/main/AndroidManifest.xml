@@ -39,7 +39,6 @@
         <intent>
             <action android:name="app.sabre.HANDSHAKE" />
         </intent>
-        <package android:name="app.sabre.wzsabre" />
     </queries>
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />

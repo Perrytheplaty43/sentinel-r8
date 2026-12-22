@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.crowd
 
+import com.sentinelr8.Edition
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -41,11 +42,12 @@ class AndroidSabreTransport(
             .filter { it.packageName.startsWith(SabreProtocol.PLUGIN_PACKAGE_PREFIX) && it.exported }
             .map { SabrePluginEndpoint(it.packageName, it.name) }
             .distinctBy { it.packageName }
-            .sortedBy { if (it.packageName == SabreProtocol.PREFERRED_PLUGIN_PACKAGE) 0 else 1 }
+            .sortedBy { if (it.packageName == Edition.PREFERRED_CROWD_PLUGIN) 0 else 1 }
         if (found.isNotEmpty()) return found
 
         // A plugin that does not declare the handshake filter: the spec's default receiver name.
-        val pkg = SabreProtocol.PREFERRED_PLUGIN_PACKAGE
+        val pkg = Edition.PREFERRED_CROWD_PLUGIN
+        if (pkg.isEmpty()) return emptyList()
         val installed = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))

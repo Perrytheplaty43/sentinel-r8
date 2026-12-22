@@ -66,7 +66,7 @@ class ReadinessCheckTest {
             "${Edition.SHORT_NAME} armed, but no GPS yet, R8 not connected, and crowd reports offline.",
             ReadinessCheck.summaryPhrase(three)
         )
-        assertEquals("SABRE not installed", three.missing.first { it.part == ReadinessPart.CROWD }.problem)
+        assertEquals("${com.sentinelr8.Edition.CROWD_PLUGIN} not installed", three.missing.first { it.part == ReadinessPart.CROWD }.problem)
     }
 
     @Test

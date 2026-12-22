@@ -96,13 +96,17 @@ class HudStatusTextTest {
 
     @Test
     fun crowdChipNeverLooksHealthyUnlessThePluginAnswers() {
-        assertEquals(PillState("SABRE OFF", PillLevel.OFF), HudStatusText.crowdChip(enabled = false, state = CrowdLinkState.OK))
-        assertEquals(PillState("SABRE", PillLevel.OFF), HudStatusText.crowdChip(true, CrowdLinkState.OFF))
-        assertEquals(PillState("SABRE OK", PillLevel.OK), HudStatusText.crowdChip(true, CrowdLinkState.OK))
-        assertEquals(PillState("NO SABRE", PillLevel.ERROR), HudStatusText.crowdChip(true, CrowdLinkState.NO_PLUGIN))
-        assertEquals(PillState("SABRE ?", PillLevel.PENDING), HudStatusText.crowdChip(true, CrowdLinkState.AWAITING_APPROVAL))
-        assertEquals(PillState("SABRE !", PillLevel.PENDING), HudStatusText.crowdChip(true, CrowdLinkState.ERROR))
-        assertEquals(PillLevel.PENDING, HudStatusText.crowdChip(true, CrowdLinkState.CONNECTING).level)
+        fun chip(on: Boolean, state: CrowdLinkState) = HudStatusText.crowdChip(on, state, label = "SABRE", pluginExpected = true)
+        assertEquals(PillState("SABRE OFF", PillLevel.OFF), chip(false, CrowdLinkState.OK))
+        assertEquals(PillState("SABRE", PillLevel.OFF), chip(true, CrowdLinkState.OFF))
+        assertEquals(PillState("SABRE OK", PillLevel.OK), chip(true, CrowdLinkState.OK))
+        assertEquals(PillState("NO SABRE", PillLevel.ERROR), chip(true, CrowdLinkState.NO_PLUGIN))
+        assertEquals(PillState("SABRE ?", PillLevel.PENDING), chip(true, CrowdLinkState.AWAITING_APPROVAL))
+        assertEquals(PillState("SABRE !", PillLevel.PENDING), chip(true, CrowdLinkState.ERROR))
+        assertEquals(PillLevel.PENDING, chip(true, CrowdLinkState.CONNECTING).level)
+        // Where no plugin is expected, not having one is not an error.
+        assertEquals(PillState("NO PLUG-IN", PillLevel.OFF),
+            HudStatusText.crowdChip(true, CrowdLinkState.NO_PLUGIN, label = "CROWD", pluginExpected = false))
     }
 
     @Test

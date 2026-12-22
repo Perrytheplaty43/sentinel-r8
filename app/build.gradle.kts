@@ -27,6 +27,15 @@ val uploadKeystore: Properties? = localValue("play.keystoreProperties", "PLAY_KE
     ?.also { require(it.isFile) { "play.keystoreProperties points at a missing file: $it" } }
     ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
 
+/** Map tiles of the play flavor (https://client.stadiamaps.com). Without it the map stays empty. */
+val stadiaKey: String? = localValue("stadia.apiKey", "STADIA_API_KEY")
+    ?.also { require(it.all { c -> c.isLetterOrDigit() || c == '-' }) { "stadia.apiKey has unexpected characters" } }
+if (stadiaKey == null) {
+    gradle.taskGraph.whenReady {
+        if (hasTask(":app:bundlePlayRelease")) logger.warn("w: no stadia.apiKey in local.properties: this bundle has no map. Do not upload it.")
+    }
+}
+
 // versionCode = major * 1,000,000 + minor * 10,000 + patch * 100 + build. Every Play upload uses up
 // a code, on every track: raise APP_BUILD (0-99) for each upload of the same APP_VERSION.
 val appVersion = providers.gradleProperty("APP_VERSION").get()
@@ -74,6 +83,9 @@ android {
             // docs/privacy-policy.md, published by GitHub Pages from docs/.
             val policyUrl = if (playEdition) "https://perrytheplaty43.github.io/sentinel-r8/privacy-policy.html" else ""
             buildConfigField("String", "PRIVACY_POLICY_URL", "\"$policyUrl\"")
+            buildConfigField("String", "STADIA_API_KEY", "\"${stadiaKey.takeIf { playEdition }.orEmpty()}\"")
+            val plugin = if (playEdition) "" else "app.sabre.wzsabre"
+            buildConfigField("String", "PREFERRED_CROWD_PLUGIN", "\"$plugin\"")
         }
         // The developer's own build: the id, name and behaviour installed on the phone today.
         create("lab") {

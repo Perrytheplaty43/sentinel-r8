@@ -8,15 +8,15 @@ import org.junit.Test
 class VoiceStyleTest {
     @Test
     fun defaultWordingIsUnchanged() {
-        assertEquals("Axon body camera ahead, about 450 feet", VoicePreview.phrase(VoiceStyle.DEFAULT))
+        assertEquals("${VoicePreview.LABEL} ahead, about 450 feet", VoicePreview.phrase(VoiceStyle.DEFAULT))
         assertEquals(VoiceStyle.DEFAULT, VoiceStyle.of(SentinelSettings()))
     }
 
     @Test
     fun briefMetricAndNameOnly() {
-        assertEquals("Axon body camera ahead", VoicePreview.phrase(VoiceStyle(VoiceVerbosity.BRIEF)))
-        assertEquals("Axon body camera ahead, about 125 meters", VoicePreview.phrase(VoiceStyle(metric = true)))
-        assertEquals("Axon body camera", VoicePreview.phrase(VoiceStyle(VoiceVerbosity.NAME_ONLY)))
+        assertEquals("${VoicePreview.LABEL} ahead", VoicePreview.phrase(VoiceStyle(VoiceVerbosity.BRIEF)))
+        assertEquals("${VoicePreview.LABEL} ahead, about 125 meters", VoicePreview.phrase(VoiceStyle(metric = true)))
+        assertEquals("${VoicePreview.LABEL}", VoicePreview.phrase(VoiceStyle(VoiceVerbosity.NAME_ONLY)))
     }
 
     @Test

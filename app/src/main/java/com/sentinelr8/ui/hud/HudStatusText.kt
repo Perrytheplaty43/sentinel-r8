@@ -1,5 +1,6 @@
 package com.sentinelr8.ui.hud
 
+import com.sentinelr8.Edition
 import com.sentinelr8.domain.model.CrowdLinkState
 import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.DirectionSource
@@ -50,15 +51,20 @@ object HudStatusText {
     }
 
     /** Crowd / SABRE quick toggle: the chip must not look healthy unless the plugin is answering. */
-    fun crowdChip(enabled: Boolean, state: CrowdLinkState): PillState = when {
-        !enabled -> PillState("SABRE OFF", PillLevel.OFF)
+    fun crowdChip(
+        enabled: Boolean,
+        state: CrowdLinkState,
+        label: String = Edition.CROWD_LABEL,
+        pluginExpected: Boolean = Edition.EXPECTS_CROWD_PLUGIN
+    ): PillState = when {
+        !enabled -> PillState("$label OFF", PillLevel.OFF)
         // Enabled but the scanner is idle: grey, without claiming crowd alerts are off.
-        state == CrowdLinkState.OFF -> PillState("SABRE", PillLevel.OFF)
-        state == CrowdLinkState.OK -> PillState("SABRE OK", PillLevel.OK)
-        state == CrowdLinkState.NO_PLUGIN -> PillState("NO SABRE", PillLevel.ERROR)
-        state == CrowdLinkState.AWAITING_APPROVAL -> PillState("SABRE ?", PillLevel.PENDING)
-        state == CrowdLinkState.ERROR -> PillState("SABRE !", PillLevel.PENDING)
-        else -> PillState("SABRE …", PillLevel.PENDING)
+        state == CrowdLinkState.OFF -> PillState(label, PillLevel.OFF)
+        state == CrowdLinkState.OK -> PillState("$label OK", PillLevel.OK)
+        state == CrowdLinkState.NO_PLUGIN -> if (pluginExpected) PillState("NO $label", PillLevel.ERROR) else PillState("NO PLUG-IN", PillLevel.OFF)
+        state == CrowdLinkState.AWAITING_APPROVAL -> PillState("$label ?", PillLevel.PENDING)
+        state == CrowdLinkState.ERROR -> PillState("$label !", PillLevel.PENDING)
+        else -> PillState("$label …", PillLevel.PENDING)
     }
 
     /**

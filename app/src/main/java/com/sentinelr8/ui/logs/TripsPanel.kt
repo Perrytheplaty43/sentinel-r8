@@ -56,7 +56,7 @@ fun TripsPanel(onShowOnMap: () -> Unit, modifier: Modifier = Modifier) {
     if (trips.isEmpty() && hotspots.isEmpty()) {
         Text(
             if (settings.tripRecorderEnabled) "No trips yet. A trip is recorded each time scanning runs with GPS."
-            else "Trips are off. Turn on Trip Recorder in Setup > Audio & R8 Filtering to keep a summary of each drive.",
+            else "Trips are off. Turn on Trip Recorder in Setup > Drive History to keep a summary of each drive.",
             style = SentinelTextStyles.TelemetryMonoSmall,
             color = SentinelColors.TextMuted,
             modifier = modifier.padding(8.dp)

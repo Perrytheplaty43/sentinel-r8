@@ -5,6 +5,7 @@ import com.sentinelr8.data.SentinelRepository
 import com.sentinelr8.service.QuickStatus
 import com.sentinelr8.service.SentinelServiceController
 import com.sentinelr8.service.SentinelWidgetProvider
+import com.sentinelr8.ui.map.MapTiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,7 +35,7 @@ class SentinelApp : Application() {
         val osmConfig = Configuration.getInstance()
         osmConfig.userAgentValue = Edition.USER_AGENT
         osmConfig.osmdroidBasePath = filesDir
-        // filesDir, not cacheDir: the system may purge cacheDir, which defeats offline map use.
+        // filesDir, not cacheDir: the system may purge cacheDir, and every tile would be fetched again.
         osmConfig.osmdroidTileCache = filesDir.resolve("osmdroid/tiles")
         // Keep osmdroid's in-memory tile cache small: the map is a secondary screen, and the
         // scanner (plus the SABRE plugin) must survive alongside a navigation app.
@@ -43,6 +44,7 @@ class SentinelApp : Application() {
         // by the system): trim to 160 MB once it passes 200 MB.
         osmConfig.tileFileSystemCacheMaxBytes = 200L shl 20
         osmConfig.tileFileSystemCacheTrimBytes = 160L shl 20
+        appScope.launch(Dispatchers.IO) { MapTiles.deleteExpired() }
     }
 
     /**

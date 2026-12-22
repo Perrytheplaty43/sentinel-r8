@@ -66,6 +66,21 @@ object Edition {
     /** Scanning always ends after this long without driving; 0 = only when the driver asked for it. */
     val IDLE_STOP_MINUTES: Int = if (PLAY) 30 else 0
 
+    /**
+     * Stadia Maps tiles with this build's key instead of the OpenStreetMap server, whose tile policy
+     * is not meant for an app with many users.
+     */
+    const val USES_STADIA_TILES: Boolean = PLAY
+    const val STADIA_API_KEY: String = BuildConfig.STADIA_API_KEY
+
+    /** Crowd reports on the HUD pill, and the plugin in running text. */
+    val CROWD_LABEL: String = if (PLAY) "CROWD" else "SABRE"
+    val CROWD_PLUGIN: String = if (PLAY) "crowd plug-in" else "SABRE"
+    /** Package looked for first among crowd plugins; empty = none is preferred. */
+    const val PREFERRED_CROWD_PLUGIN: String = BuildConfig.PREFERRED_CROWD_PLUGIN
+    /** Not having a crowd plugin is an error only where one is expected. */
+    const val EXPECTS_CROWD_PLUGIN: Boolean = !PLAY
+
     /** Privacy policy page; empty when the edition has none. */
     const val PRIVACY_POLICY_URL: String = BuildConfig.PRIVACY_POLICY_URL
 

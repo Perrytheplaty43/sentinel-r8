@@ -529,7 +529,7 @@ fun SettingsAndSignaturesScreen(
 
                 SettingSwitchRow(
                     title = "Spoken Readiness Check",
-                    subtitle = "A few seconds after START: \"${Edition.SHORT_NAME} ready\", or what is missing (no GPS yet, R8 not " +
+                    subtitle = "A few seconds after START: \"${Edition.SHORT_NAME} ready\", or what is missing (no GPS yet, ${if (Edition.HAS_R8_BRIDGE) "R8" else "Wi-Fi"} not " +
                         "connected...). Then once when each missing part comes up. Never talks over an alert.",
                     checked = settings.readinessVoiceEnabled,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(readinessVoiceEnabled = v) } }
@@ -631,7 +631,7 @@ fun SettingsAndSignaturesScreen(
 
         // 3. Crowd / SABRE police reports
         item {
-            SectionCard(title = "CROWD / SABRE ALERTS") {
+            SectionCard(title = if (Edition.EXPECTS_CROWD_PLUGIN) "CROWD / SABRE ALERTS" else "CROWD REPORTS") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -649,7 +649,13 @@ fun SettingsAndSignaturesScreen(
                             color = SentinelColors.CrowdBlue
                         )
                         Text(
-                            text = "Uses your installed SABRE plugin (e.g. SABRE Plus). ${Edition.APP_NAME} only speaks the open SABRE protocol; the plugin chooses the crowd source.",
+                            text = if (Edition.EXPECTS_CROWD_PLUGIN) {
+                                "Uses your installed SABRE plugin (e.g. SABRE Plus). ${Edition.APP_NAME} only speaks the open SABRE protocol; the plugin chooses the crowd source."
+                            } else {
+                                "Optional. Works with a compatible SABRE crowd-report plug-in that you install separately. While " +
+                                    "this is on, the plug-in gets your precise location every 30 seconds during a scan; its " +
+                                    "own privacy terms apply. ${Edition.APP_NAME} has no crowd service of its own."
+                            },
                             style = SentinelTextStyles.TelemetryMonoSmall,
                             color = SentinelColors.TextMuted
                         )
@@ -1296,7 +1302,7 @@ private fun DisplaySection(
         )
         SettingSwitchRow(
             title = "Alert Brightness Boost",
-            subtitle = "A strong alert (high confidence, or any R8 alert) turns the screen to full brightness until " +
+            subtitle = "A strong alert (high confidence${if (Edition.HAS_R8_BRIDGE) ", or any R8 alert" else ""}) turns the screen to full brightness until " +
                 "10 s after it clears. At night it only lifts the night dimming.",
             checked = settings.alertBrightnessBoost,
             onCheckedChange = { on -> onUpdateSettings { it.copy(alertBrightnessBoost = on) } }
@@ -2075,7 +2081,7 @@ private fun HistorySection(
         SettingSwitchRow(
             title = "Trip Recorder",
             subtitle = "Each scanning session becomes a trip: a light GPS trail (about one point per 50 m) and a " +
-                "summary in Logs > TRIPS (time, distance, patrol units, ALPR, R8 alerts). Kept 90 days on this phone.",
+                "summary in Logs > TRIPS (time, distance, patrol units, ALPR${if (Edition.HAS_R8_BRIDGE) ", R8 alerts" else ""}). Kept 90 days on this phone.",
             checked = settings.tripRecorderEnabled,
             onCheckedChange = { v -> onUpdateSettings { it.copy(tripRecorderEnabled = v) } }
         )
@@ -2117,7 +2123,7 @@ private fun HistorySection(
         )
         SettingSwitchRow(
             title = "Remember Police Reports",
-            subtitle = "Keeps the SABRE reports the plugin delivered (place, time, type) on this phone for 90 days, " +
+            subtitle = "Keeps the police reports your crowd plug-in delivered (place, time, type) on this phone for 90 days, " +
                 "for the history map and trip summaries. Check that this fits your plugin's terms.",
             checked = settings.crowdReportMemoryEnabled,
             onCheckedChange = { v -> onUpdateSettings { it.copy(crowdReportMemoryEnabled = v) } }
@@ -2261,6 +2267,8 @@ private fun AboutAndPrivacySection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
+    var showLicenses by remember { mutableStateOf(false) }
+    if (showLicenses) LicensesDialog(onDismiss = { showLicenses = false })
     if (confirmDelete) {
         ConfirmDeleteDialog(
             title = "Delete All Location Data?",
@@ -2287,6 +2295,11 @@ private fun AboutAndPrivacySection() {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(10.dp)
         ) { Text("PRIVACY POLICY", style = SentinelTextStyles.PillLabel, color = SentinelColors.TextPrimary) }
+        OutlinedButton(
+            onClick = { showLicenses = true },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp)
+        ) { Text("DATA SOURCES & LICENSES", style = SentinelTextStyles.PillLabel, color = SentinelColors.TextPrimary) }
         OutlinedButton(
             onClick = { confirmDelete = true },
             modifier = Modifier.fillMaxWidth(),

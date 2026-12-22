@@ -1,4 +1,4 @@
-# Sentinel R8 bundled US law-enforcement aircraft catalog (built 2026-12-16).
+# US law-enforcement aircraft catalog (built 2026-12-16).
 # Sources: sdr-enthusiasts/plane-alert-db (https://github.com/sdr-enthusiasts/plane-alert-db),
 #   (C) SDR-Enthusiasts, Ramon F. Kolb (kx1t) and contributors, Open Database License (ODbL) 1.0;
 #   rows tagged 'FAA registry' come from the FAA Releasable Aircraft Registry (US public domain).

@@ -1,5 +1,8 @@
 package com.sentinelr8.ui.map
 
+import androidx.compose.ui.unit.sp
+import com.sentinelr8.openWebPage
+import com.sentinelr8.Edition
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -72,7 +75,6 @@ import com.sentinelr8.ui.hud.HudStatusText
 import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
 import com.sentinelr8.ui.theme.accentColor
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
@@ -169,10 +171,10 @@ fun RadarMapScreen(
 
     val mapView = remember {
         MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            overlayManager.tilesOverlay.setColorFilter(createDarkOledTileFilter())
+            setTileSource(MapTiles.source())
+            if (MapTiles.needsDarkFilter) overlayManager.tilesOverlay.setColorFilter(createDarkOledTileFilter())
             setMultiTouchControls(true)
-            setUseDataConnection(true)
+            setUseDataConnection(MapTiles.isConfigured)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             val initLoc = fallbackLocation
             if (camera.isSet) {
@@ -351,7 +353,7 @@ fun RadarMapScreen(
                     selected = true,
                     color = SentinelColors.PatrolCrimson,
                     onClick = {
-                        val kinds = listOf<HeatKind?>(null) + HeatKind.entries
+                        val kinds = listOf<HeatKind?>(null) + HeatKind.entries.filter { it != HeatKind.R8 || Edition.HAS_R8_BRIDGE }
                         historyKind = kinds[(kinds.indexOf(historyKind) + 1) % kinds.size]
                     }
                 )
@@ -378,14 +380,14 @@ fun RadarMapScreen(
             )
             // No "save area offline": osmdroid marks the OSM tile server no-bulk (its CacheManager
             // threw on a background thread and killed the app, scanner included), and OSM's tile
-            // policy forbids prefetching. Tiles already viewed stay in the on-disk cache offline.
+            // policy forbids prefetching.
         }
 
         // Bottom-left GPS / crowd telemetry badge
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 14.dp, end = 14.dp, bottom = 30.dp),
+                .padding(start = 14.dp, end = 14.dp, bottom = if (Edition.USES_STADIA_TILES) 40.dp else 30.dp),
             shape = RoundedCornerShape(10.dp),
             color = SentinelColors.SurfaceDark.copy(alpha = 0.9f),
             border = BorderStroke(1.dp, SentinelColors.BorderSubtle)
@@ -404,10 +406,40 @@ fun RadarMapScreen(
                     color = SentinelColors.TextPrimary
                 )
                 Text(
-                    text = "${hudState.speedMph.roundToInt()} MPH • SABRE: ${hudState.crowdStatus}",
+                    text = "${hudState.speedMph.roundToInt()} MPH • ${Edition.CROWD_LABEL}: ${hudState.crowdStatus}",
                     style = SentinelTextStyles.PillLabel,
                     color = SentinelColors.TextMuted
                 )
+            }
+        }
+
+        if (!MapTiles.isConfigured) {
+            Text(
+                "This build has no map key: alerts are drawn without a map.",
+                style = SentinelTextStyles.TelemetryMonoSmall,
+                color = SentinelColors.TextMuted,
+                modifier = Modifier.align(Alignment.Center).padding(24.dp)
+            )
+        }
+        if (Edition.USES_STADIA_TILES) {
+            // Nothing may cover this line: the badge above it and the button beside it leave it room.
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 8.dp, end = 70.dp)
+                    .horizontalScroll(rememberScrollState())
+            ) {
+                MapAttribution.PARTS.forEach { (label, url) ->
+                    Text(
+                        text = label,
+                        style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                        color = SentinelColors.TextSecondary,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clickable(onClickLabel = "Open website") { openWebPage(context, url) }
+                            .padding(horizontal = 4.dp, vertical = 8.dp)
+                    )
+                }
             }
         }
 
@@ -512,8 +544,8 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
         mapView.overlays.add(lockoutLayer)
         mapView.overlays.add(sightingLayer)
         mapView.overlays.add(liveLayer)
-        // Attribution required by OpenStreetMap / CARTO tile terms.
-        mapView.overlays.add(CopyrightOverlay(context).apply {
+        // Attribution required by the tile terms; Stadia's is the tappable line of its own below the badge.
+        if (!Edition.USES_STADIA_TILES) mapView.overlays.add(CopyrightOverlay(context).apply {
             setTextColor(AndroidColor.argb(170, 200, 200, 200))
         })
     }

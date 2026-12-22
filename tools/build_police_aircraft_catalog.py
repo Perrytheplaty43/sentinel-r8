@@ -227,7 +227,7 @@ with open(master_path, encoding="utf-8-sig", errors="replace", newline="") as f:
         faa_added += 1
 
 with open(out_path, "w", encoding="utf-8", newline="\n") as f:
-    f.write("# Sentinel R8 bundled US law-enforcement aircraft catalog (built %s).\n" % date.today().isoformat())
+    f.write("# US law-enforcement aircraft catalog (built %s).\n" % date.today().isoformat())
     f.write("# Sources: sdr-enthusiasts/plane-alert-db (https://github.com/sdr-enthusiasts/plane-alert-db),\n")
     f.write("#   (C) SDR-Enthusiasts, Ramon F. Kolb (kx1t) and contributors, Open Database License (ODbL) 1.0;\n")
     f.write("#   rows tagged 'FAA registry' come from the FAA Releasable Aircraft Registry (US public domain).\n")

@@ -936,13 +936,13 @@ object SentinelServiceController {
         val (crowdOnLat, crowdOnLon) = at(8.0, 2092.0)
         val crowdOnRoute = DetectedThreat(
             id = "TEST:CROWD_ON_ROUTE", macOrId = "TEST:CROWD:ON",
-            displayName = "Police Hiding · I-405 N (TEST)", vendor = "SABRE",
+            displayName = "Police Hiding · ${if (Edition.TRACKS_CARRIED_DEVICES) "I-405 N" else "US-50 E"} (TEST)", vendor = Edition.CROWD_LABEL,
             category = ThreatCategory.CROWD_POLICE, confidence = ConfidenceLevel.HIGH,
             source = SignalSource.CROWD, rawRssi = -60, smoothedRssi = -60.0, signalBars = 6,
             trend = ApproachTrend.APPROACHING, firstSeenMs = now, lastSeenMs = now,
             latitude = crowdOnLat, longitude = crowdOnLon, distanceMeters = 2092.0,
             bearingDegrees = (heading + 8.0 + 360.0) % 360.0,
-            subtype = "Police Hiding", matchEvidence = "SABRE TEST", spokenLabel = "Police hiding ahead",
+            subtype = "Police Hiding", matchEvidence = "${Edition.CROWD_LABEL} TEST", spokenLabel = "Police hiding ahead",
             direction = DirectionEstimate(
                 relative = RelativeDirection.AHEAD, source = DirectionSource.EXACT_GPS,
                 relativeBearingDeg = 8.0, angularUncertaintyDeg = 10.0, confidence = 0.9f
@@ -954,13 +954,13 @@ object SentinelServiceController {
         val (crowdOffLat, crowdOffLon) = at(70.0, 3862.0)
         val crowdOffRoute = DetectedThreat(
             id = "TEST:CROWD_OFF_ROUTE", macOrId = "TEST:CROWD:OFF",
-            displayName = "Police Visible · NE 116th St (TEST)", vendor = "SABRE",
+            displayName = "Police Visible · ${if (Edition.TRACKS_CARRIED_DEVICES) "NE 116th St" else "Main St"} (TEST)", vendor = Edition.CROWD_LABEL,
             category = ThreatCategory.CROWD_POLICE, confidence = ConfidenceLevel.MEDIUM,
             source = SignalSource.CROWD, rawRssi = -80, smoothedRssi = -80.0, signalBars = 3,
             trend = ApproachTrend.STEADY, firstSeenMs = now, lastSeenMs = now,
             latitude = crowdOffLat, longitude = crowdOffLon, distanceMeters = 3862.0,
             bearingDegrees = (heading + 70.0 + 360.0) % 360.0,
-            isMuted = true, subtype = "Police Visible", matchEvidence = "SABRE TEST",
+            isMuted = true, subtype = "Police Visible", matchEvidence = "${Edition.CROWD_LABEL} TEST",
             spokenLabel = "Police visible",
             direction = DirectionEstimate(
                 relative = RelativeDirection.AHEAD_RIGHT, source = DirectionSource.EXACT_GPS,
@@ -973,7 +973,7 @@ object SentinelServiceController {
         val (airLat, airLon) = at(315.0, 5150.0)
         val aircraft = DetectedThreat(
             id = "TEST:AIRCRAFT_N306WS", macOrId = "ADSB:TESTN306WS",
-            displayName = "WSP Cessna 206 (TEST)", vendor = "Washington State Patrol",
+            displayName = "${if (Edition.TRACKS_CARRIED_DEVICES) "WSP" else "State Patrol"} Cessna 206 (TEST)", vendor = if (Edition.TRACKS_CARRIED_DEVICES) "Washington State Patrol" else "State Patrol",
             category = ThreatCategory.POLICE_AIRCRAFT, confidence = ConfidenceLevel.HIGH,
             source = SignalSource.ADSB, rawRssi = -70, smoothedRssi = -70.0, signalBars = 5,
             trend = ApproachTrend.STEADY, firstSeenMs = now, lastSeenMs = now,
@@ -2170,6 +2170,7 @@ class SentinelScanService : Service() {
         val client = SabreCrowdClient(
             transport = transport,
             hostPackage = packageName,
+            pluginLabel = if (Edition.EXPECTS_CROWD_PLUGIN) null else "Plug-in",
             log = { Log.i(SABRE_TAG, it) },
             isHostInForeground = { SentinelServiceController.appInForeground.value }
         )

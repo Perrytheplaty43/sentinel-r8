@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The crowd plugin on the developer's phone, preferred when several are installed
+         (Edition.PREFERRED_CROWD_PLUGIN). The play edition finds plugins by the open handshake only. -->
+    <queries>
+        <package android:name="app.sabre.wzsabre" />
+    </queries>
+
+</manifest>

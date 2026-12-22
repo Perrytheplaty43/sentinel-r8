@@ -70,9 +70,9 @@ object ReadinessCheck {
             if (settings.crowdEnabled) {
                 val ok = state.crowdState == CrowdLinkState.OK
                 val problem = when (state.crowdState) {
-                    CrowdLinkState.NO_PLUGIN -> "SABRE not installed"
-                    CrowdLinkState.AWAITING_APPROVAL -> "SABRE awaiting approval"
-                    CrowdLinkState.ERROR -> "SABRE error"
+                    CrowdLinkState.NO_PLUGIN -> "${Edition.CROWD_PLUGIN} not installed"
+                    CrowdLinkState.AWAITING_APPROVAL -> "${Edition.CROWD_PLUGIN} awaiting approval"
+                    CrowdLinkState.ERROR -> "${Edition.CROWD_PLUGIN} error"
                     else -> "connecting"
                 }
                 add(PartStatus(ReadinessPart.CROWD, ok, problem.takeUnless { ok }))
