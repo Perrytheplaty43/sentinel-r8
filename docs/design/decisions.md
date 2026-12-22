@@ -50,11 +50,36 @@ Boards: `directions/explore/<slug>/board.png`. All votes, problems and grafts: `
 
 The panel calls none of them award level yet, so the finalists need another real round, not only more screens.
 
-**Not decided:** which four or five go to the owner. The lead has not reviewed the boards yet; the scores alone do not decide it.
-At least one finalist comes from outside the cockpit lead.
+The lead then looked at every board. Findings that changed the plan:
 
-**Next:** the lead reviews the boards and picks finalists with grafts; full screen sets and red-team rounds; hero screens in Compose;
-a comparison board; then the owner picks.
+- **The sixteen are about six ideas.** Four are "the round one" (05, 07, 10, 12), two are the vertical road (01, 14), two the road in perspective (08, 13),
+  three a solid shape leaning to the source (09, 15, 16), two the big yellow plate (02, 11), two the number alone (03, 04).
+- **Nobody drew the rich glass cockpit** the owner had picked. All seven cockpit designers reduced it.
+- **Nobody showed the second in which the screen wakes up,** and nearly all share one amber on black.
+- **The night setting is off by default,** so the default colors are what most people see in the dark. Bright plates fail there.
+
+| # | Question | Options | Picked | Why |
+|---|---|---|---|---|
+| 2.1 | Who goes on | The five best scores (07, 04, 06, 01, 05); one per idea, merged with the best parts of its relatives; one winner only | **One per idea, merged** | The five best scores would show the owner one round dial twice and no rich cockpit |
+| 2.2 | The five | see below | **Flight Deck, Chronometer, Horizon, Runway, Beacon** | Three inside the wish (rich, behaving, quiet), one half outside, one outside |
+| 2.3 | Which cockpit to draw for the literal wish | 01 as it is; 01 merged with 14; a new, denser one | **New, denser, from 01, 14, 08, 02** | "He may ask where everything went" (judge) |
+| 2.4 | Honest scope (05) as a finalist of its own | Yes: best for safety and access; no: its parts move into others | **No** | Looks like Chronometer in small, "a parking-assist screen". Its second sector goes to all five. Reopen it if the owner misses the car in the middle |
+| 2.5 | Speed during an alert (L4) | Moves; shrinks; keeps seat and size | **Keeps seat and size** | Named by most judges as the best thing in 07 |
+| 2.6 | *Mute this* | Replaces another key; behind a tap; a slot that is empty in calm | **Empty slot** | No key may change meaning under a moving finger |
+| 2.7 | How certainty looks | Color; words; outline | **Outline: sharp, blunt, closed** | Survives grey, blur and glare. From 15 |
+| 2.8 | Light | Free; a budget | **Budget:** calm 4%, alert 14%, night alert 5% | See the default-colors finding. 07 gave off 24% |
+| 2.9 | Pictograms | Each direction its own; one shared family, drawn in its own contest | **Shared** | The camera failed in nearly every direction |
+
+| Finalist | From | Why its relatives lost |
+|---|---|---|
+| Flight Deck | 01, 14, 08, 02 | 14 had the better distance law, 01 the better system: merged |
+| Chronometer | 07, 04, 11, 15, 05 | 12 lights the side away from the source; 10 looks like a template |
+| Horizon | 06, 04, 03, 13 | 03 is close to a text file. 04 has the best numerals and no identity: its numerals move here and to Chronometer |
+| Runway | 08, 13, 14 | 13 is the stronger mark but costly and looks like a ladder: its H moves here |
+| Beacon | 15, 11, 12 | 16 is a lit teal panel in a dark car. 09 imitates official signs, which a store reviewer may refuse. 11 floods the cabin |
+
+**Next:** driving screens and wake-up moment of the five, red team, the lead's review; then map, logs, Setup, first run, widget, mini HUD, notification;
+hero screens in Compose; a comparison board; the owner picks.
 
 ## Open: nothing below has been decided
 
@@ -83,7 +108,6 @@ research or audit file is that writer's opinion. When one is decided, move it to
 | L1 | How many extra lines while driving? | One "cannot hear" and one road line plus a count; one line in all; every line, as today | One and one plus a count |
 | L2 | Show a live alert on Map, Logs and Setup | The same alert everywhere; a thin strip; Map only; none, as today | It is visible on all; the form is open |
 | L3 | Size of the direction in words | 25 sp always (research, "secondary"); 32 sp always (audit 1, 20'); 25 beside a large sign and 32 alone | The third |
-| L4 | Speed during an alert | Same size as in calm; smaller; hidden | Visible, 32 sp or more. No source gives this number |
 | L5 | Which three controls stay on the driving screen, and where lab's RAW RF goes | Any three of the seven in the brief | Nothing. RAW RF stays one tap away in lab |
 | L6 | Font cap of 1.15 on the HUD in play | Remove; keep; raise | Remove |
 | L7 | Is red used at all? | Never; only for "not hearing"; only as the second step of the strongest alert | Nothing |
