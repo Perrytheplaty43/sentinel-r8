@@ -66,7 +66,11 @@ object ProfileBackups {
         currentSettings: SentinelSettings,
         existingLockouts: List<LockoutEntry>,
         builtInRuleIds: Set<String>,
-        replaceSettings: Boolean
+        replaceSettings: Boolean,
+        /** False: custom rules in the file are left out. */
+        acceptRules: Boolean = true,
+        /** True: a file cannot switch on a feature that sends a position off this phone. */
+        keepSharingChoices: Boolean = false
     ): ImportPlan {
         val added = mutableListOf<LockoutEntry>()
         for (l in backup.lockouts) {
@@ -85,13 +89,16 @@ object ProfileBackups {
                 carDeviceName = currentSettings.carDeviceName,
                 adsbApiKey = currentSettings.adsbApiKey,
                 civilianSsids = civilian
-            )
+            ).let {
+                if (!keepSharingChoices) it
+                else it.copy(crowdEnabled = currentSettings.crowdEnabled, adsbEnabled = currentSettings.adsbEnabled)
+            }
         } else {
             currentSettings.copy(civilianSsids = civilian)
         }
         return ImportPlan(
             newLockouts = added,
-            rules = backup.customRules.filter { it.id !in builtInRuleIds },
+            rules = if (acceptRules) backup.customRules.filter { it.id !in builtInRuleIds } else emptyList(),
             disabledBuiltInRules = backup.disabledBuiltInRules.filter { it in builtInRuleIds },
             settings = settings
         )

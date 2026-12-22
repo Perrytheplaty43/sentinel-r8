@@ -5,6 +5,7 @@ import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.SignatureRule
 import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
 import com.sentinelr8.engine.intelligence.CarriedDevices
+import com.sentinelr8.engine.intelligence.PatrolCarPrivacy
 
 /**
  * What this build is and what it may do: the one place that reads [BuildConfig]. Code asks for a
@@ -90,6 +91,37 @@ object Edition {
     /** The scan lets the CPU sleep after this long parked with a live GPS fix; 0 = never. */
     val PARKED_WAKE_LOCK_MINUTES: Int = if (PLAY) 5 else 0
 
+    /**
+     * Anything that sends a position off the phone is switched on only behind a text that says so:
+     * a dialog before crowd reports, a dialog before a later location prompt, and a settings import
+     * that leaves this phone's own choices alone. Road names are looked up only when they are used.
+     */
+    const val ASKS_BEFORE_SHARING: Boolean = PLAY
+
+    /** "Seen 3x before": tells the driver when the same radio was heard on earlier days. */
+    const val HAS_SEEN_BEFORE: Boolean = !PLAY
+
+    /**
+     * A patrol car's full radio address, and how far away it is even at walking pace. Without this
+     * nobody can pick out one car again or walk up to it. See [PatrolCarPrivacy].
+     */
+    const val SHOWS_PATROL_CAR_DETAILS: Boolean = !PLAY
+
+    /** Signatures written or imported by the user, which can match any device at all. */
+    const val HAS_CUSTOM_RULES: Boolean = !PLAY
+
+    /** Wi-Fi ranging (RTT), the one feature that needs NEARBY_WIFI_DEVICES. */
+    const val HAS_WIFI_RANGING: Boolean = !PLAY
+
+    /** airplanes.live when adsb.lol does not answer. Its terms do not clearly allow a public app. */
+    const val HAS_AIRCRAFT_FALLBACK: Boolean = !PLAY
+
+    /** Names of other people's devices (the car, "not police" Wi-Fi) may be in Android's own backup. */
+    const val BACKS_UP_DEVICE_NAMES: Boolean = !PLAY
+
+    /** Alerts are spoken only by a voice on the phone: a network voice would send them to its maker. */
+    const val SPEAKS_OFFLINE_ONLY: Boolean = PLAY
+
     /** Privacy policy page; empty when the edition has none. */
     const val PRIVACY_POLICY_URL: String = BuildConfig.PRIVACY_POLICY_URL
 
@@ -108,7 +140,9 @@ object Edition {
         hasR8Bridge = HAS_R8_BRIDGE,
         hasRfDiagnostics = HAS_RF_DIAGNOSTICS,
         hasLiveUpdateChip = HAS_LIVE_UPDATE_CHIP,
-        tracksCarriedDevices = TRACKS_CARRIED_DEVICES
+        tracksCarriedDevices = TRACKS_CARRIED_DEVICES,
+        hasSeenBefore = HAS_SEEN_BEFORE,
+        hasWifiRanging = HAS_WIFI_RANGING
     )
 
     internal fun sanitize(
@@ -116,12 +150,16 @@ object Edition {
         hasR8Bridge: Boolean,
         hasRfDiagnostics: Boolean = true,
         hasLiveUpdateChip: Boolean = true,
-        tracksCarriedDevices: Boolean = true
+        tracksCarriedDevices: Boolean = true,
+        hasSeenBefore: Boolean = true,
+        hasWifiRanging: Boolean = true
     ): SentinelSettings {
         var s = settings
         if (!hasRfDiagnostics) s = s.copy(driveLogEnabled = false)
         if (!hasLiveUpdateChip) s = s.copy(liveUpdateChipEnabled = false)
         if (!tracksCarriedDevices) s = s.copy(onFootHintEnabled = false)
+        if (!hasSeenBefore) s = s.copy(seenBeforeEnabled = false)
+        if (!hasWifiRanging) s = s.copy(wifiRttEnabled = false)
         if (!hasR8Bridge) {
             s = s.copy(
                 unidenR8Enabled = false,

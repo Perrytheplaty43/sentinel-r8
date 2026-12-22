@@ -14,6 +14,10 @@ How it tells you
 • Quiet below the speed you choose, so parking lots stay calm
 • Mute a place once, and it stays quiet every time you pass
 
+What else is in it
+• A map of your saved alerts, with the days and hours they usually come up
+• Off until you turn them on: a warning before places where police were seen on several days, a notice when a patrol car keeps pace with you or when several are together, trip summaries, and a reminder to start when your phone connects to your car
+
 Please read: what it cannot do
 Harkway will miss things, and it will sometimes be wrong. Many patrol cars give off no signal it can recognize. Buses, tow trucks, utility vehicles and businesses use some of the same equipment and can cause false alerts. Direction and distance are estimates. No alert never means no police. At home you will usually hear nothing: tap TEST to see what an alert looks like.
 
@@ -23,10 +27,10 @@ Privacy
 • No account, no ads, no analytics
 • Your alert history stays on your phone, and you can delete it at any time
 • Nothing runs until you start a scan. A notification shows that it is on, and it ends by itself after about 30 minutes without driving
-• Location is used during a scan, including in the background, and on the map, for speed, direction and the places you mute. The app shows exactly what leaves your phone, and to whom, before it asks for any permission
+• Location is used during a scan, including in the background, and on the map, for speed, direction and the places you mute. Each alert is saved on your phone with its place, your speed and the time, and saved places are used to warn you on later drives. The app shows exactly what leaves your phone, and to whom, before it asks for any permission
 • Equipment recognized as something an officer may be carrying is never listed, mapped or saved. It gives only a general notice that there is police activity nearby
 
 Drive safely
 Harkway is an awareness aid. It is not a reason to speed. Obey every traffic law, set the app up while parked, and check the rules on driving aids where you drive. Never use it to find, follow or interfere with police.
 
-Harkway is an independent app. It is not connected with, or endorsed by, any police agency, government body or equipment maker. Aircraft data: adsb.lol (ODbL) and airplanes.live. Maps: Stadia Maps, OpenMapTiles, OpenStreetMap contributors.
+Harkway is an independent app. It is not connected with, or endorsed by, any police agency, government body or equipment maker. Aircraft data: adsb.lol (ODbL). Maps: Stadia Maps, OpenMapTiles, OpenStreetMap contributors.

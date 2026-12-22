@@ -54,6 +54,23 @@ class ProfileBackupTest {
         assertEquals("secret", replaced.adsbApiKey)
     }
 
+    @Test
+    fun aFileCanNeitherSwitchSharingOnNorBringRulesWhereThatIsNotAllowed() {
+        val here = mine.copy(crowdEnabled = false, adsbEnabled = false)
+        val backup = ProfileBackup(
+            exportedAtMs = 1, customRules = listOf(rule),
+            settings = SentinelSettings(crowdEnabled = true, adsbEnabled = true, voiceVerbosity = VoiceVerbosity.BRIEF)
+        )
+        val plan = ProfileBackups.plan(
+            backup, here, emptyList(), emptySet(), replaceSettings = true, acceptRules = false, keepSharingChoices = true
+        )
+        assertFalse(plan.settings.crowdEnabled)
+        assertFalse(plan.settings.adsbEnabled)
+        assertEquals("The rest is replaced", VoiceVerbosity.BRIEF, plan.settings.voiceVerbosity)
+        assertTrue(plan.rules.isEmpty())
+        assertTrue(ProfileBackups.plan(backup, here, emptyList(), emptySet(), replaceSettings = true).settings.crowdEnabled)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsOtherFiles() {
         ProfileBackups.decode("{\"hello\": 1}")

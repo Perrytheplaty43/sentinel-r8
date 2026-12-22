@@ -3,6 +3,7 @@ package com.sentinelr8.ui.settings
 import com.sentinelr8.Edition
 import android.Manifest
 import androidx.compose.ui.draw.clip
+import com.sentinelr8.engine.audio.OfflineVoice
 import com.sentinelr8.engine.auto.ParkedTimer
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothClass
@@ -223,8 +224,7 @@ fun SettingsAndSignaturesScreen(
 
                 Text(
                     text = if (Edition.GUIDES_NEW_USERS) {
-                        "Optional: Android limits Wi-Fi scans to about one every 30 seconds. Turning off \"Wi-Fi scan throttling\" " +
-                            "in Developer options allows one every 3 seconds, for every app."
+                        "Android limits Wi-Fi scans to about one every 30 seconds. Bluetooth is not affected."
                     } else {
                         "For 3-second Wi-Fi sweeps on Pixel 10a, disable 'Wi-Fi scan throttling' in Developer Options > Networking."
                     },
@@ -295,7 +295,7 @@ fun SettingsAndSignaturesScreen(
                             Text("GRANT", style = SentinelTextStyles.PillLabel)
                         }
                     }
-                    Button(
+                    if (!Edition.GUIDES_NEW_USERS) Button(
                         onClick = { openDeveloperOptions(context) },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(10.dp),
@@ -509,7 +509,7 @@ fun SettingsAndSignaturesScreen(
                     onCheckedChange = { v -> onUpdateSettings { it.copy(pacingAlertsEnabled = v) } }
                 )
 
-                SettingSwitchRow(
+                if (Edition.HAS_SEEN_BEFORE) SettingSwitchRow(
                     title = "Seen Before",
                     subtitle = "Alert cards show earlier encounters with the same radio from your sightings log " +
                         "(\"SEEN 3× • LAST DEC 16\"): a regular local unit, or a new one.",
@@ -551,7 +551,8 @@ fun SettingsAndSignaturesScreen(
                 SettingSwitchRow(
                     title = "\"What Is It?\" Button",
                     subtitle = "A HUD button that reads out everything about the top alert: what it is, how sure, " +
-                        "where, how long, and when it was seen before. Tap any alert card for the same details on screen.",
+                        (if (Edition.HAS_SEEN_BEFORE) "where, how long, and when it was seen before." else "where and how long.") +
+                        " Tap any alert card for the same details on screen.",
                     checked = settings.whatIsItButtonEnabled,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(whatIsItButtonEnabled = v) } }
                 )
@@ -813,10 +814,10 @@ fun SettingsAndSignaturesScreen(
         }
 
         // 3b. Advanced Direction & Ranging
-        item {
+        if (Edition.HAS_WIFI_RANGING || Edition.HAS_R8_BRIDGE) item {
             SectionCard(title = "ADVANCED DIRECTION & RANGING") {
                 // Wi-Fi One-Sided RTT (Active Ranging)
-                Row(
+                if (Edition.HAS_WIFI_RANGING) Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -1043,12 +1044,12 @@ fun SettingsAndSignaturesScreen(
                         color = SentinelColors.TextPrimary
                     )
                     Text(
-                        text = "${userOnlyRules.size} custom • ${mergedBuiltIn.size} built-in rules",
+                        text = (if (Edition.HAS_CUSTOM_RULES) "${userOnlyRules.size} custom • " else "") + "${mergedBuiltIn.size} built-in rules",
                         style = SentinelTextStyles.TelemetryMonoSmall,
                         color = SentinelColors.TextMuted
                     )
                 }
-                Button(
+                if (Edition.HAS_CUSTOM_RULES) Button(
                     onClick = { showAddRuleDialog = true },
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -1070,8 +1071,8 @@ fun SettingsAndSignaturesScreen(
 
         if (!Edition.TRACKS_CARRIED_DEVICES) item {
             Text(
-                text = "These are fitted to vehicles and roadside cameras. Equipment that an officer may be carrying is never " +
-                    "listed, placed on the map or saved: it only gives a short \"Police activity nearby\" notice for the " +
+                text = "These are fitted to vehicles and roadside cameras. Equipment recognized as something an officer may be " +
+                    "carrying is not listed, placed on the map or saved: it only gives a short \"Police activity nearby\" notice for the " +
                     "general area, and only while you are driving. Switching a rule off switches off its notice too.",
                 style = SentinelTextStyles.TelemetryMonoSmall,
                 color = SentinelColors.TextSecondary
@@ -1626,8 +1627,10 @@ private fun AdsbApiKeyField(savedKey: String, enabled: Boolean, onSave: (String)
             ) { Text("CLEAR", style = SentinelTextStyles.PillLabel) }
         }
         Text(
-            text = "Without a key, adsb.lol allows roughly 500 requests a day (about 4 hours of driving); " +
-                "${Edition.APP_NAME} then falls back to airplanes.live automatically. The key stays on this phone, " +
+            text = "Without a key, adsb.lol allows roughly 500 requests a day (about 4 hours of driving)" +
+                (if (Edition.HAS_AIRCRAFT_FALLBACK) "; ${Edition.APP_NAME} then falls back to airplanes.live automatically. "
+                else ". After that, aircraft alerts pause. ") +
+                "The key stays on this phone, " +
                 "outside backups and exports.",
             style = SentinelTextStyles.TelemetryMonoSmall,
             color = SentinelColors.TextMuted
@@ -2178,6 +2181,7 @@ private fun VoiceSection(
                 voices = runCatching {
                     engine?.voices.orEmpty()
                         .filter { it.locale.language == "en" && !it.isNetworkConnectionRequired }
+                        .filter { !Edition.SPEAKS_OFFLINE_ONLY || OfflineVoice.speaksOffline(it.name, needsNetwork = false) }
                         .sortedWith(compareBy({ it.locale.country != "US" }, { it.name }))
                 }.getOrDefault(emptyList())
             }
@@ -2253,7 +2257,8 @@ private fun VoiceSection(
         )
         listOf(
             listOf("PATROL BLE" to ThreatCategory.MOBILE_PATROL_BLE, "ROUTERS" to ThreatCategory.MOBILE_PATROL_ROUTER, "ALPR" to ThreatCategory.FIXED_ALPR),
-            listOf("REPORTS" to ThreatCategory.CROWD_POLICE, "AIRCRAFT" to ThreatCategory.POLICE_AIRCRAFT, "CUSTOM" to ThreatCategory.CUSTOM)
+            listOf("REPORTS" to ThreatCategory.CROWD_POLICE, "AIRCRAFT" to ThreatCategory.POLICE_AIRCRAFT) +
+                (if (Edition.HAS_CUSTOM_RULES) listOf("CUSTOM" to ThreatCategory.CUSTOM) else emptyList())
         ).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { (label, cat) ->
@@ -2274,9 +2279,15 @@ private fun VoiceSection(
         OutlinedButton(
             onClick = {
                 val engine = ttsHolder[0] ?: return@OutlinedButton
+                if (Edition.SPEAKS_OFFLINE_ONLY && !OfflineVoice.select(engine, settings.ttsVoiceName)) {
+                    Toast.makeText(context, "No English voice is installed on this phone", Toast.LENGTH_LONG).show()
+                    return@OutlinedButton
+                }
                 runCatching {
-                    val voice = voices.firstOrNull { it.name == settings.ttsVoiceName }
-                    if (voice != null) engine.voice = voice else engine.setLanguage(Locale.US)
+                    if (!Edition.SPEAKS_OFFLINE_ONLY) {
+                        val voice = voices.firstOrNull { it.name == settings.ttsVoiceName }
+                        if (voice != null) engine.voice = voice else engine.setLanguage(Locale.US)
+                    }
                     engine.setSpeechRate(settings.speechRate)
                     val phrase = com.sentinelr8.engine.audio.VoicePreview.phrase(
                         com.sentinelr8.engine.audio.VoiceStyle(settings.voiceVerbosity, settings.spokenMetric)
@@ -2386,7 +2397,7 @@ private fun BackupSection() {
     }
     SectionCard(title = "BACKUP") {
         Text(
-            "One file with your settings, GPS lockouts, custom rules, turned-off built-in rules and civilian Wi-Fi list, " +
+            "One file with your settings, GPS lockouts, ${if (Edition.HAS_CUSTOM_RULES) "custom rules, " else ""}turned-off built-in rules and civilian Wi-Fi list, " +
                 "for a new phone or a reinstall. It stays wherever you save it. The ADS-B key and car Bluetooth pairing are " +
                 "not included. Importing adds to what is here.",
             style = SentinelTextStyles.TelemetryMonoSmall,
@@ -2414,12 +2425,13 @@ private fun BackupSection() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Lockouts, custom rules, turned-off rules and civilian Wi-Fi names from the file are added to yours.",
+                        "Lockouts, ${if (Edition.HAS_CUSTOM_RULES) "custom rules, " else ""}turned-off rules and civilian Wi-Fi names from the file are added to yours.",
                         color = SentinelColors.TextSecondary
                     )
                     SettingSwitchRow(
                         title = "Also replace my settings",
-                        subtitle = "Off: your current settings stay exactly as they are.",
+                        subtitle = "Off: your current settings stay exactly as they are." +
+                            if (Edition.ASKS_BEFORE_SHARING) " Aircraft alerts and crowd reports stay as they are on this phone either way." else "",
                         checked = replaceSettings,
                         onCheckedChange = { replaceSettings = it }
                     )
@@ -2433,7 +2445,8 @@ private fun BackupSection() {
                             .onSuccess { (lockouts, rules) ->
                                 // The running scanner reads settings from its own state: bring it in line.
                                 SentinelServiceController.updateSettings { SentinelApp.repository.currentSettings() }
-                                Toast.makeText(context, "Imported: $lockouts lockouts, $rules custom rules", Toast.LENGTH_LONG).show()
+                                val rulesText = if (Edition.HAS_CUSTOM_RULES) ", $rules custom rules" else ""
+                                Toast.makeText(context, "Imported: $lockouts lockouts$rulesText", Toast.LENGTH_LONG).show()
                             }
                             .onFailure { Toast.makeText(context, "Import failed: ${it.message}", Toast.LENGTH_LONG).show() }
                     }

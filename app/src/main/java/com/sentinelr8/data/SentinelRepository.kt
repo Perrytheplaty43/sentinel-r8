@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,6 +48,9 @@ class SentinelRepository(context: Context) {
     /** Secrets (the optional ADS-B API key): a separate file excluded from cloud backup and device transfer. */
     private val secretPrefs: SharedPreferences =
         appContext.getSharedPreferences(SECRET_PREFS_NAME, Context.MODE_PRIVATE)
+    /** Holds the car's Bluetooth name and address and the "not police" Wi-Fi names. */
+    private val deviceNamePrefs: SharedPreferences =
+        if (deviceNamePrefsFile() == SECRET_PREFS_NAME) secretPrefs else prefs
 
     private val json = Json {
         prettyPrint = true
@@ -70,9 +74,10 @@ class SentinelRepository(context: Context) {
 
     fun observeSightingCount(): Flow<Int> = database.sightingDao().observeCount()
 
-    /** User-created signatures only. */
+    /** User-created signatures only; none in an edition without them, whatever the database holds. */
     fun observeCustomSignatures(): Flow<List<SignatureRule>> =
-        database.customSignatureDao().observeAll().map { entities -> entities.map { it.toDomain() } }
+        if (!Edition.HAS_CUSTOM_RULES) flowOf(emptyList())
+        else database.customSignatureDao().observeAll().map { entities -> entities.map { it.toDomain() } }
 
     /** Built-in rule id -> enabled override. Missing ids use the catalog default (enabled). */
     fun observeRuleOverrides(): Flow<Map<String, Boolean>> =
@@ -280,6 +285,15 @@ class SentinelRepository(context: Context) {
             }
             editor.remove(LEGACY_KEY_WAZE_RADIUS_MILES).remove(LEGACY_KEY_WAZE_ENABLED).apply()
         }
+        // Device names saved before they moved out of the backed-up file.
+        if (deviceNamePrefs !== prefs && DEVICE_NAME_KEYS.any(prefs::contains)) {
+            val moved = deviceNamePrefs.edit()
+            prefs.getStringSet(KEY_CIVILIAN_SSIDS, null)?.let { moved.putStringSet(KEY_CIVILIAN_SSIDS, it.toSet()) }
+            prefs.getString(KEY_CAR_DEVICE_ADDRESS, null)?.let { moved.putString(KEY_CAR_DEVICE_ADDRESS, it) }
+            prefs.getString(KEY_CAR_DEVICE_NAME, null)?.let { moved.putString(KEY_CAR_DEVICE_NAME, it) }
+            // Written for certain before the old copies go.
+            if (moved.commit()) prefs.edit().apply { DEVICE_NAME_KEYS.forEach { remove(it) } }.apply()
+        }
         val version = prefs.getInt(KEY_SETTINGS_VERSION, 1)
         if (version >= CURRENT_SETTINGS_VERSION) return
         val stored = if (prefs.contains(KEY_MIN_RSSI_THRESHOLD)) prefs.getInt(KEY_MIN_RSSI_THRESHOLD, -98) else null
@@ -323,11 +337,11 @@ class SentinelRepository(context: Context) {
             overlayX = prefs.getInt(KEY_OVERLAY_X, 24),
             overlayY = prefs.getInt(KEY_OVERLAY_Y, 220),
             voiceEmergencyRouters = prefs.getBoolean(KEY_VOICE_EMERGENCY_ROUTERS, false),
-            civilianSsids = prefs.getStringSet(KEY_CIVILIAN_SSIDS, null)?.toSet().orEmpty(),
+            civilianSsids = deviceNamePrefs.getStringSet(KEY_CIVILIAN_SSIDS, null)?.toSet().orEmpty(),
             readinessVoiceEnabled = prefs.getBoolean(KEY_READINESS_VOICE, false),
             readinessCardEnabled = prefs.getBoolean(KEY_READINESS_CARD, false),
-            carDeviceAddress = prefs.getString(KEY_CAR_DEVICE_ADDRESS, "").orEmpty(),
-            carDeviceName = prefs.getString(KEY_CAR_DEVICE_NAME, "").orEmpty(),
+            carDeviceAddress = deviceNamePrefs.getString(KEY_CAR_DEVICE_ADDRESS, "").orEmpty(),
+            carDeviceName = deviceNamePrefs.getString(KEY_CAR_DEVICE_NAME, "").orEmpty(),
             autoStartOnCarConnect = prefs.getBoolean(KEY_AUTO_START_CAR, false),
             autoStopOnCarDisconnect = prefs.getBoolean(KEY_AUTO_STOP_CAR, false),
             autoStopParkedMinutes = prefs.getInt(KEY_AUTO_STOP_PARKED_MIN, 0).coerceIn(0, 120),
@@ -390,11 +404,8 @@ class SentinelRepository(context: Context) {
             .putInt(KEY_OVERLAY_X, settings.overlayX)
             .putInt(KEY_OVERLAY_Y, settings.overlayY)
             .putBoolean(KEY_VOICE_EMERGENCY_ROUTERS, settings.voiceEmergencyRouters)
-            .putStringSet(KEY_CIVILIAN_SSIDS, settings.civilianSsids.toSet())
             .putBoolean(KEY_READINESS_VOICE, settings.readinessVoiceEnabled)
             .putBoolean(KEY_READINESS_CARD, settings.readinessCardEnabled)
-            .putString(KEY_CAR_DEVICE_ADDRESS, settings.carDeviceAddress)
-            .putString(KEY_CAR_DEVICE_NAME, settings.carDeviceName)
             .putBoolean(KEY_AUTO_START_CAR, settings.autoStartOnCarConnect)
             .putBoolean(KEY_AUTO_STOP_CAR, settings.autoStopOnCarDisconnect)
             .putInt(KEY_AUTO_STOP_PARKED_MIN, settings.autoStopParkedMinutes.coerceIn(0, 120))
@@ -422,6 +433,11 @@ class SentinelRepository(context: Context) {
             .putFloat(KEY_SPEECH_RATE, settings.speechRate)
             .putString(KEY_VOICE_VERBOSITY, settings.voiceVerbosity.name)
             .putStringSet(KEY_SILENCED_CATEGORIES, settings.silencedCategories.map { it.name }.toSet())
+            .apply()
+        deviceNamePrefs.edit()
+            .putStringSet(KEY_CIVILIAN_SSIDS, settings.civilianSsids.toSet())
+            .putString(KEY_CAR_DEVICE_ADDRESS, settings.carDeviceAddress)
+            .putString(KEY_CAR_DEVICE_NAME, settings.carDeviceName)
             .apply()
         val key = settings.adsbApiKey.trim()
         if (key != secretPrefs.getString(KEY_ADSB_API_KEY, "").orEmpty()) {
@@ -698,7 +714,9 @@ class SentinelRepository(context: Context) {
             currentSettings = currentSettings(),
             existingLockouts = database.lockoutDao().observeAll().first().map { it.toDomain() },
             builtInRuleIds = DefaultSignatureCatalog.defaultRuleIds.toSet(),
-            replaceSettings = replaceSettings
+            replaceSettings = replaceSettings,
+            acceptRules = Edition.HAS_CUSTOM_RULES,
+            keepSharingChoices = Edition.ASKS_BEFORE_SHARING
         )
         plan.newLockouts.forEach { addLockout(it) }
         plan.rules.forEach { saveCustomSignature(it) }
@@ -776,6 +794,11 @@ class SentinelRepository(context: Context) {
         private const val KEY_OVERLAY_Y = "overlay_y"
         /** Must match the excluded file in res/xml/backup_rules.xml and data_extraction_rules.xml. */
         const val SECRET_PREFS_NAME = "sentinel_r8_secrets"
+        private val DEVICE_NAME_KEYS = listOf(KEY_CIVILIAN_SSIDS, KEY_CAR_DEVICE_ADDRESS, KEY_CAR_DEVICE_NAME)
+
+        /** File for names of other people's devices: next to the secrets where the backup must not have them. */
+        fun deviceNamePrefsFile(backedUp: Boolean = Edition.BACKS_UP_DEVICE_NAMES): String =
+            if (backedUp) PREFS_NAME else SECRET_PREFS_NAME
         private const val KEY_ADSB_API_KEY = "adsb_api_key"
         private const val KEY_SETTINGS_VERSION = "settings_version"
         const val CURRENT_SETTINGS_VERSION = 2

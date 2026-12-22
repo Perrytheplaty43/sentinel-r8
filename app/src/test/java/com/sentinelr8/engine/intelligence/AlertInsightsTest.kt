@@ -48,9 +48,18 @@ class AlertInsightsTest {
     fun equipmentKindsFromRuleAndName() {
         assertEquals(EquipmentKind.VEHICLE, AlertInsights.kindOf(router1))
         assertEquals(EquipmentKind.VEHICLE, AlertInsights.kindOf(lightbar))
-        assertEquals(EquipmentKind.WORN, AlertInsights.kindOf(bodyCam))
+        assertEquals(EquipmentKind.WORN, AlertInsights.kindOf(bodyCam, tracksCarried = true))
         assertEquals(EquipmentKind.VEHICLE, AlertInsights.kindOf(t("v", "axon_signal_ble", name = "Signal Vehicle")))
         assertEquals(EquipmentKind.UNKNOWN, AlertInsights.kindOf(t("u", "axon_signal_ble", name = null)))
+        assertEquals(EquipmentKind.WORN, AlertInsights.kindOf(t("w", "utility_bodyworn_ble"), tracksCarried = true))
+    }
+
+    @Test
+    fun nothingIsCalledWornWhereOnlyInCarEquipmentIsTracked() {
+        assertEquals(EquipmentKind.VEHICLE, AlertInsights.kindOf(t("w", "utility_bodyworn_ble"), tracksCarried = false))
+        assertEquals(EquipmentKind.UNKNOWN, AlertInsights.kindOf(bodyCam, tracksCarried = false))
+        assertEquals(EquipmentKind.UNKNOWN, AlertInsights.kindOf(bodyCam2, tracksCarried = false))
+        assertEquals(EquipmentKind.VEHICLE, AlertInsights.kindOf(t("v", "axon_signal_ble", name = "Fleet 3"), tracksCarried = false))
     }
 
     @Test
@@ -58,7 +67,10 @@ class AlertInsightsTest {
         assertEquals(SceneInfo(2, 0), AlertInsights.scene(listOf(router1, router2)))
         // A router and a light bar are probably the same car.
         assertNull(AlertInsights.scene(listOf(router1, lightbar)))
-        assertEquals(SceneInfo(1, 2), AlertInsights.scene(listOf(router1, bodyCam, bodyCam2)))
+        assertEquals(
+            if (Edition.TRACKS_CARRIED_DEVICES) SceneInfo(1, 2) else null,
+            AlertInsights.scene(listOf(router1, bodyCam, bodyCam2))
+        )
         // Passed, locked-out or pacing units do not count.
         assertNull(AlertInsights.scene(listOf(router1, router2.copy(passed = true))))
         assertNull(AlertInsights.scene(listOf(router1, router2.copy(isLockedOut = true))))
@@ -66,7 +78,7 @@ class AlertInsightsTest {
 
     @Test
     fun onFootOnlyWithNoCarEquipmentAround() {
-        assertEquals(setOf("b1"), AlertInsights.onFootIds(listOf(bodyCam)))
+        assertEquals(if (Edition.TRACKS_CARRIED_DEVICES) setOf("b1") else emptySet<String>(), AlertInsights.onFootIds(listOf(bodyCam)))
         assertTrue(AlertInsights.onFootIds(listOf(bodyCam, lightbar)).isEmpty())
         assertTrue("Heard only 5 s", AlertInsights.onFootIds(listOf(bodyCam.copy(lastSeenMs = 5_000L))).isEmpty())
     }
@@ -130,7 +142,10 @@ class AlertInsightsTest {
         ).toMap()
         assertEquals("name AB3-…", rows["Why"])
         assertEquals("200 ft – 0.2 mi", rows["Distance"])
-        assertEquals("An officer (no car equipment heard: maybe on foot)", rows["Fitted to"])
+        assertEquals(
+            if (Edition.TRACKS_CARRIED_DEVICES) "An officer (no car equipment heard: maybe on foot)" else null,
+            rows["Fitted to"]
+        )
         assertEquals("12:00 AM (1 min ago)", rows["First heard"])
         assertEquals("Not in the log", rows["Seen before"])
     }

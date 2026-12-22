@@ -1,5 +1,6 @@
 package com.sentinelr8.ui.settings
 
+import com.sentinelr8.Edition
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,9 +51,13 @@ object Licenses {
         ),
         LicenseEntry(
             "Aircraft positions",
-            "Contains information from adsb.lol, made available under the Open Database License (ODbL) 1.0. When " +
-                "adsb.lol is busy, positions come from airplanes.live.",
-            listOf("adsb.lol" to "https://www.adsb.lol/", "airplanes.live" to "https://airplanes.live/", ODBL)
+            "Contains information from adsb.lol, made available under the Open Database License (ODbL) 1.0." +
+                if (Edition.HAS_AIRCRAFT_FALLBACK) " When adsb.lol is busy, positions come from airplanes.live." else "",
+            listOfNotNull(
+                "adsb.lol" to "https://www.adsb.lol/",
+                ("airplanes.live" to "https://airplanes.live/").takeIf { Edition.HAS_AIRCRAFT_FALLBACK },
+                ODBL
+            )
         ),
         LicenseEntry(
             "Police aircraft list",

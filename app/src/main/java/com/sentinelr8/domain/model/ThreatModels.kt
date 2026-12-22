@@ -281,7 +281,12 @@ data class DetectedThreat(
     /** An R8 Ka/laser alert and a live patrol radio together (R8 + patrol corroboration, opt-in). */
     val enforcementCorroborated: Boolean = false,
     /** RSSI over the last few minutes, (time, dBm) at most one point per 2 s (alert detail sheet). */
-    val signalHistory: List<Pair<Long, Int>> = emptyList()
+    val signalHistory: List<Pair<Long, Int>> = emptyList(),
+    /**
+     * Distance was taken out, and signal strength in dBm must not be shown in its place.
+     * See [com.sentinelr8.engine.intelligence.PatrolCarPrivacy].
+     */
+    val rangeHidden: Boolean = false
 ) {
     /** RF track not heard for a while: the HUD fades it and shows "last heard Ns". */
     val isStale: Boolean get() = silentForMs >= STALE_DISPLAY_MS

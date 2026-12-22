@@ -25,7 +25,7 @@ Keep two offline copies of the keystore and its password. A lost **upload** key 
 ## Every release
 
 1. **Version.** In `gradle.properties`, raise `APP_BUILD` by one for each upload on any track. For a new version raise `APP_VERSION` and set `APP_BUILD` back to 0. The code is `major*1,000,000 + minor*10,000 + patch*100 + APP_BUILD`; Play never accepts the same or a lower one.
-2. **Did data use change?** A new network call, permission or SDK means updating all four together: `docs/privacy-policy.md`, `play/data-safety.md`, the first-run page and the store description.
+2. **Did data use change?** A new network call, permission or SDK means updating all four together: `docs/privacy-policy.md`, `play/data-safety.md`, the first-run page (with its dialogs, `SharingDialogs.kt`) and the store description.
 3. **Test and build:**
    ```powershell
    .\gradlew.bat testLabDebugUnitTest testPlayDebugUnitTest lintPlayRelease bundlePlayRelease assembleLabDebug
@@ -38,7 +38,7 @@ Keep two offline copies of the keystore and its password. A lost **upload** key 
 5. **Upload** `app/build/outputs/bundle/playRelease/app-play-release.aab` to **Internal testing**, with notes from `play/listing/en-US/release-notes.txt`.
 6. **Install it from Play on a real phone.** Drive once. Check: first run, START, an alert by voice, screen off for 20 minutes, Stop.
 7. **Promote** the same release to Closed testing, then to Production. Do not rebuild in between.
-8. **Production:** start at 20%, look at Android vitals after two days (crashes, ANRs, excessive partial wake locks), then go to 100%. Halt the rollout if the crash rate jumps.
+8. **Production:** the very first release goes to all users at once (Play offers no percentage for it), so finish every check in the closed test. For later updates start at 20%, look at Android vitals after two days (crashes, ANRs, excessive partial wake locks), then go to 100%. Halt the rollout if the crash rate jumps.
 9. **Tag** the commit: `git tag play-1.0.0-1` (version, then `APP_BUILD`).
 
 ## Rules that must hold
@@ -59,5 +59,5 @@ After the first manual upload, Gradle Play Publisher 3.x can send builds to the 
 | "Version code already used" | Raise `APP_BUILD`, rebuild |
 | Upload rejected: wrong key | You signed with another keystore. Check `play.keystoreProperties` |
 | Policy rejection | Read the whole message, fix that point, and answer in Console. Do not resubmit unchanged: repeated violations count against the account |
-| Aircraft data stops | adsb.lol or airplanes.live is down or has changed its terms. The app keeps working and shows the status in Setup |
+| Aircraft data stops | adsb.lol is down or has changed its terms (`play` has no other source; `lab` falls back to airplanes.live). The app keeps working and shows the status in Setup |
 | Map is empty | Check the key and the monthly credits at client.stadiamaps.com |

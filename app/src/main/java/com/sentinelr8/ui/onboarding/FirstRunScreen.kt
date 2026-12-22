@@ -93,7 +93,11 @@ fun FirstRunScreen(permissions: Array<String>, onDecline: () -> Unit, onDone: ()
             )
         }
 
-        1 -> Page("Your location and data", "AGREE AND CONTINUE", onDecline = onDecline, onNext = {
+        1 -> Page("Your location and data", "AGREE AND CONTINUE", onDecline = {
+            FirstRun.withdrawDisclosure(context)
+            SentinelServiceController.updateSettings { it.copy(crowdEnabled = false) }
+            onDecline()
+        }, onNext = {
             SentinelServiceController.updateSettings { it.copy(adsbEnabled = aircraft, crowdEnabled = crowd) }
             FirstRun.acceptDisclosure(context)
             page = 2
@@ -103,6 +107,7 @@ fun FirstRunScreen(permissions: Array<String>, onDecline: () -> Unit, onDone: ()
                     "the background or the screen is off, and while its map is open, to show your speed, place alerts around you and remember the " +
                     "places you mute. A scan runs only after you start it. It ends when you stop it, or after about 30 minutes without driving."
             )
+            Paragraph(SharingText.SAVED_ALERTS)
             Section(
                 "What leaves your phone",
                 "• Map: when you open it, the area it shows goes to the map provider, Stadia Maps. It opens centered on your " +
@@ -111,15 +116,13 @@ fun FirstRunScreen(permissions: Array<String>, onDecline: () -> Unit, onDone: ()
             )
             Choice(
                 "Aircraft alerts",
-                "Sends your approximate location (rounded to about 2 miles) to the public aircraft feeds adsb.lol and " +
-                    "airplanes.live every 15 to 30 seconds.",
+                "Sends your approximate location (rounded to about 2 miles) to the public aircraft feed adsb.lol every " +
+                    "15 to 30 seconds during a scan.",
                 aircraft
             ) { aircraft = it }
             Choice(
                 "Crowd reports",
-                "Only for people who installed a separate crowd-report plug-in app. Gives that app your precise location " +
-                    "every 30 seconds. It has its own privacy terms. To match reports to your road, your precise location also " +
-                    "goes to your phone's address service (Google on most phones).",
+                SharingText.CROWD,
                 crowd
             ) { crowd = it }
             Section(

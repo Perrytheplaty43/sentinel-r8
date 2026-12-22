@@ -63,7 +63,9 @@ import com.sentinelr8.ui.hud.GlanceableFontScale
 import com.sentinelr8.ui.hud.HudScreen
 import com.sentinelr8.ui.logs.SightingsLogScreen
 import com.sentinelr8.ui.map.RadarMapScreen
+import com.sentinelr8.ui.onboarding.CrowdConsentDialog
 import com.sentinelr8.ui.onboarding.FirstRunScreen
+import com.sentinelr8.ui.onboarding.LocationDisclosureDialog
 import com.sentinelr8.ui.settings.SettingsAndSignaturesScreen
 import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
@@ -188,6 +190,8 @@ private fun SentinelRootApp(
     var pendingSetupRequest by rememberSaveable { mutableStateOf(false) }
     var initialPermissionRequestDone by rememberSaveable { mutableStateOf(false) }
     var permissionProblem by rememberSaveable { mutableStateOf<String?>(null) }
+    var askingLocation by rememberSaveable { mutableStateOf(false) }
+    var askingCrowd by rememberSaveable { mutableStateOf(false) }
 
     val requiredPermissions = remember { buildStartPermissions() }
 
@@ -231,6 +235,37 @@ private fun SentinelRootApp(
             }
         }
     }
+
+    // Where a disclosure must come first, Android's location prompt waits for [askingLocation].
+    fun requestPermissions(permissions: Array<String>) {
+        if (Edition.ASKS_BEFORE_SHARING && !hasFineLocation(context)) askingLocation = true
+        else permissionLauncher.launch(permissions)
+    }
+
+    fun toggleCrowd(enabled: Boolean) {
+        if (enabled && Edition.ASKS_BEFORE_SHARING) askingCrowd = true
+        else SentinelServiceController.toggleCrowd(enabled)
+    }
+
+    if (askingLocation) LocationDisclosureDialog(
+        onContinue = {
+            askingLocation = false
+            permissionLauncher.launch(requiredPermissions)
+        },
+        onDismiss = {
+            askingLocation = false
+            pendingStartAfterPermission = false
+            pendingSetupRequest = false
+        }
+    )
+
+    if (askingCrowd) CrowdConsentDialog(
+        onAgree = {
+            askingCrowd = false
+            SentinelServiceController.toggleCrowd(true)
+        },
+        onDismiss = { askingCrowd = false }
+    )
 
     permissionProblem?.let { message ->
         AlertDialog(
@@ -364,14 +399,14 @@ private fun SentinelRootApp(
                                     }
                                     if (missing.isNotEmpty()) {
                                         pendingStartAfterPermission = true
-                                        permissionLauncher.launch(missing.toTypedArray())
+                                        requestPermissions(missing.toTypedArray())
                                     } else if (hasFineLocation(context)) {
                                         SentinelServiceController.startScanning(context)
                                     }
                                 }
                             },
                             onToggleMasterMute = { SentinelServiceController.toggleMasterMute() },
-                            onToggleCrowd = { enabled -> SentinelServiceController.toggleCrowd(enabled) },
+                            onToggleCrowd = { enabled -> toggleCrowd(enabled) },
                             onMuteThreat = { mac -> SentinelServiceController.toggleThreatMute(mac) },
                             onLockoutThreat = { threat ->
                                 when (SentinelServiceController.lockoutThreat(threat)) {
@@ -403,10 +438,10 @@ private fun SentinelRootApp(
                     SentinelTab.SETUP -> SettingsAndSignaturesScreen(
                         hudState = hudState,
                         onUpdateSettings = { transform -> SentinelServiceController.updateSettings(transform) },
-                        onToggleCrowd = { enabled -> SentinelServiceController.toggleCrowd(enabled) },
+                        onToggleCrowd = { enabled -> toggleCrowd(enabled) },
                         onRequestPermissions = {
                             pendingSetupRequest = true
-                            permissionLauncher.launch(requiredPermissions)
+                            requestPermissions(requiredPermissions)
                         }
                     )
                 }

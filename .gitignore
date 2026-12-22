@@ -41,3 +41,4 @@ fastlane/Preview.html
 
 # Audit notes with local paths (public repo: never commit)
 docs/play-launch/audit-findings.md
+docs/play-launch/PRESUBMIT-REVIEW.md

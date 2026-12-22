@@ -116,6 +116,7 @@ import com.sentinelr8.domain.model.RouteRelevance
 import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SignalSource
+import com.sentinelr8.engine.intelligence.PatrolCarPrivacy
 import com.sentinelr8.engine.intelligence.ThreatFusionEngine
 import com.sentinelr8.engine.readiness.ReadinessCheck
 import com.sentinelr8.engine.r8.R8MuteCodes
@@ -579,7 +580,7 @@ private fun TopThreatBanner(
                                             topThreat.source != SignalSource.LOCAL_MAP &&
                                             topThreat.source != SignalSource.UNIDEN_R8
                                         ) {
-                                            append("  •  ${topThreat.smoothedRssi.roundToInt()} dBm")
+                                            if (!topThreat.rangeHidden) append("  •  ${topThreat.smoothedRssi.roundToInt()} dBm")
                                         } else if (isCrowdTop) {
                                             append("  •  ${HudStatusText.crowdLabel(topThreat.subtype)}")
                                         } else if (!topThreat.subtype.isNullOrBlank()) {
@@ -2197,7 +2198,7 @@ private fun ThreatFeedCard(
                             // Never the internal "CROWD:waze:..." id or the raw SABRE enum.
                             HudStatusText.crowdSubtitle(threat, System.currentTimeMillis())
                         } else {
-                            "${threat.vendor} • ${threat.macOrId.take(17)}"
+                            "${threat.vendor} • ${PatrolCarPrivacy.screenId(threat.macOrId, threat.category).take(17)}"
                         },
                         style = SentinelTextStyles.TelemetryMonoSmall,
                         color = SentinelColors.TextMuted,
@@ -2223,7 +2224,8 @@ private fun ThreatFeedCard(
                         if (threat.source != SignalSource.CROWD &&
                             threat.source != SignalSource.LOCAL_MAP &&
                             threat.source != SignalSource.ADSB &&
-                            threat.source != SignalSource.UNIDEN_R8
+                            threat.source != SignalSource.UNIDEN_R8 &&
+                            !threat.rangeHidden
                         ) {
                             append(" • ${threat.smoothedRssi.roundToInt()} dBm")
                         }
@@ -2244,7 +2246,7 @@ private fun ThreatFeedCard(
                         append("matched ").append(it)
                     }
                     if ((threat.source == SignalSource.BLE || threat.source == SignalSource.WIFI) &&
-                        threat.peakRssi > threat.rawRssi
+                        threat.peakRssi > threat.rawRssi && !threat.rangeHidden
                     ) {
                         if (isNotEmpty()) append(" · ")
                         append("peak ").append(threat.peakRssi).append(" dBm")
@@ -2644,9 +2646,7 @@ private fun WifiThrottleGuideDialog(onOpenDevOptions: () -> Unit, onDismiss: () 
             text = {
                 Text(
                     "Android lets an app scan for Wi-Fi once every 30 seconds on average, so patrol-car routers may be " +
-                        "heard a little late. Bluetooth is not affected, and you do not have to change anything.\n\n" +
-                        "To scan faster, turn on Developer options on your phone, search Settings for \"Wi-Fi scan " +
-                        "throttling\" and switch it off. This applies to every app and uses more battery."
+                        "heard a little late. Bluetooth is not affected, and there is nothing for you to change."
                 )
             },
             confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },

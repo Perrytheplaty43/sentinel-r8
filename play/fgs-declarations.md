@@ -12,7 +12,7 @@ The `play` build declares one type: **location** (`FOREGROUND_SERVICE_LOCATION`)
 
 **What the user sees and how it starts:**
 
-> The user taps START in the app (or the app's Quick Settings tile, shortcut or widget, which open the app). A notification with Mute and Stop buttons stays visible the whole time, if the user allowed notifications. Every scan begins with a tap by the user: when the car's Bluetooth connects, the app only posts a notification that the user can tap. If Android closes the app in the middle of a scan, the same scan may resume, or the app asks the user to tap to continue.
+> The user taps START in the app (or the app's Quick Settings tile, shortcut or widget, which open the app). A notification with Mute and Stop buttons stays visible the whole time, if the user allowed notifications. Every scan begins with a tap by the user: when the car's Bluetooth connects, the app only posts a notification that the user can tap. If Android closes the app in the middle of a scan, the scan does not resume by itself: the app posts a notification, and the user taps to start again.
 
 **Impact if the task is deferred by the system:**
 

@@ -47,7 +47,7 @@ fun ThreatDetailSheet(
         ) {
             Text(threat.displayName, style = SentinelTextStyles.PillLabel, color = accent)
             Text(threat.vendor, style = SentinelTextStyles.TelemetryMonoSmall, color = SentinelColors.TextMuted)
-            if (threat.signalHistory.size >= 2) {
+            if (threat.signalHistory.size >= 2 && !threat.rangeHidden) {
                 Text("Signal, last ${ThreatDetailText.ago(threat.signalHistory.last().first - threat.signalHistory.first().first).removeSuffix(" ago")}",
                     style = SentinelTextStyles.TelemetryMonoSmall, color = SentinelColors.TextDim)
                 SignalGraph(threat.signalHistory, accent)

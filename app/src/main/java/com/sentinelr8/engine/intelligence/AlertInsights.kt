@@ -35,15 +35,22 @@ object AlertInsights {
     private val AXON_VEHICLE_NAME = Regex("(?i)(vehicle|fleet|outpost)")
     private val AXON_WORN_NAME = Regex("(?i)(body|^ab[234]|sidearm|taser|bwc|flex)")
 
-    fun kindOf(threat: DetectedThreat): EquipmentKind = when {
+    /**
+     * Without [tracksCarried] the rules match in-car equipment only (see [CarriedDevices]), so
+     * nothing is ever called worn: no text in that edition may point at an officer.
+     */
+    fun kindOf(
+        threat: DetectedThreat,
+        tracksCarried: Boolean = Edition.TRACKS_CARRIED_DEVICES
+    ): EquipmentKind = when {
         threat.category == ThreatCategory.MOBILE_PATROL_ROUTER -> EquipmentKind.VEHICLE
         threat.ruleId in VEHICLE_RULES -> EquipmentKind.VEHICLE
-        threat.ruleId == "utility_bodyworn_ble" -> EquipmentKind.WORN
+        threat.ruleId == "utility_bodyworn_ble" -> if (tracksCarried) EquipmentKind.WORN else EquipmentKind.VEHICLE
         threat.ruleId == "axon_signal_ble" -> {
             val name = threat.observedName.orEmpty()
             when {
                 AXON_VEHICLE_NAME.containsMatchIn(name) -> EquipmentKind.VEHICLE
-                AXON_WORN_NAME.containsMatchIn(name) -> EquipmentKind.WORN
+                tracksCarried && AXON_WORN_NAME.containsMatchIn(name) -> EquipmentKind.WORN
                 else -> EquipmentKind.UNKNOWN
             }
         }

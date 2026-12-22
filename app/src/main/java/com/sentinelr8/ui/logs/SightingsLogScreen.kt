@@ -60,6 +60,7 @@ import com.sentinelr8.SentinelApp
 import com.sentinelr8.data.LockoutSuggestion
 import com.sentinelr8.domain.model.LockoutEntry
 import com.sentinelr8.domain.model.SightingRecord
+import com.sentinelr8.engine.intelligence.PatrolCarPrivacy
 import com.sentinelr8.service.SentinelServiceController
 import com.sentinelr8.ui.hud.StatusBadge
 import com.sentinelr8.ui.theme.SentinelColors
@@ -458,7 +459,7 @@ private fun SightingsList(
                                 )
                             }
                             Text(
-                                text = "${item.vendor} • ${item.source.name} • ${item.macOrId}",
+                                text = "${item.vendor} • ${item.source.name} • ${PatrolCarPrivacy.screenId(item.macOrId, item.category)}",
                                 style = SentinelTextStyles.TelemetryMonoSmall,
                                 color = SentinelColors.TextMuted,
                                 maxLines = 1,
@@ -547,7 +548,7 @@ private fun LockoutsList(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${entry.macOrId} • Radius ${entry.radiusMeters.roundToInt()}m",
+                                text = "${PatrolCarPrivacy.screenId(entry.macOrId)} • Radius ${entry.radiusMeters.roundToInt()}m",
                                 style = SentinelTextStyles.TelemetryMonoSmall,
                                 color = SentinelColors.RouterAmber
                             )
@@ -688,7 +689,7 @@ private fun LockoutSuggestionsPanel() {
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "${s.macOrId} • ${s.distinctDays} days • ${s.sightingCount} sightings",
+                                "${PatrolCarPrivacy.screenId(s.macOrId)} • ${s.distinctDays} days • ${s.sightingCount} sightings",
                                 style = SentinelTextStyles.TelemetryMonoSmall,
                                 color = SentinelColors.TextMuted
                             )

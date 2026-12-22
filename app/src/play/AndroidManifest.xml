@@ -12,6 +12,17 @@
     <uses-permission
         android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"
         tools:node="remove" />
+    <!-- No Wi-Fi ranging, the only feature that needs it. -->
+    <uses-permission
+        android:name="android.permission.NEARBY_WIFI_DEVICES"
+        tools:node="remove" />
+
+    <!-- Alerts are spoken: without this, Android 11+ may hide the speech engine from the app. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <application>
         <service

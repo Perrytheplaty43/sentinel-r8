@@ -90,6 +90,7 @@ import com.sentinelr8.engine.intelligence.KnownSiteIndex
 import com.sentinelr8.engine.intelligence.FixedRouterLearner
 import com.sentinelr8.engine.intelligence.FixedRouterSpot
 import com.sentinelr8.engine.intelligence.ObservationOutcome
+import com.sentinelr8.engine.intelligence.PatrolCarPrivacy
 import com.sentinelr8.engine.intelligence.SightingAccumulator
 import com.sentinelr8.engine.intelligence.ThreatFusionEngine
 import com.sentinelr8.engine.location.CurrentRoadResolver
@@ -98,6 +99,7 @@ import com.sentinelr8.engine.location.GpsFreshness
 import com.sentinelr8.engine.location.LocationHistory
 import com.sentinelr8.engine.location.LocationTracker
 import com.sentinelr8.engine.location.LocationUpdate
+import com.sentinelr8.engine.location.RoadLookupPolicy
 import com.sentinelr8.engine.r8.R8LockoutKey
 import com.sentinelr8.engine.r8.R8MutePolicy
 import com.sentinelr8.engine.r8.R8MuteSender
@@ -1053,7 +1055,7 @@ object SentinelServiceController {
         val current = _hudState.value
         val pos = usablePosition(current, nowMs)
         val gpsFresh = GpsFreshness.isFresh(current.locationTimestampMs, nowMs)
-        return fusionEngine.evaluate(
+        val snapshot = fusionEngine.evaluate(
             settings = current.settings,
             lockouts = latestLockouts,
             currentLat = pos?.first,
@@ -1071,6 +1073,8 @@ object SentinelServiceController {
             fixedRouters = latestFixedRouters,
             retainedHeadingDegrees = retainedHeading(nowMs)
         )
+        return if (Edition.SHOWS_PATROL_CAR_DETAILS) snapshot
+        else PatrolCarPrivacy.withoutRangeWhenSlow(snapshot, current.speedMph, gpsFresh)
     }
 
     internal fun refreshHudFromEngine(triggerAudio: Boolean = false): FusionSnapshot {
@@ -1167,7 +1171,8 @@ class SentinelScanService : Service() {
     /** Police aircraft over public ADS-B: polled every 30 s, re-projected every second. */
     private val adsbClient = AdsbAircraftClient(
         clock = System::currentTimeMillis,
-        positionGridDeg = Edition.AIRCRAFT_POSITION_GRID_DEG
+        positionGridDeg = Edition.AIRCRAFT_POSITION_GRID_DEG,
+        fallbackBaseUrl = if (Edition.HAS_AIRCRAFT_FALLBACK) AdsbAircraftClient.FALLBACK_BASE_URL else null
     )
     private val aircraftProjector = AircraftProjector()
     private val aircraftCatalog: PoliceAircraftCatalogLoader by lazy {
@@ -1237,7 +1242,7 @@ class SentinelScanService : Service() {
             }
         }
         SentinelServiceController.updateHudState {
-            it.copy(wifiRttSupported = WifiRttRangingEngine.isSupported(this))
+            it.copy(wifiRttSupported = Edition.HAS_WIFI_RANGING && WifiRttRangingEngine.isSupported(this))
         }
         createNotificationChannel()
         startMiniHud()
@@ -1319,6 +1324,15 @@ class SentinelScanService : Service() {
             }
             else -> {
                 // ACTION_START, or a null intent when the system restarts a sticky service.
+                // Android closed the app and brought the service back: nobody tapped. Where every
+                // scan must begin with a tap, ask for one instead of scanning on. (Android's own
+                // restart is not a startForegroundService() call, so stopping here is allowed.)
+                if (intent == null && !Edition.STARTS_IN_BACKGROUND && !scanningStarted) {
+                    Log.i(TAG, "Restarted by Android: waiting for a tap")
+                    AutoScanNotifier.postStopped(this, "Android closed the app")
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
                 // startForeground must be attempted first: a service started with
                 // startForegroundService() that stops without it crashes the process.
                 val hadLocation = foregroundHasLocation
@@ -1327,9 +1341,6 @@ class SentinelScanService : Service() {
                     Log.w(TAG, "Cannot scan (foreground=$foregrounded, fineLocation=${hasFineLocation()}); stopping")
                     if (intent?.getBooleanExtra(EXTRA_AUTOMATIC, false) == true && !scanningStarted) {
                         AutoScanNotifier.postTapToStart(this, "Android did not let ${Edition.APP_NAME} start in the background.")
-                    } else if (intent == null && !Edition.STARTS_IN_BACKGROUND) {
-                        // Android closed the app and brought the service back: location needs a new tap.
-                        AutoScanNotifier.postStopped(this, "Android closed the app")
                     }
                     stopAllScanning()
                     if (foregrounded) stopForeground(STOP_FOREGROUND_REMOVE)
@@ -1494,7 +1505,7 @@ class SentinelScanService : Service() {
                 isScanning = true,
                 bleActive = bleStarted,
                 wifiActive = wifiStarted,
-                wifiRttSupported = WifiRttRangingEngine.isSupported(this)
+                wifiRttSupported = Edition.HAS_WIFI_RANGING && WifiRttRangingEngine.isSupported(this)
             )
         }
         syncOptionalEngines()
@@ -2480,7 +2491,7 @@ class SentinelScanService : Service() {
             SentinelServiceController.onLocationUpdate(loc)
             // Only crowd filtering needs the road: no geocoder traffic while crowd alerts are off.
             // The first fix can be the last-known seed, hours old: never geocode a stale position.
-            if (SentinelServiceController.hudState.value.settings.crowdEnabled &&
+            if (RoadLookupPolicy.wanted(SentinelServiceController.hudState.value) &&
                 GpsFreshness.isFresh(loc.timestampMs, System.currentTimeMillis())
             ) {
                 roadResolver?.onLocation(loc.latitude, loc.longitude, speedMph = loc.speedMph)

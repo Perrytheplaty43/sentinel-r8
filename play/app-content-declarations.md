@@ -16,7 +16,14 @@ Play Console > your app > **Policy and programs > App content** (the menu name m
 | **News** | No, not a news app |
 | **Advertising ID** | No, the app does not use it (the permission is not in the manifest) |
 | **Foreground service permissions** | See `fgs-declarations.md` (type: location) |
-| **Location permissions (background)** | Not shown: the app does not request `ACCESS_BACKGROUND_LOCATION`. If the form appears, something is wrong with the bundle: stop |
+| **Precise location** | Use case **Live tracking**. The text is below. The form opens in December 2026 and every app that requests precise location must complete it by **2027-01-27** (Console offers a 60-day extension) |
+| **Background location** | Not shown: the app does not request `ACCESS_BACKGROUND_LOCATION`. If the **background** form appears, something is wrong with the bundle: stop. The precise-location form above is expected |
+
+## Precise location: what to enter
+
+Source: [Google's help page](https://support.google.com/googleplay/android-developer/answer/17033915?hl=en). Read the questions as Console shows them; the form is new. The rule about Android's location button is for apps that target API 37 or higher. This one targets 36.
+
+> While the user drives, the app continuously shows their speed, tells whether an alert is ahead or behind and how far away it is, and recognizes places the user has muted, which are about 150 meters in radius. Approximate location covers an area of about 3 square kilometers, which is too coarse for any of this. Android also gives Wi-Fi and Bluetooth scan results only to apps that hold precise location, so without it the app would hear nothing. Location is used only during a scan that the user starts and while the app's map is open. The app does not request background location.
 
 ## Store settings
 
@@ -32,7 +39,6 @@ Play Console > your app > **Policy and programs > App content** (the menu name m
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION` | The scan while a navigation app is on screen |
 | `BLUETOOTH_SCAN` | Hearing equipment signals |
 | `BLUETOOTH_CONNECT` | Asked for only when the user picks their car for the reminder |
-| `NEARBY_WIFI_DEVICES` | Asked for only when the user turns on Wi-Fi ranging |
 | `POST_NOTIFICATIONS` | The ongoing scan notification |
 | `SYSTEM_ALERT_WINDOW` | The floating mini display. Optional, off until the user grants it |
 | `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE` | Reading and requesting Wi-Fi scans |

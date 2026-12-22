@@ -18,6 +18,9 @@ object FirstRun {
     fun acceptSafety(context: Context) = prefs(context).edit().putBoolean(KEY_SAFETY, true).apply()
     fun acceptDisclosure(context: Context) = prefs(context).edit().putBoolean(KEY_DISCLOSURE, true).apply()
 
+    /** "Not now" after an earlier AGREE (Back, then NOT NOW): the page must be shown again. */
+    fun withdrawDisclosure(context: Context) = prefs(context).edit().remove(KEY_DISCLOSURE).apply()
+
     /** True when scanning may start. Always true in an edition without first-run screens. */
     fun isComplete(context: Context): Boolean =
         !Edition.HAS_FIRST_RUN || (safetyAccepted(context) && prefs(context).getBoolean(KEY_DISCLOSURE, false))

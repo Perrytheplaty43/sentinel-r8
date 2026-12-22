@@ -31,8 +31,9 @@ class MapTilesTest {
     @Test
     fun licensesCoverTheDataAndShipTheApacheText() {
         val data = Licenses.DATA.joinToString { it.title + it.text + it.links }
-        listOf("OpenStreetMap", "Stadia", "OpenMapTiles", "adsb.lol", "airplanes.live", "plane-alert-db", "FAA", "ODbL 1.0")
+        listOf("OpenStreetMap", "Stadia", "OpenMapTiles", "adsb.lol", "plane-alert-db", "FAA", "ODbL 1.0")
             .forEach { assertTrue(it, it in data) }
+        assertEquals(Edition.HAS_AIRCRAFT_FALLBACK, "airplanes.live" in data)
         val text = File("src/main/assets/" + Licenses.APACHE_ASSET).readText()
         assertTrue("END OF TERMS AND CONDITIONS" in text)
     }

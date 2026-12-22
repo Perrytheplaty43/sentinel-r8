@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import com.sentinelr8.Edition
 import com.sentinelr8.domain.model.ApproachTrend
 import com.sentinelr8.domain.model.AudioMode
 import com.sentinelr8.domain.model.ConfidenceLevel
@@ -152,9 +153,10 @@ class SentinelAudioEngine(
         }
     }
 
-    /** US English, else the phone's own English. False when neither is installed. */
+    /** US English, else the phone's own English. False when neither is installed (or works offline). */
     private fun chooseVoiceLanguage(): Boolean {
         val engine = tts ?: return false
+        if (Edition.SPEAKS_OFFLINE_ONLY) return OfflineVoice.select(engine, appliedVoice)
         fun set(locale: Locale): Boolean = runCatching { engine.setLanguage(locale) }
             .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED) >= TextToSpeech.LANG_AVAILABLE
         return set(Locale.US) || (Locale.getDefault().language == "en" && set(Locale.getDefault())) || set(Locale.UK)
@@ -417,6 +419,13 @@ class SentinelAudioEngine(
         val name = settings.ttsVoiceName
         if (name != appliedVoice) {
             appliedVoice = name
+            if (Edition.SPEAKS_OFFLINE_ONLY) {
+                if (!OfflineVoice.select(engine, name)) {
+                    ttsReady = false
+                    voiceMissing = true
+                }
+                return
+            }
             runCatching {
                 val voice = if (name.isEmpty()) null else engine.voices?.firstOrNull { it.name == name }
                 // An uninstalled voice falls back to the default US English voice.

@@ -7,6 +7,7 @@ import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.engine.intelligence.AlertInsights
 import com.sentinelr8.engine.intelligence.EquipmentKind
+import com.sentinelr8.engine.intelligence.PatrolCarPrivacy
 import com.sentinelr8.service.LiveUpdateChip
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -27,8 +28,8 @@ object ThreatDetailText {
         threat.matchEvidence?.takeIf { it.isNotBlank() }?.let { add("Why" to it) }
         threat.observedName?.takeIf { it.isNotBlank() }?.let { add("Heard as" to it) }
         if (rf) {
-            add("Radio" to "${threat.source.name} ${threat.macOrId}" + if (threat.radioCount > 1) " (+${threat.radioCount - 1} more)" else "")
-            add("Signal" to "${threat.rawRssi} dBm now • peak ${threat.peakRssi} dBm")
+            add("Radio" to "${threat.source.name} ${PatrolCarPrivacy.screenId(threat.macOrId, threat.category)}" + if (threat.radioCount > 1) " (+${threat.radioCount - 1} more)" else "")
+            if (!threat.rangeHidden) add("Signal" to "${threat.rawRssi} dBm now • peak ${threat.peakRssi} dBm")
         }
         threat.r8FrequencyGhz?.let { add("Frequency" to String.format(Locale.US, "%.3f GHz", it)) }
         add(
@@ -42,7 +43,8 @@ object ThreatDetailText {
                 else -> "Holding steady"
             }
         )
-        distanceText(threat)?.let { add("Distance" to it) }
+        if (threat.rangeHidden) add("Distance" to "Shown above ${PatrolCarPrivacy.MIN_RANGE_MPH.toInt()} mph")
+        else distanceText(threat)?.let { add("Distance" to it) }
         directionText(threat.direction.relative)?.let { add("Direction" to it) }
         threat.altitudeFeet?.let { add("Altitude" to String.format(Locale.US, "%,d ft", it)) }
         listOfNotNull(threat.registration, threat.aircraftType).takeIf { it.isNotEmpty() }?.let {

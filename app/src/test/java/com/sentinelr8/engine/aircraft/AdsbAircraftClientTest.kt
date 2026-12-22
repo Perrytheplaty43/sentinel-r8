@@ -238,6 +238,21 @@ class AdsbAircraftClientTest {
     }
 
     @Test
+    fun withoutAFallbackOnlyAdsbLolIsEverAsked() {
+        var code = 429
+        val http = FakeHttp { _, _ -> AdsbHttpResponse(code, liveJson, retryAfterSec = 120) }
+        val c = AdsbAircraftClient(http = http, fallbackBaseUrl = null)
+        val limited = c.poll(47.61, -122.33, 15.0, 8000, "", catalog, 0L)
+        assertFalse(limited.ok)
+        assertEquals(AdsbAircraftClient.STATUS_RATE_LIMITED, limited.status)
+        c.poll(47.61, -122.33, 15.0, 8000, "", catalog, 30_000L)
+        assertEquals("Waits out Retry-After", 1, http.calls.size)
+        code = 200
+        assertEquals(AdsbAircraftClient.STATUS_OK, c.poll(47.61, -122.33, 15.0, 8000, "", catalog, 121_000L).status)
+        assertTrue(http.calls.all { it.first.startsWith("https://api.adsb.lol/") })
+    }
+
+    @Test
     fun rateLimitFallsBackToAirplanesLiveAndBacksOffThePrimary() {
         var primaryCode = 429
         val http = FakeHttp { url, _ ->

@@ -29,6 +29,7 @@ import com.sentinelr8.SentinelApp
 import com.sentinelr8.domain.model.LockoutEntry
 import com.sentinelr8.domain.model.SightingRecord
 import com.sentinelr8.domain.model.UserLabel
+import com.sentinelr8.engine.intelligence.PatrolCarPrivacy
 import com.sentinelr8.engine.intelligence.RssiTrace
 import com.sentinelr8.service.SentinelServiceController
 import com.sentinelr8.ui.hud.SignalGraph
@@ -50,7 +51,7 @@ object EncounterReviewText {
 
     fun rows(r: SightingRecord, zone: ZoneId = ZoneId.systemDefault()): List<Pair<String, String>> = buildList {
         add("When" to DateTimeFormatter.ofPattern("EEE MMM d, h:mm:ss a", Locale.US).format(Instant.ofEpochMilli(r.timestampMs).atZone(zone)))
-        add("Device" to r.macOrId)
+        add("Device" to PatrolCarPrivacy.screenId(r.macOrId, r.category))
         r.observedName?.let { add("Name" to "\"$it\"") }
         add("Confidence" to r.confidence.name.lowercase(Locale.US))
         r.ruleId?.let { add("Rule" to it) }

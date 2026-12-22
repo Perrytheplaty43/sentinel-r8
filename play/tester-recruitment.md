@@ -1,6 +1,6 @@
 # Finding testers
 
-Google requires at least **12 testers opted in for 14 days in a row**. People drop out, so aim for **20**. Ask people you know first; a tester who really drives with the app is worth more than one who only installs it.
+Google requires at least **12 testers opted in for 14 days in a row**. What counts is staying opted in, not having the app installed, and Google can ask for more testing if the testers do not use the app. People drop out, so aim for **20**. Ask people you know first; a tester who really drives with the app is worth more than one who only installs it.
 
 **Read each community's rules on self-promotion before posting, and ask a moderator if they are unclear.** I have not checked the current rules. Do not trade installs or pay for testers: Google asks how they were recruited and what they did.
 
@@ -12,7 +12,7 @@ Replace `[OPT-IN LINK]` with the link from Console, `[GROUP LINK]` with your Goo
 
 > I built an Android app called Harkway and need about 20 people to try it for two weeks before Google will let me publish it.
 >
-> It passively listens for Bluetooth and Wi-Fi from gear that is often fitted to patrol cars (mobile routers, light-bar controllers, in-car video) and from some plate-reader cameras, and it can show police aircraft from public ADS-B data. It speaks the alert and shows a rough direction and distance.
+> It listens for Bluetooth and Wi-Fi from gear that is often fitted to patrol cars (mobile routers, light-bar controllers, in-car video) and from some plate-reader cameras, and it can show police aircraft from public ADS-B data. It speaks the alert and shows a rough direction and distance.
 >
 > What it is not: a replacement for a radar detector. It knows nothing about radar or laser. Plenty of cars are silent, and buses, tow trucks and utility trucks use the same routers, so expect false alerts. I want to hear about those.
 >
@@ -20,21 +20,21 @@ Replace `[OPT-IN LINK]` with the link from Console, `[GROUP LINK]` with your Goo
 >
 > No account, no ads, and the history stays on your phone. The code is public if you want to check that.
 >
-> To join: 1) join the group [GROUP LINK] with the Google account on your phone, 2) open [OPT-IN LINK] and tap Become a tester, 3) install from Google Play and **keep it installed for at least 14 days**. Feedback form: [FORM LINK]. Honest criticism is the point.
+> To join: 1) join the group [GROUP LINK] with the Google account on your phone, 2) open [OPT-IN LINK] and tap Become a tester, 3) install from Google Play, use it on your normal drives, and **stay in the test (opted in) for at least 14 days in a row**. Feedback form: [FORM LINK]. Honest criticism is the point.
 
 ## r/radardetectors
 
 **Title:** Need ~20 Android testers (US) for an app that listens for patrol-car Bluetooth/Wi-Fi
 
-> I'm the developer. Harkway passively listens for Bluetooth/Wi-Fi from equipment often fitted to patrol cars and plate cameras, and speaks up when it hears some. It adds to a detector and does not replace one: no radar or laser, some misses, some false alerts from fleet vehicles.
+> I'm the developer. Harkway listens for Bluetooth/Wi-Fi from equipment often fitted to patrol cars and plate cameras, and speaks up when it hears some. It adds to a detector and does not replace one: no radar or laser, some misses, some false alerts from fleet vehicles.
 >
-> Google wants 12+ people to keep a test build installed for 14 days before it can go public. If you drive most days in the US with an Android 10+ phone and would tell me what is broken, I'd appreciate it.
+> Google wants 12+ people to stay opted in to the test for 14 days in a row, and to really use the app, before it can go public. If you drive most days in the US with an Android 10+ phone and would tell me what is broken, I'd appreciate it.
 >
 > No account, no ads, open source. Join: [GROUP LINK], then [OPT-IN LINK]. Feedback: [FORM LINK].
 
 ## Message to people you know
 
-> Could you help me test my Android app for two weeks? You install it from Google Play, drive as usual, and tell me what annoys you. Please keep it installed for 14 days, even if you stop using it: Google counts that. Send me the Gmail address on your phone and I'll send the link.
+> Could you help me test my Android app for two weeks? You install it from Google Play, drive as usual, and tell me what annoys you. Please stay in the test for 14 days in a row and don't tap "Leave the test": Google counts that, and it also looks at whether testers use the app. Send me the Gmail address on your phone and I'll send the link.
 
 ## Feedback form (Google Forms)
 

@@ -2,7 +2,7 @@
 
 An Android (Kotlin + Jetpack Compose) BLE & Wi-Fi patrol and ALPR signal radar for unrooted phones, made to run beside a radar detector. Detection works offline; the map, aircraft and crowd layers need a connection.
 
-> **Two editions share this code.** This README describes **`lab`** ("Sentinel R8"), the experimental build for sideloading. **`play`** is **Harkway**, prepared for Google Play: no radar-detector bridge, never lists, maps or saves equipment that an officer may be carrying, coarser aircraft queries, plainer wording. See [Building & Installing](#building--installing), the [privacy policy](docs/privacy-policy.md), [RELEASE.md](RELEASE.md) and [`play/`](play/) for the store material.
+> **Two editions share this code.** This README describes **`lab`** ("Sentinel R8"), the experimental build for sideloading. **`play`** is **Harkway**, prepared for Google Play: no radar-detector bridge, never lists, maps or saves equipment that an officer may be carrying, coarser aircraft queries from one feed, no custom rules, no Wi-Fi ranging, no Seen Before, shortened patrol-car addresses, plainer wording. See [Building & Installing](#building--installing), the [privacy policy](docs/privacy-policy.md), [RELEASE.md](RELEASE.md) and [`play/`](play/) for the store material.
 >
 > Independent project. Product and company names here belong to their owners and are used only to say what the app recognizes or works with.
 
@@ -75,7 +75,7 @@ Crowd reports on a parallel street or the opposite carriageway are noise. Sentin
 - **Geocoder note:** road names need a device `Geocoder` backend (Google Play services) and a network connection. If no road can be resolved, filtering falls back to the heading and corridor layers. Debug with `adb logcat -s CurrentRoadResolver SentinelSabre` and look for `road=`.
 
 ### 6. Police Aircraft ADS-B Detection
-- **Live ADS-B feeds:** polls `api.adsb.lol` and falls back to `airplanes.live` if it fails. Both are free and public. Without a key, adsb.lol allows roughly 500 requests a day (about 4 hours of driving); after that the fallback is used automatically.
+- **Live ADS-B feeds:** polls `api.adsb.lol` and falls back to `airplanes.live` if it fails. Both are free and public. Without a key, adsb.lol allows roughly 500 requests a day (about 4 hours of driving); after that the fallback is used automatically. (`play` uses adsb.lol only.)
 - **Curated catalog:** 983 US law-enforcement airframes, bundled in `app/src/main/assets/police_aircraft.csv`. It is built by `tools/build_police_aircraft_catalog.py` from [`sdr-enthusiasts/plane-alert-db`](https://github.com/sdr-enthusiasts/plane-alert-db) and the public FAA aircraft registry. Aircraft are matched by ICAO hex code.
 - **Orbit detection:** an aircraft circling over one spot, the pattern of surveillance or speed-enforcement flights, is flagged separately from one just passing through. A helicopter hovering or loitering slowly (under 30 kt) over one spot for a minute counts too. While a police aircraft is in range, ADS-B is polled every 15 s instead of 30 s.
 - **HUD chip:** `AIR OK`, `AIR 429` (rate limited), `AIR KEY` (key rejected), `AIR OFFLINE`, `AIR ERR` (bad data from the feed), `AIR NO GPS`, `AIR OFF` (turned off), plain grey `AIR` (scanner idle).

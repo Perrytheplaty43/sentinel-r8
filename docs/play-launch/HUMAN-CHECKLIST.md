@@ -6,6 +6,8 @@ Do the steps in order. Each says what you do, where to click, which file to past
 
 **The slow parts** are identity verification (step 2, a few days) and the closed test (step 11, at least 14 days). Start step 2 and step 10 early.
 
+**One date:** from **27 January 2027** Google requires a precise-location declaration from every app like this one. The form opens in December 2026, and the answer is ready to paste in `play/app-content-declarations.md`.
+
 ---
 
 ## 1. Update your own build on the Pixel
@@ -125,7 +127,7 @@ You type the passwords; Claude must never see them.
 1. Create a Google Group and a feedback form. The questions are in `play/tester-recruitment.md`.
 2. Read each forum's rules, then post the texts from that file yourself. Ask friends who drive daily first. Aim for **20**; Google needs **12**.
 3. Try to get at least one **Samsung**, one **Xiaomi** or **OnePlus**, and one phone on **Android 10 or 11**. Harkway has only been tested on an emulator with Android 14 so far.
-4. Email **adsb.lol** and **airplanes.live**: say what Harkway is, that it is free, and that each running app asks for aircraft every 15 to 30 seconds, and ask whether that is all right. If either says no, **tell Claude** before going public.
+4. Email **adsb.lol**: say what Harkway is, that it is free, and that each running app asks for aircraft every 15 to 30 seconds, and ask whether that is all right. **No reply means no:** tell Claude what they answered, or that they did not, before going public. Harkway does not use airplanes.live. It can come back as a backup only with their written yes.
 
 ## 11. Closed test
 
@@ -144,8 +146,8 @@ You type the passwords; Claude must never see them.
 ## 13. Go public
 
 1. **Production > Countries: United States only.**
-2. Create a release from the **same bundle** the testers have. Start with a **20%** rollout and press submit yourself.
-3. After two days, look at Android vitals. If all is well, go to 100%.
+2. Create a release from the **same bundle** the testers have, and press submit yourself. Google offers no percentage rollout for a first release: it goes to **all US users at once**, so finish every check in the closed test (step 11).
+3. After two days, look at Android vitals. Later updates can start with a **20%** rollout.
 4. **Tell Claude:** "Harkway is live", or paste any rejection in full. Do not resubmit unchanged.
 
 ---

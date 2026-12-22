@@ -87,6 +87,7 @@ import com.sentinelr8.engine.intelligence.HeatCell
 import com.sentinelr8.engine.intelligence.HeatKind
 import com.sentinelr8.engine.intelligence.HeatTime
 import com.sentinelr8.engine.intelligence.HistoryHeatmap
+import com.sentinelr8.engine.intelligence.PatrolCarPrivacy
 import com.sentinelr8.ui.logs.TripMapSelection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -618,7 +619,7 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
                         icon = dot(record.category.accentColor().copy(alpha = 0.7f).toArgb(), AndroidColor.BLACK, 5f)
                         title = "${record.label} (peak ${record.peakRssi} dBm)"
                         snippet = buildString {
-                            append(record.vendor).append(" • ").append(record.macOrId)
+                            append(record.vendor).append(" • ").append(PatrolCarPrivacy.screenId(record.macOrId, record.category))
                             record.observedName?.let { append(" • \"").append(it).append('"') }
                         }
                     })
@@ -698,7 +699,7 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
                 append(threat.vendor)
                 if (threat.distanceMeters != null) {
                     append(" • ${String.format(java.util.Locale.US, "%.1f", threat.distanceMeters / 1609.34)} mi")
-                } else {
+                } else if (!threat.rangeHidden) {
                     append(" • ${threat.smoothedRssi.roundToInt()} dBm (strongest here)")
                 }
                 if (threat.source == SignalSource.CROWD) {
