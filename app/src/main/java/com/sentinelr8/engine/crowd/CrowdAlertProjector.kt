@@ -64,7 +64,8 @@ object CrowdAlertProjector {
         currentRoadName: String? = null,
         sameRoadOnly: Boolean = true,
         speedMph: Float = 0f,
-        lastHeadingDegrees: Float? = null
+        lastHeadingDegrees: Float? = null,
+        parkedQuietRadiusM: Double? = null
     ): List<DetectedThreat> {
         val maxDistanceMeters = (if (radiusMiles.isNaN()) MAX_RADIUS_MILES else radiusMiles)
             .coerceIn(MIN_RADIUS_MILES, MAX_RADIUS_MILES) * METERS_PER_MILE
@@ -159,7 +160,9 @@ object CrowdAlertProjector {
                     subtype = alert.subtype,
                     direction = directionEst,
                     distanceEstimate = distanceEst,
-                    routeRelevance = if (offRoute) RouteRelevance.OFF_ROUTE_MUTED else RouteRelevance.ON_ROUTE
+                    routeRelevance = if (offRoute) RouteRelevance.OFF_ROUTE_MUTED else RouteRelevance.ON_ROUTE,
+                    // Parked: far reports stay on the HUD and map but are never voiced or beeped.
+                    hudOnly = parkedQuietRadiusM != null && distMeters > parkedQuietRadiusM
                 )
             )
         }
@@ -211,10 +214,16 @@ object CrowdAlertProjector {
         )
 
         if (!effectiveHeadingValid || effectiveRelBearing == null) {
-            return if (roadMatch == RoadMatchResult.DIFFERENT_ROAD && distMeters > STOPPED_DIFFERENT_ROAD_M) {
-                RouteRelevance.OFF_ROUTE_MUTED
-            } else {
-                RouteRelevance.ON_ROUTE
+            // No heading at all: the route is unknown, so only nearby reports can be "on it". An
+            // unbounded fallback made every report in the 3 mi radius ON_ROUTE in a parking lot
+            // (no heading, road lookup empty) and voiced them all.
+            return when (roadMatch) {
+                RoadMatchResult.DIFFERENT_ROAD ->
+                    if (distMeters > STOPPED_DIFFERENT_ROAD_M) RouteRelevance.OFF_ROUTE_MUTED else RouteRelevance.ON_ROUTE
+                RoadMatchResult.UNKNOWN ->
+                    if (distMeters > NO_HEADING_UNKNOWN_ROAD_MAX_M) RouteRelevance.OFF_ROUTE_MUTED else RouteRelevance.ON_ROUTE
+                else ->
+                    if (distMeters > NO_HEADING_SAME_ROAD_MAX_M) RouteRelevance.OFF_ROUTE_MUTED else RouteRelevance.ON_ROUTE
             }
         }
 
@@ -291,6 +300,12 @@ object CrowdAlertProjector {
     }
 
     const val STOPPED_DIFFERENT_ROAD_M = 150.0
+    /** No heading and no road match: only reports this close are treated as on route. */
+    const val NO_HEADING_UNKNOWN_ROAD_MAX_M = 800.0
+    /** No heading but the same road (direction unknown): on route up to about a mile. */
+    const val NO_HEADING_SAME_ROAD_MAX_M = 1_600.0
+    /** Parked: crowd reports farther than this are shown but never voiced or beeped. */
+    const val PARKED_QUIET_RADIUS_M = 400.0
     const val OPPOSITE_HEADING_DEG = 125.0
     const val CROSS_HEADING_MIN_DEG = 55.0
     const val CROSS_STREET_MIN_M = 60.0

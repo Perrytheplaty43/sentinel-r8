@@ -84,19 +84,60 @@ class R8EncounterTracker {
 }
 
 /**
- * R8 telemetry is not documented. This only reads a voltage that the R8 spells out as text
- * ("12.4V", "VOLT:12.4", "BATT=12.4"), within a car's 9-16.5 V range; anything else gives null,
+ * R8 telemetry, as seen on a real R8 (Dec 21 2026 drive log, ~13.7k frames at ~1 Hz), is ASCII
+ * with five `&`-separated parts: `V&CAM&GPS&X&N`, e.g. `14.1&0&SW,0,101,C&0&77`.
+ * - V: car voltage `dd.d`, no unit (seen 11.4-15.1).
+ * - CAM: `0`, or `<TYPE>,<feet>,<n>` for a camera ahead (e.g. `REDLIGHT,958,0`).
+ * - GPS: `<8-point heading>,<mph>,<altitude ft>,C|D` (C = fix, D = no fix).
+ * - X, N: not understood (N is mostly 10; possibly a satellite count).
+ * The older guessed spellings ("12.4V", "VOLT:12.4") are still accepted. Anything else gives null,
  * so a misread format shows nothing rather than a wrong figure.
  */
 object R8TelemetryDecoder {
     private val SUFFIX = Regex("""(?<![\d.])(\d{1,2}\.\d{1,2})\s*V(?![A-Za-z])""")
     private val PREFIX = Regex("""(?i)(?:VOLT|VBAT|BATT?|VIN)\s*[:=]?\s*(\d{1,2}\.\d{1,2})(?![\d])""")
+    private val PLAIN_VOLTS = Regex("""^\d{1,2}\.\d$""")
+
+    data class Frame(
+        val volts: Double?,
+        /** Camera type ahead (e.g. REDLIGHT) and its distance in feet, or null. */
+        val cameraType: String?,
+        val cameraFeet: Int?,
+        val gpsHeading: String?,
+        val gpsMph: Int?,
+        val gpsAltitudeFt: Int?,
+        val gpsFix: Boolean
+    )
+
+    /** Parses the five-part `V&CAM&GPS&X&N` frame, or null when [bytes] is not one. */
+    fun parse(bytes: ByteArray): Frame? {
+        val text = asciiOrNull(bytes) ?: return null
+        val parts = text.trim().split('&')
+        if (parts.size != 5) return null
+        val volts = parts[0].trim().takeIf { PLAIN_VOLTS.matches(it) }?.toDoubleOrNull()?.takeIf { it in 9.0..16.5 }
+        val cam = parts[1].trim().takeIf { it != "0" && it.isNotEmpty() }?.split(',')
+        val gps = parts[2].trim().split(',').takeIf { it.size == 4 }
+        return Frame(
+            volts = volts,
+            cameraType = cam?.getOrNull(0)?.takeIf { it.isNotBlank() },
+            cameraFeet = cam?.getOrNull(1)?.toIntOrNull(),
+            gpsHeading = gps?.get(0)?.takeIf { it != "0" },
+            gpsMph = gps?.get(1)?.toIntOrNull(),
+            gpsAltitudeFt = gps?.get(2)?.toIntOrNull(),
+            gpsFix = gps?.get(3) == "C"
+        )
+    }
 
     fun voltageOf(bytes: ByteArray): Double? {
-        if (bytes.isEmpty() || bytes.size > 64) return null
-        if (bytes.any { val c = it.toInt() and 0xFF; c != 0 && (c < 0x20 || c > 0x7E) && c != 0x0D && c != 0x0A }) return null
-        val text = String(bytes.filter { it.toInt() != 0 }.toByteArray(), Charsets.US_ASCII)
+        parse(bytes)?.volts?.let { return it }
+        val text = asciiOrNull(bytes) ?: return null
         val v = (PREFIX.find(text) ?: SUFFIX.find(text))?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
         return v.takeIf { it in 9.0..16.5 }
+    }
+
+    private fun asciiOrNull(bytes: ByteArray): String? {
+        if (bytes.isEmpty() || bytes.size > 64) return null
+        if (bytes.any { val c = it.toInt() and 0xFF; c != 0 && (c < 0x20 || c > 0x7E) && c != 0x0D && c != 0x0A }) return null
+        return String(bytes.filter { it.toInt() != 0 }.toByteArray(), Charsets.US_ASCII)
     }
 }

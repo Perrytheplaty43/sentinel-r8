@@ -121,6 +121,10 @@ class AlertPolicy(
             return true
         }
 
+        // Chirped but never spoken (it was faint): speak as soon as it qualifies, not after the
+        // 10 s repeat gap. Field (Dec 21, Auburn): a Cradlepoint R980 chirped at -88, reached -83
+        // 7 s later and could only be spoken ~11 s in, as the car was already alongside.
+        if (!e.voiced && voiceAllowed(threat) && nowMs - e.announcedAtMs >= UNVOICED_UPGRADE_MIN_MS) return true
         if (nowMs - e.announcedAtMs < minRepeatMs) return false
         val escalatedBars = threat.signalBars >= e.announcedBars + 2
         val becameApproaching = threat.trend == ApproachTrend.APPROACHING &&
@@ -184,6 +188,12 @@ class AlertPolicy(
         // A distant aircraft gets one chime and a callout, never a Geiger train.
         if (threat.category == ThreatCategory.POLICE_AIRCRAFT &&
             (threat.distanceMeters ?: Double.MAX_VALUE) > AIRCRAFT_BEEP_MAX_M
+        ) return false
+        // A crowd report is a fixed pin: one chime and callout, then beeps only on the final
+        // approach. Before, an APPROACHING report beeped for the whole drive in from 3 mi.
+        if (threat.category == ThreatCategory.CROWD_POLICE &&
+            (threat.trend != ApproachTrend.APPROACHING ||
+                (threat.distanceMeters ?: Double.MAX_VALUE) > CROWD_BEEP_MAX_M)
         ) return false
         val e = touch(threat, nowMs)
         if (threat.category == ThreatCategory.CROWD_POLICE &&
@@ -269,8 +279,23 @@ class AlertPolicy(
                 threat.confidence != ConfidenceLevel.MEDIUM ||
                 threat.source != SignalSource.WIFI
             ) return true
-            return threat.smoothedRssi >= ROUTER_VOICE_MIN_RSSI || threat.trend == ApproachTrend.APPROACHING
+            return threat.smoothedRssi >= ROUTER_VOICE_MIN_RSSI || threat.trend == ApproachTrend.APPROACHING ||
+                isVehicleRouterFactoryName(threat.observedName)
         }
+
+        /**
+         * Factory SSID of a Cradlepoint vehicle router ("R980-9f5", "IBR900-bfd"): built for patrol
+         * cars and ambulances, so it is spoken on first contact even when faint (an oncoming car is
+         * only in range for seconds). Branch/office models are not listed.
+         */
+        private val VEHICLE_ROUTER_NAME =
+            Regex("^(R5\\d\\d|R9\\d\\d|R19\\d\\d|IBR9\\d\\d|IBR11[05]0|IBR1700)[A-Z]?[-_][0-9A-Fa-f]{3,4}$")
+
+        fun isVehicleRouterFactoryName(name: String?): Boolean =
+            name != null && VEHICLE_ROUTER_NAME.matches(name.trim())
+
+        /** A chirped-only track is spoken this soon after its chirp once it qualifies. */
+        const val UNVOICED_UPGRADE_MIN_MS = 1_500L
 
         /** Interrupts current speech: only a HIGH-confidence patrol unit. */
         fun isPriorityCallout(threat: DetectedThreat): Boolean =
@@ -280,6 +305,10 @@ class AlertPolicy(
 
         /** Consecutive 1 s ON_ROUTE ticks required before voicing a non-fast-path crowd report. */
         const val CROWD_ONSET_TICKS_REQUIRED = 3
+        /** Crowd reports beep (Geiger) only on the final approach, inside this distance. */
+        const val CROWD_BEEP_MAX_M = 800.0
+        /** A crowd report stays one encounter until unseen this long (it never moves). */
+        const val CROWD_ENCOUNTER_GAP_MS = 15 * 60_000L
         /** Max gap between consecutive ON_ROUTE ticks before the onset streak resets. */
         const val CROWD_ONSET_MAX_GAP_MS = 2_500L
 
@@ -317,8 +346,11 @@ class AlertPolicy(
 
     private fun touch(threat: DetectedThreat, nowMs: Long): Encounter {
         val existing = encounters[threat.id]
+        // A crowd report does not move: once announced it stays one encounter for a long while,
+        // so parking near it (or leaving it off-route for a minute) never re-voices it as new.
+        val gapMs = if (threat.category == ThreatCategory.CROWD_POLICE) maxOf(encounterGapMs, CROWD_ENCOUNTER_GAP_MS) else encounterGapMs
         // After "signal lost" a re-acquired track is a new encounter and is announced again.
-        val e = if (existing == null || existing.lostAnnounced || nowMs - existing.lastSeenMs > encounterGapMs) {
+        val e = if (existing == null || existing.lostAnnounced || nowMs - existing.lastSeenMs > gapMs) {
             Encounter(lastSeenMs = nowMs, maxBars = threat.signalBars, lastEscalationMs = nowMs).also {
                 encounters.remove(threat.id)
                 encounters[threat.id] = it

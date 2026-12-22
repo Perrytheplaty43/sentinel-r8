@@ -1,8 +1,11 @@
 package com.sentinelr8.ui.hud
 
 import com.sentinelr8.domain.model.CrowdLinkState
+import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.DirectionSource
 import com.sentinelr8.domain.model.DistanceEstimate
+import com.sentinelr8.domain.model.RouteRelevance
+import com.sentinelr8.engine.crowd.CrowdAlertProjector
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -156,5 +159,76 @@ object HudStatusText {
         }
     }
 
+    /**
+     * Driver-facing label for a crowd report's SABRE subtype ("Police Hiding"). Never the raw
+     * enum. Accepts both "POLICE_HIDING" and the already-readable "Police Hiding" (test alerts).
+     */
+    fun crowdLabel(subtype: String?): String =
+        CrowdAlertProjector.formatSubtypeLabel(subtype?.trim()?.replace(' ', '_'))
+
+    /** Short subtype tag for the crowd card subtitle: HIDING / VISIBLE / SPEED CAM / POLICE. */
+    fun crowdShortLabel(subtype: String?): String = when (crowdLabel(subtype)) {
+        "Police Hiding" -> "HIDING"
+        "Police Visible" -> "VISIBLE"
+        "Mobile Speed Camera" -> "SPEED CAM"
+        else -> "POLICE"
+    }
+
+    /** Age of a crowd report: "just now", "4 min ago", "2 h ago". */
+    fun reportAge(ageMs: Long): String {
+        val min = ageMs.coerceAtLeast(0L) / 60_000L
+        return when {
+            min < 1L -> "just now"
+            min < 60L -> "$min min ago"
+            else -> "${min / 60L} h ago"
+        }
+    }
+
+    /**
+     * Crowd card title: the street first, so truncation keeps the part that says where it is.
+     * Without a street (vendor "Crowd report" or blank) the report type is the title.
+     */
+    fun crowdTitle(t: DetectedThreat): String {
+        val street = t.vendor.trim()
+        return if (street.isEmpty() || street.equals(CROWD_NO_STREET, ignoreCase = true)) crowdLabel(t.subtype)
+        else street
+    }
+
+    /** Crowd card subtitle: "HIDING • 4 min ago • ON ROUTE" (OFF ROUTE, or PARKED – SILENT). */
+    fun crowdSubtitle(t: DetectedThreat, nowMs: Long): String {
+        val route = when {
+            t.hudOnly -> "PARKED – SILENT"
+            t.routeRelevance == RouteRelevance.OFF_ROUTE_MUTED -> "OFF ROUTE"
+            else -> "ON ROUTE"
+        }
+        return "${crowdShortLabel(t.subtype)} • ${reportAge(nowMs - t.firstSeenMs)} • $route"
+    }
+
+    /** A driver mute (not the Same-Road filter's) is on one of [threats]: the unmute hint applies. */
+    fun hasUserMuted(threats: List<DetectedThreat>): Boolean =
+        threats.any { it.isMuted && it.routeRelevance != RouteRelevance.OFF_ROUTE_MUTED }
+
+    /** Listed but silent: muted, locked out, off route, or shown without a callout. */
+    fun isQuiet(t: DetectedThreat): Boolean =
+        t.isMuted || t.isLockedOut || t.hudOnly || t.routeRelevance == RouteRelevance.OFF_ROUTE_MUTED
+
+    /** Feed header: "ACTIVE SIGNALS (2)", or "ACTIVE SIGNALS (1) • 3 QUIET" when some are silent. */
+    fun feedHeader(threats: List<DetectedThreat>): String {
+        val quiet = threats.count { isQuiet(it) }
+        val active = threats.size - quiet
+        return if (quiet == 0) "ACTIVE SIGNALS ($active)" else "ACTIVE SIGNALS ($active) • $quiet QUIET"
+    }
+
+    /** Idle ARMED banner subtitle from the sources that are actually on: "BLE + Wi-Fi + Crowd + Air". */
+    fun armedSourcesLabel(crowd: Boolean, r8: Boolean, air: Boolean): String =
+        buildList {
+            add("BLE")
+            add("Wi-Fi")
+            if (r8) add("R8")
+            if (crowd) add("Crowd")
+            if (air) add("Air")
+        }.joinToString(" + ")
+
+    private const val CROWD_NO_STREET = "Crowd report"
     private val CARDINALS = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 }

@@ -174,8 +174,10 @@ class CrowdAlertProjectorTest {
     @Test
     fun stoppedNeverGuessesOppositeDirection() {
         assertOnRoute(project(alert(2.0, 1_000.0, street = "I-405 S"), road = "I-405", headingValid = false))
-        assertOnRoute(project(alert(180.0, 1_000.0, headingDeg = 180.0), headingValid = false))
+        assertOnRoute(project(alert(180.0, 700.0, headingDeg = 180.0), headingValid = false))
         assertOnRoute(project(alert(0.0, 500.0), road = null, headingValid = false))
+        // No heading and no road (parked in a lot, Dec 21): far reports are not "on route".
+        assertMuted(project(alert(0.0, 2_600.0, street = "I-405 N Exp Toll Ln"), road = null, headingValid = false))
         // Clearly a different road and not right here: muted even while stopped.
         assertMuted(project(alert(90.0, 400.0, street = "NE 116th St"), road = "I-405", headingValid = false))
         assertOnRoute(project(alert(90.0, 140.0, street = "NE 116th St"), road = "I-405", headingValid = false))

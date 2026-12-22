@@ -79,9 +79,18 @@ class RawRfRecorder(
     fun clear() = buffer.clear()
 
     companion object {
-        const val DEFAULT_CAPTURE_WINDOW_MS = 15_000L
-        /** Kept a little longer than the capture window so a capture tapped late still has 15 s. */
-        const val DEFAULT_RETENTION_MS = 20_000L
+        /**
+         * 45 s: drivers tap Capture after the patrol car has passed (often 20-40 s later, once it is
+         * safe), so the old 15 s window usually missed the pass itself (Dec 21 2026 drive).
+         */
+        const val DEFAULT_CAPTURE_WINDOW_MS = 45_000L
+        /** Kept longer than the capture window so a capture tapped late still has the full 45 s. */
+        const val DEFAULT_RETENTION_MS = 60_000L
+        /**
+         * Unchanged by the longer window on purpose: the capture is formatted in memory, so this
+         * bounds both the ring buffer and the CSV string. In a dense BLE flood the cap, not the
+         * window, limits how far back a capture reaches (the newest records are always kept).
+         */
         const val DEFAULT_MAX_RECORDS = 40_000
     }
 }

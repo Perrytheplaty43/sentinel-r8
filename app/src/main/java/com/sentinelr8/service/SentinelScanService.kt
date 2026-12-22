@@ -751,7 +751,26 @@ object SentinelServiceController {
         return if (nowMs - lastValidHeadingMs <= LAST_HEADING_RETENTION_MS) hdg else null
     }
 
+    /** Parked right now (for crowd parked-quiet); fed from every fix. */
+    val stationary = com.sentinelr8.engine.auto.StationaryTracker()
+
+    /** Crowd reports beyond this are hud-only while parked, or null when not parked / the option is off. */
+    internal fun crowdParkedQuietRadiusM(settings: SentinelSettings): Double? =
+        if (settings.crowdParkedQuiet && stationary.isParked) {
+            com.sentinelr8.engine.crowd.CrowdAlertProjector.PARKED_QUIET_RADIUS_M
+        } else {
+            null
+        }
+
     internal fun onLocationUpdate(loc: LocationUpdate) {
+        stationary.onFix(
+            speedMph = loc.speedMph,
+            headingValid = loc.headingValid,
+            latitude = loc.latitude,
+            longitude = loc.longitude,
+            gpsFresh = System.currentTimeMillis() - loc.timestampMs <= GPS_FRESH_MS,
+            nowMs = loc.timestampMs
+        )
         if (loc.headingValid) {
             lastValidHeadingDeg = loc.bearingDegrees
             lastValidHeadingMs = loc.timestampMs
@@ -1012,7 +1031,7 @@ object SentinelServiceController {
         _hudState.update {
             it.copy(
                 activeThreats = snapshot.activeThreats,
-                crowdAlerts = crowdAlertsForDisplay(),
+                crowdAlerts = snapshot.crowdAlerts,
                 aircraftAlerts = snapshot.aircraftAlerts,
                 topThreat = snapshot.topThreat,
                 quietRideActive = snapshot.quietRideActive
@@ -1050,6 +1069,8 @@ class SentinelScanService : Service() {
     /** Road the car is on (Android Geocoder), for the crowd same-road filter. */
     @Volatile private var roadResolver: CurrentRoadResolver? = null
     private val driveLogThrottle = DriveLogThrottle()
+    /** R8 telemetry arrives at ~1 Hz and barely changes: log it on change (camera / GPS fix) or every 30 s. */
+    private val r8TelemetryLogGate = com.sentinelr8.engine.diagnostics.R8TelemetryLogGate()
     private val driveLog: DriveLogWriter by lazy { DriveLogWriter(File(filesDir, DriveLogWriter.DIR_NAME)) }
     private val sightingAccumulator = SightingAccumulator()
     private val readinessAnnouncer = ReadinessAnnouncer()
@@ -1144,7 +1165,19 @@ class SentinelScanService : Service() {
             onStatus = { text -> SentinelServiceController.updateHudState { it.copy(r8MuteStatus = text) } }
         )
         locationTracker = LocationTracker(this)
-        audioEngine = SentinelAudioEngine(this)
+        audioEngine = SentinelAudioEngine(this).also { engine ->
+            engine.decisionListener = { decision, threat ->
+                val st = SentinelServiceController.hudState.value
+                if (st.settings.driveLogEnabled) {
+                    driveLog.enqueue(
+                        DriveLogFormat.alertLine(
+                            System.currentTimeMillis(), decision, threat,
+                            st.currentLatitude, st.currentLongitude, st.speedMph
+                        )
+                    )
+                }
+            }
+        }
         SentinelServiceController.updateHudState {
             it.copy(wifiRttSupported = WifiRttRangingEngine.isSupported(this))
         }
@@ -1458,7 +1491,7 @@ class SentinelScanService : Service() {
             r8Client.rawTraffic.collect { e ->
                 runGuarded(TAG, "R8 drive log") {
                     if (!SentinelServiceController.hudState.value.settings.driveLogEnabled) return@runGuarded
-                    if (e.channel == "telemetry" && !driveLogThrottle.allow("R8:telemetry", e.timestampMs)) return@runGuarded
+                    if (e.channel == "telemetry" && !r8TelemetryLogGate.allow(e.bytes, e.timestampMs)) return@runGuarded
                     driveLog.enqueue(DriveLogFormat.r8RawLine(e.timestampMs, e.direction, e.channel, e.bytes))
                 }
             }
@@ -1495,7 +1528,9 @@ class SentinelScanService : Service() {
                 if (state.settings.driveLogEnabled) {
                     runGuarded(TAG, "Drive log observation") { logDriveObservation(obs, state) }
                 }
-                if (outcome == ObservationOutcome.NEW_THREAT || outcome == ObservationOutcome.REACQUIRED) {
+                if (outcome == ObservationOutcome.NEW_THREAT || outcome == ObservationOutcome.REACQUIRED ||
+                    outcome == ObservationOutcome.BECAME_ALERTABLE
+                ) {
                     refreshRequests.trySend(Unit)
                 }
             }
@@ -1584,7 +1619,7 @@ class SentinelScanService : Service() {
                 locationServicesEnabled = locationTracker.locationEnabled.value,
                 bleScreenOffFilteredMode = bleScanner.filteredMode.value,
                 activeThreats = snapshot.activeThreats,
-                crowdAlerts = SentinelServiceController.crowdAlertsForDisplay(now),
+                crowdAlerts = snapshot.crowdAlerts,
                 aircraftAlerts = snapshot.aircraftAlerts,
                 topThreat = snapshot.topThreat,
                 quietRideActive = snapshot.quietRideActive,
@@ -2123,7 +2158,8 @@ class SentinelScanService : Service() {
                     currentRoadName = state.currentRoadName,
                     sameRoadOnly = state.settings.crowdSameRoadOnly,
                     speedMph = state.speedMph,
-                    lastHeadingDegrees = SentinelServiceController.retainedHeading(pollNow)
+                    lastHeadingDegrees = SentinelServiceController.retainedHeading(pollNow),
+                    parkedQuietRadiusM = SentinelServiceController.crowdParkedQuietRadiusM(state.settings)
                 )
                 if (!scanningStarted || sabreClient !== client) break
                 // Crowd alerts were switched off while the plugin was answering: drop the answer,
@@ -2133,7 +2169,8 @@ class SentinelScanService : Service() {
                 val displayCrowdStatus = formatCrowdStatus(result.status, result.alerts.size, onRouteAlerts.size)
                 SentinelServiceController.latestCrowdAlerts = result.alerts
                 SentinelServiceController.updateHudState {
-                    it.copy(crowdAlerts = result.alerts, crowdStatus = displayCrowdStatus, crowdState = result.state)
+                    // crowdAlerts on the HUD come from refreshHudFromEngine below (mutes/lockouts applied).
+                    it.copy(crowdStatus = displayCrowdStatus, crowdState = result.state)
                 }
                 Log.i(SABRE_TAG, "poll: ${result.state} \"$displayCrowdStatus\" police_in_radius=${result.alerts.size} on_route=${onRouteAlerts.size}" +
                     " road=\"${state.currentRoadName ?: "?"}\"" +
@@ -2141,7 +2178,8 @@ class SentinelScanService : Service() {
                         "${it.displayName} ${it.distanceMeters?.toInt()}m ${it.trend} ${it.routeRelevance}"
                     })
                 if (state.settings.driveLogEnabled) {
-                    val onRouteSummary = onRouteAlerts.joinToString(" ") { a ->
+                    // " | " between items: report names contain spaces.
+                    val onRouteSummary = onRouteAlerts.joinToString(" | ") { a ->
                         val dist = a.distanceMeters?.toInt()?.let { "${it}m" } ?: "?m"
                         val hdg = a.bearingDegrees?.toInt()?.let { "brg=$it" } ?: "brg=?"
                         "${a.id.takeLast(8)}:${a.displayName}:$hdg:$dist:${a.trend}"
@@ -2161,7 +2199,8 @@ class SentinelScanService : Service() {
                             },
                             speedMph = state.speedMph,
                             onRouteCount = onRouteAlerts.size,
-                            onRouteDetails = onRouteSummary
+                            onRouteDetails = onRouteSummary,
+                            parked = SentinelServiceController.stationary.isParked
                         )
                     )
                 }
@@ -2209,7 +2248,8 @@ class SentinelScanService : Service() {
             sameRoadOnly = state.settings.crowdSameRoadOnly,
             nowMs = nowMs,
             speedMph = state.speedMph,
-            lastHeadingDegrees = SentinelServiceController.retainedHeading(nowMs)
+            lastHeadingDegrees = SentinelServiceController.retainedHeading(nowMs),
+            parkedQuietRadiusM = SentinelServiceController.crowdParkedQuietRadiusM(state.settings)
         )
     }
 
@@ -2219,6 +2259,7 @@ class SentinelScanService : Service() {
         // that is still finishing can follow this point (see updateNotification).
         synchronized(notificationLock) { scanningStarted = false }
         readinessAnnouncer.reset()
+        SentinelServiceController.stationary.reset()
         pacingAnnouncer.reset()
         sceneAnnouncer.reset()
         patrolSpotAnnouncer.reset()

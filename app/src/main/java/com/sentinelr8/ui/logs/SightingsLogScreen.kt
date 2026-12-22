@@ -148,7 +148,7 @@ fun SightingsLogScreen(modifier: Modifier = Modifier, onShowOnMap: () -> Unit = 
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Sensors,
-                            contentDescription = "Capture nearby raw RF (last 15 seconds)",
+                            contentDescription = "Capture nearby raw RF (last 45 seconds)",
                             tint = SentinelColors.RouterAmber,
                             modifier = Modifier.size(16.dp)
                         )
@@ -704,13 +704,13 @@ private fun LockoutSuggestionsPanel() {
 }
 
 /**
- * Writes the last 15 s of raw BLE + Wi-Fi (see [SentinelServiceController.captureRawRf]) and opens
+ * Writes the last 45 s of raw BLE + Wi-Fi (see [SentinelServiceController.captureRawRf]) and opens
  * the share sheet. The capture is taken the moment this is called; sharing can happen later.
  */
 internal fun captureAndShareRawRf(context: Context, scope: CoroutineScope) {
     val scanning = SentinelServiceController.hudState.value.isScanning
     if (!scanning) {
-        Toast.makeText(context, "Start scanning first: the capture holds only the last 15 s of live RF.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "Start scanning first: the capture holds only the last 45 s of live RF.", Toast.LENGTH_LONG).show()
     }
     val nowMs = System.currentTimeMillis()
     scope.launch {

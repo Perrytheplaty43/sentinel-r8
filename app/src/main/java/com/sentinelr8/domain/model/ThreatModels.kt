@@ -367,6 +367,8 @@ data class SentinelSettings(
      * carriageway, cross streets, parallel roads, behind). They stay visible, dimmed.
      */
     val crowdSameRoadOnly: Boolean = true,
+    /** Parked: crowd reports farther than ~400 m stay on the HUD and map but are never voiced or beeped. */
+    val crowdParkedQuiet: Boolean = true,
     /** Police aircraft alerts from public ADS-B data (needs internet and a GPS fix). */
     val adsbEnabled: Boolean = true,
     /** Search radius around the car, [ADSB_RADIUS_RANGE]. */

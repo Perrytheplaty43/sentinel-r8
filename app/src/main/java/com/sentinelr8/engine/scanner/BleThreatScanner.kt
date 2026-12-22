@@ -395,9 +395,16 @@ class BleThreatScanner(
             .setReportDelay(0L)
 
         if (useExtended) {
+            // setLegacy(false) still receives legacy advertising plus extended advertising whose
+            // primary channel is 1M. The PHY is pinned to 1M on purpose: PHY_LE_ALL_SUPPORTED makes
+            // many controllers alternate the scan window between 1M and Coded PHY, roughly halving
+            // 1M listen time. On the Dec 21 2026 drive strong nearby devices were heard in only
+            // 10-38% of the seconds they were in range. Police BLE gear (Axon etc.) advertises on
+            // the 1M primary (legacy or extended), and Coded PHY (long range) is not used by it.
+            // (minSdk 29 > API 26, so setLegacy/setPhy need no version guard.)
             builder
                 .setLegacy(false)
-                .setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
+                .setPhy(android.bluetooth.BluetoothDevice.PHY_LE_1M)
         }
         return builder.build()
     }

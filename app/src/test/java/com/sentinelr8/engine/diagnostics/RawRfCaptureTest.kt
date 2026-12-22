@@ -41,13 +41,28 @@ class RawRfCaptureTest {
     }
 
     @Test
-    fun snapshotIsTheLast15SecondsOldestFirst() {
+    fun snapshotIsTheLast45SecondsOldestFirst() {
+        // Drivers tap Capture well after the car passed: the default window is 45 s (was 15 s).
         val rec = RawRfRecorder()
         rec.add(wifi(3_000))
         rec.add(ble(1_000))
-        rec.add(ble(17_000))
-        val snap = rec.snapshot(nowMs = 17_000L)
-        assertEquals(listOf(3_000L, 17_000L), snap.map { it.tsMs })
+        rec.add(ble(47_000))
+        val snap = rec.snapshot(nowMs = 47_000L)
+        assertEquals(listOf(3_000L, 47_000L), snap.map { it.tsMs })
+    }
+
+    @Test
+    fun defaultRetentionHoldsAFullWindowForACaptureTappedLate() {
+        assertEquals(45_000L, RawRfRecorder.DEFAULT_CAPTURE_WINDOW_MS)
+        assertEquals(60_000L, RawRfRecorder.DEFAULT_RETENTION_MS)
+        val rec = RawRfRecorder()
+        rec.add(ble(10_000))
+        // The pass was 40 s before the tap, and a newer packet has arrived since: still captured.
+        rec.add(ble(50_000))
+        assertEquals(listOf(10_000L, 50_000L), rec.snapshot(nowMs = 50_000L).map { it.tsMs })
+        // Past retention (60 s) the old packet is dropped when the next one arrives.
+        rec.add(ble(70_001))
+        assertEquals(listOf(50_000L, 70_001L), rec.snapshot(nowMs = 70_001L, windowMs = 60_001L).map { it.tsMs })
     }
 
     @Test

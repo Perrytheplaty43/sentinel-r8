@@ -446,6 +446,24 @@ class AdsbAircraftClient(
         const val LOCAL_RETRY_MS = 20_000L
         const val MAX_BACKOFF_MS = 10 * 60_000L
         const val MAX_SEEN_SEC = 60.0
+        /** Below this `alt_baro` (feet) AND under [PARKED_MAX_GS_KT] an aircraft is parked or taxiing. */
+        const val PARKED_MAX_ALT_FT = 200
+        const val PARKED_MAX_GS_KT = 30.0
+
+        /**
+         * On the ground: `alt_baro` "ground", or a low, slow target. Dec 21 2026: a sheriff
+         * helicopter sitting at its base near the parked user reported 125-175 ft barometric
+         * altitude (airborne-format messages, so no "ground" flag) and alerted. Both conditions
+         * are required, so a helicopter flying low but moving (>= 30 kt) is kept, and so is one
+         * with no ground speed reported (unknown, not known-parked). `alt_baro` is above sea level,
+         * so this only catches ground targets near sea level; higher bases still rely on "ground".
+         */
+        fun isParkedOrTaxiing(ac: AdsbAircraft): Boolean {
+            if (ac.onGround) return true
+            val alt = ac.altBaroFt ?: return false
+            val gs = ac.groundSpeedKt ?: return false
+            return alt < PARKED_MAX_ALT_FT && gs < PARKED_MAX_GS_KT
+        }
         const val NM_PER_MILE = 0.868976
 
         const val STATUS_OK = "ADS-B OK"
@@ -490,9 +508,9 @@ class AdsbAircraftClient(
             return exp.coerceAtMost(MAX_BACKOFF_MS)
         }
 
-        /** Airborne, at or below the ceiling, heard within 60 s, with a position. */
+        /** Airborne (not parked or taxiing), at or below the ceiling, heard within 60 s, with a position. */
         fun filterUsable(list: List<AdsbAircraft>, maxAltitudeFt: Int): List<AdsbAircraft> = list.filter { ac ->
-            !ac.onGround &&
+            !isParkedOrTaxiing(ac) &&
                 ac.lat != null && ac.lon != null &&
                 (ac.altBaroFt == null || ac.altBaroFt <= maxAltitudeFt) &&
                 (ac.seenSec ?: 0.0) <= MAX_SEEN_SEC &&

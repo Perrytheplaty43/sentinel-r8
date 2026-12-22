@@ -34,7 +34,9 @@ data class FusionSnapshot(
      */
     val topAudibleThreat: DetectedThreat? = topThreat,
     /** ADS-B police aircraft with the user's temporary mute applied (kept apart from [activeThreats], like crowd reports). */
-    val aircraftAlerts: List<DetectedThreat> = emptyList()
+    val aircraftAlerts: List<DetectedThreat> = emptyList(),
+    /** Crowd reports with lockouts and the user's temporary mute applied: what the HUD shows. */
+    val crowdAlerts: List<DetectedThreat> = emptyList()
 )
 
 /** What a single observation did to the tracked set (used to decide whether to refresh the HUD now). */
@@ -43,7 +45,12 @@ enum class ObservationOutcome {
     UPDATED,
     NEW_THREAT,
     /** A track that had gone quiet was heard again within its grace period: same encounter. */
-    REACQUIRED
+    REACQUIRED,
+    /**
+     * An existing track just became alertable (BLE confirmed by its second packet, or upgraded from
+     * HUD-only): refresh now, not on the next tick, or a fast oncoming car loses ~50 m of warning.
+     */
+    BECAME_ALERTABLE
 }
 
 /**
@@ -292,6 +299,8 @@ class ThreatFusionEngine(
         // Always: liveness, peak, name, evidence.
         if (ts > existing.lastSeenMs) existing.lastSeenMs = ts
         existing.lastSpeedMph = speedMph
+        val wasConfirmed = existing.confirmed
+        val wasHudOnly = existing.hudOnly
         if (!existing.confirmed && existing.source == SignalSource.BLE &&
             (isSelfConfirming(observation) || ts - existing.lastSampleTs in 0..BLE_CONFIRM_WINDOW_MS)
         ) {
@@ -334,10 +343,16 @@ class ThreatFusionEngine(
         // A sibling radio joins the RSSI series only once its level offset to the primary radio is
         // known (from near-simultaneous samples); until then it only keeps the track alive. Mixing
         // a 5 GHz radio 8 dB below the 2.4 GHz one raw would look like a sawtooth to the estimators.
-        val offset = m.offsetDb ?: return if (revived) ObservationOutcome.REACQUIRED else ObservationOutcome.UPDATED
+        val becameAlertable = (!wasConfirmed && existing.confirmed) || (wasHudOnly && !existing.hudOnly)
+        val updatedOutcome = when {
+            revived -> ObservationOutcome.REACQUIRED
+            becameAlertable -> ObservationOutcome.BECAME_ALERTABLE
+            else -> ObservationOutcome.UPDATED
+        }
+        val offset = m.offsetDb ?: return updatedOutcome
         val rssi = (observation.rssi + offset).roundToInt()
         if (ts < existing.lastSampleTs) {
-            return if (revived) ObservationOutcome.REACQUIRED else ObservationOutcome.UPDATED
+            return updatedOutcome
         }
 
         val dtMs = (ts - existing.lastSampleTs).toDouble()
@@ -365,7 +380,7 @@ class ThreatFusionEngine(
         ) {
             existing.rfSamples.removeFirst()
         }
-        return if (revived) ObservationOutcome.REACQUIRED else ObservationOutcome.UPDATED
+        return updatedOutcome
     }
 
     private fun rfSample(
@@ -748,7 +763,7 @@ class ThreatFusionEngine(
             alert.copy(
                 isLockedOut = isR8AlertLockedOut(alert, lockouts, currentLat, currentLng),
                 // Band plus frequency: muting one Ka alert leaves another Ka frequency live.
-                isMuted = isTemporarilyMuted(muteKey(alert), nowMs)
+                isMuted = isR8TemporarilyMuted(alert, nowMs)
             )
         }
 
@@ -796,7 +811,8 @@ class ThreatFusionEngine(
             topThreat = allCandidates.firstOrNull(),
             quietRideActive = quietRideActive,
             topAudibleThreat = allCandidates.firstOrNull { it.source != SignalSource.UNIDEN_R8 },
-            aircraftAlerts = normalizedAircraft
+            aircraftAlerts = normalizedAircraft,
+            crowdAlerts = normalizedCrowd
         )
     }
 
@@ -837,6 +853,18 @@ class ThreatFusionEngine(
         simulated.clear()
         mutedUntilMs.clear()
         rttSamples.clear()
+    }
+
+    /**
+     * An R8 alert's mute holds within the R8 frequency tolerance: the same K source reads 24.154,
+     * 24.157, 24.159 GHz frame to frame, and an exact-key match let a tapped mute lapse in a second.
+     */
+    private fun isR8TemporarilyMuted(alert: DetectedThreat, nowMs: Long): Boolean {
+        if (isTemporarilyMuted(muteKey(alert), nowMs)) return true
+        val freq = alert.r8FrequencyGhz ?: return false
+        return mutedUntilMs.any { (key, until) ->
+            nowMs < until && key.contains('@') && R8LockoutKey.matches(key, alert.macOrId, freq)
+        }
     }
 
     private fun isTemporarilyMuted(macOrId: String, nowMs: Long): Boolean {

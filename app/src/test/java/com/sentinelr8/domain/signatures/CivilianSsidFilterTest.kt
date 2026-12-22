@@ -203,6 +203,41 @@ class CivilianSsidFilterTest {
     }
 
     @Test
+    fun marshalsAndConstablesArePoliceButTheStoreIsNot() {
+        // Dec 21 2026: "SeaMuniMarshal-35097" on a Cradlepoint at 60 mph on I-5 was a HUD-only fleet router.
+        listOf(
+            "SeaMuniMarshal-35097", "SEAMUNIMARSHAL", "US Marshals 4", "USMARSHALS", "Marshal_12",
+            "Court Marshall 3", "Constable Pct 4", "Pct4Constables"
+        ).forEach { assertEquals(it, RouterSsidClass.POLICE, CivilianSsidFilter.classify(it)) }
+        // The retailer and similar words are not police.
+        assertEquals(RouterSsidClass.OTHER_NAMED, CivilianSsidFilter.classify("Marshalls"))
+        assertEquals(RouterSsidClass.OTHER_NAMED, CivilianSsidFilter.classify("Marshalls-1234"))
+        assertEquals(RouterSsidClass.OTHER_NAMED, CivilianSsidFilter.classify("Marshall's"))
+        assertEquals(RouterSsidClass.OTHER_NAMED, CivilianSsidFilter.classify("Marshaling Yard"))
+        assertEquals(RouterSsidClass.CIVILIAN, CivilianSsidFilter.classify("Marshalls Guest"))
+        // A fire marshal is fire service.
+        assertEquals(RouterSsidClass.EMERGENCY_SERVICES, CivilianSsidFilter.classify("FireMarshal-2"))
+        assertEquals(RouterSsidClass.EMERGENCY_SERVICES, CivilianSsidFilter.classify("Fire Marshal"))
+
+        val m = SignatureMatcher.matchDetailed(wifi("00:30:44:00:00:2B", "SeaMuniMarshal-35097"), rules)
+        assertNotNull(m)
+        assertFalse(m!!.hudOnly)
+        assertEquals(ConfidenceLevel.MEDIUM, m.effectiveConfidence)
+    }
+
+    @Test
+    fun apparatusRoutersAreEmergencyServicesByName() {
+        // Dec 21 2026 fire apparatus routers: the word "apparatus" alone now classifies them.
+        listOf("PSF-Apparatus", "EFD-Apparatus", "KCFD20-Mobile", "Apparatus 12").forEach {
+            assertEquals(it, RouterSsidClass.EMERGENCY_SERVICES, CivilianSsidFilter.classify(it))
+        }
+        val m = SignatureMatcher.matchDetailed(wifi("00:30:44:00:00:2C", "PSF-Apparatus"), rules)
+        assertNotNull(m)
+        assertTrue(m!!.hudOnly)
+        assertEquals(SignatureMatcher.EMERGENCY_ROUTER_LABEL, m.rule.label)
+    }
+
+    @Test
     fun customRulesAreNeverFilteredBySsid() {
         val custom = SignatureRule(
             id = "my-shuttle-watch",

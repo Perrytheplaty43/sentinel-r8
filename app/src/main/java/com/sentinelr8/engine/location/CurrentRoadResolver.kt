@@ -93,12 +93,17 @@ class RoadQueryPolicy(
         lastQueryLng: Double?,
         lastQueryFailed: Boolean,
         /** Our speed: the distance trigger stretches at highway speed (see [requeryDistanceFor]). */
-        speedMph: Float = 0f
+        speedMph: Float = 0f,
+        /** False while no road is known: then a parked car still asks again every [UNKNOWN_ROAD_REQUERY_MS]. */
+        roadKnown: Boolean = true
     ): Boolean {
         if (lastQueryMs == null || lastQueryLat == null || lastQueryLng == null) return true
         val moved = GeoMath.distanceMeters(lastQueryLat, lastQueryLng, lat, lng)
         if (moved >= requeryDistanceFor(speedMph)) return true
         val elapsed = nowMs - lastQueryMs
+        // Field (Dec 21): the road went blank in a parking lot and, the car not moving 30 m, was
+        // never looked up again, which left crowd filtering without a road for the whole stop.
+        if (!roadKnown && elapsed >= UNKNOWN_ROAD_REQUERY_MS) return true
         if (elapsed < requeryIntervalMs) return false
         return lastQueryFailed || moved >= minMoveForTimedRequeryM
     }
@@ -142,6 +147,7 @@ class RoadQueryPolicy(
     companion object {
         const val REQUERY_DISTANCE_M = 250.0
         const val REQUERY_INTERVAL_MS = 15_000L
+        const val UNKNOWN_ROAD_REQUERY_MS = 60_000L
         const val MIN_MOVE_FOR_TIMED_REQUERY_M = 30.0
         const val STALE_AFTER_MS = 90_000L
         const val STALE_AFTER_MOVED_M = 2_000.0
@@ -218,7 +224,11 @@ class CurrentRoadResolver(
                 lastQueryFailed = true
                 lookupsFailed++
             }
-            if (!policy.shouldQuery(nowMs, latitude, longitude, lastQueryMs, lastQueryLat, lastQueryLng, lastQueryFailed, speedMph)) {
+            if (!policy.shouldQuery(
+                    nowMs, latitude, longitude, lastQueryMs, lastQueryLat, lastQueryLng, lastQueryFailed, speedMph,
+                    roadKnown = _currentRoad.value != null
+                )
+            ) {
                 return
             }
             inFlight = true

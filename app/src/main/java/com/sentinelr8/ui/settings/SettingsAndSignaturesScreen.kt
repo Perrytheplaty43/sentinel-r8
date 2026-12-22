@@ -671,6 +671,14 @@ fun SettingsAndSignaturesScreen(
                     checked = settings.crowdSameRoadOnly,
                     onCheckedChange = { on -> onUpdateSettings { it.copy(crowdSameRoadOnly = on) } }
                 )
+
+                SettingSwitchRow(
+                    title = "Quiet While Parked",
+                    subtitle = "After about a minute stopped, crowd reports more than a quarter mile away are shown " +
+                        "but not voiced or beeped. Normal alerts resume as soon as you drive off.",
+                    checked = settings.crowdParkedQuiet,
+                    onCheckedChange = { on -> onUpdateSettings { it.copy(crowdParkedQuiet = on) } }
+                )
             }
         }
 
@@ -959,7 +967,7 @@ fun SettingsAndSignaturesScreen(
                     )
                 }
                 Text(
-                    text = "CAPTURE RAW RF saves the last 15 s of every BLE packet (MAC, name, UUIDs, manufacturer bytes) and Wi-Fi result (BSSID, SSID, frequency, vendor IEs). Tap it right after passing a patrol car.",
+                    text = "CAPTURE RAW RF saves the last 45 s of every BLE packet (MAC, name, UUIDs, manufacturer bytes) and Wi-Fi result (BSSID, SSID, frequency, vendor IEs). Tap it within about 30 s of passing a patrol car.",
                     style = SentinelTextStyles.TelemetryMonoSmall,
                     color = SentinelColors.TextMuted
                 )

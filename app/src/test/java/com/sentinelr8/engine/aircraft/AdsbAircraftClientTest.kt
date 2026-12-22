@@ -150,6 +150,32 @@ class AdsbAircraftClientTest {
     }
 
     @Test
+    fun parkedOrTaxiingAircraftAreDroppedButLowMovingHelicoptersAreKept() {
+        // Dec 21 2026: a sheriff helicopter sitting at its base reported 125-175 ft alt_baro with no
+        // "ground" flag. Low AND slow is parked / taxiing; low but moving is a real low pass.
+        val json = """
+            {"ac":[
+            {"hex":"a00001","flight":"SHERIFF1","t":"B407","alt_baro":150,"gs":0.4,"lat":47.6,"lon":-122.3,"seen":0.5},
+            {"hex":"a00002","flight":"SHERIFF2","t":"B407","alt_baro":125,"gs":29.9,"lat":47.6,"lon":-122.3,"seen":0.5},
+            {"hex":"a00003","flight":"GUARDIAN1","t":"B407","alt_baro":175,"gs":45.0,"lat":47.6,"lon":-122.3,"seen":0.5},
+            {"hex":"a00004","flight":"GUARDIAN2","t":"B407","alt_baro":200,"gs":5.0,"lat":47.6,"lon":-122.3,"seen":0.5},
+            {"hex":"a00005","flight":"GUARDIAN3","t":"B407","alt_baro":150,"lat":47.6,"lon":-122.3,"seen":0.5},
+            {"hex":"a00006","flight":"SHERIFF3","t":"B407","alt_baro":-75,"gs":2.0,"lat":47.6,"lon":-122.3,"seen":0.5},
+            {"hex":"a00007","flight":"SHERIFF4","t":"B407","alt_baro":"ground","gs":12.0,"lat":47.6,"lon":-122.3,"seen":0.5}
+            ],"msg":"No error"}
+        """.trimIndent()
+        val parsed = AdsbJsonParser.parse(json).aircraft
+        val hexes = AdsbAircraftClient.filterUsable(parsed, maxAltitudeFt = 8000).map { it.hex }.toSet()
+        assertEquals(
+            "Moving low helicopter, one at the 200 ft limit and one with no ground speed are kept",
+            setOf("a00003", "a00004", "a00005"), hexes
+        )
+        assertTrue(AdsbAircraftClient.isParkedOrTaxiing(parsed.first { it.hex == "a00001" }))
+        assertTrue(AdsbAircraftClient.isParkedOrTaxiing(parsed.first { it.hex == "a00007" }))
+        assertFalse(AdsbAircraftClient.isParkedOrTaxiing(parsed.first { it.hex == "a00003" }))
+    }
+
+    @Test
     fun altitudeFallsBackToGeometricAndNonFiniteNumbersAreDropped() {
         val ac = AdsbJsonParser.parse(
             """{"ac":[{"hex":"a1b2c3","alt_geom":2150,"lat":47.6,"lon":-122.3}],"msg":"No error"}"""

@@ -67,6 +67,7 @@ import com.sentinelr8.domain.model.LockoutEntry
 import com.sentinelr8.domain.model.RouteRelevance
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SightingRecord
+import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.ui.hud.HudStatusText
 import com.sentinelr8.ui.theme.SentinelColors
 import com.sentinelr8.ui.theme.SentinelTextStyles
@@ -126,11 +127,11 @@ fun RadarMapScreen(
     val lockouts by remember { SentinelApp.repository.observeLockouts() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
-    var showRf by remember { mutableStateOf(true) }
-    var showSightings by remember { mutableStateOf(true) }
-    var showLockouts by remember { mutableStateOf(true) }
-    var showCrowd by remember { mutableStateOf(true) }
-    var showAir by remember { mutableStateOf(true) }
+    var showRf by rememberSaveable { mutableStateOf(true) }
+    var showSightings by rememberSaveable { mutableStateOf(true) }
+    var showLockouts by rememberSaveable { mutableStateOf(true) }
+    var showCrowd by rememberSaveable { mutableStateOf(true) }
+    var showAir by rememberSaveable { mutableStateOf(true) }
     // History heatmap and trip track: off until asked for (they read months of logs).
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var historyKind by rememberSaveable { mutableStateOf<HeatKind?>(null) }
@@ -660,7 +661,10 @@ private class MapLayers(private val context: Context, private val mapView: MapVi
                 } else {
                     append(" • ${threat.smoothedRssi.roundToInt()} dBm (strongest here)")
                 }
-                if (!threat.subtype.isNullOrBlank()) {
+                if (threat.source == SignalSource.CROWD) {
+                    // The readable report type, never the raw SABRE enum (POLICE_HIDING).
+                    append(" (${HudStatusText.crowdLabel(threat.subtype)})")
+                } else if (!threat.subtype.isNullOrBlank()) {
                     append(" (${threat.subtype})")
                 }
             }

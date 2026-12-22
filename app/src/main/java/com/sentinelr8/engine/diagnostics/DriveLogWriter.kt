@@ -24,6 +24,31 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/**
+ * Drive-log gate for R8 telemetry (~1 frame/s, mostly identical): passes a frame when the camera
+ * or GPS-fix part changed, the frame is not the known five-part shape, or [INTERVAL_MS] passed.
+ */
+class R8TelemetryLogGate {
+    private var lastSig: String? = null
+    private var lastMs = Long.MIN_VALUE
+
+    @Synchronized
+    fun allow(bytes: ByteArray, nowMs: Long): Boolean {
+        val frame = com.sentinelr8.engine.r8.R8TelemetryDecoder.parse(bytes)
+        val sig = frame?.let { "${it.cameraType}|${it.cameraFeet}|${it.gpsFix}" }
+            ?: return true.also { lastSig = null; lastMs = nowMs }
+        val due = lastMs == Long.MIN_VALUE || nowMs - lastMs >= INTERVAL_MS || nowMs < lastMs
+        if (!due && sig == lastSig) return false
+        lastSig = sig
+        lastMs = nowMs
+        return true
+    }
+
+    companion object {
+        const val INTERVAL_MS = 30_000L
+    }
+}
+
 /** Pure line formatting for the opt-in drive log (unit tested). */
 object DriveLogFormat {
     const val HEADER = "time_utc,source,address,name_or_ssid,rssi,freq_mhz,lat,lon,speed_mph,matched_rule,extra"
@@ -68,7 +93,8 @@ object DriveLogFormat {
         headingDeg: Float? = null,
         speedMph: Float? = null,
         onRouteCount: Int? = null,
-        onRouteDetails: String? = null
+        onRouteDetails: String? = null,
+        parked: Boolean? = null
     ): String {
         val extra = buildList {
             add("status=${sanitizeExtra(status)}")
@@ -78,6 +104,7 @@ object DriveLogFormat {
             speedMph?.let { add(String.format(Locale.US, "spd=%.1f", it)) }
             onRouteCount?.let { add("on_route=$it") }
             onRouteDetails?.takeIf { it.isNotBlank() }?.let { add("on_route_alerts=${sanitizeExtra(it)}") }
+            parked?.let { add("parked=${if (it) 1 else 0}") }
         }.joinToString(";")
         return listOf(
             iso(nowMs), "CROWD", "", "", "", "",
@@ -121,13 +148,54 @@ object DriveLogFormat {
      * telemetry, cmd), extra = direction, hex and printable ASCII.
      */
     fun r8RawLine(timestampMs: Long, direction: String, channel: String, bytes: ByteArray): String {
-        val hex = RawRfCaptureFormatter.hex(bytes)
         val ascii = String(CharArray(bytes.size) { i ->
             val c = bytes[i].toInt() and 0xFF
             if (c in 0x20..0x7E) c.toChar() else '.'
         })
-        return listOf(iso(timestampMs), "R8", channel, "", "", "", "", "", "", "", "dir=$direction;hex=$hex;ascii=$ascii")
+        // All printable: the ascii is lossless, so the hex would only double the row.
+        val printable = bytes.isNotEmpty() && bytes.all { (it.toInt() and 0xFF) in 0x20..0x7E }
+        val payload = if (printable) "ascii=$ascii" else "hex=${RawRfCaptureFormatter.hex(bytes)};ascii=$ascii"
+        return listOf(iso(timestampMs), "R8", channel, "", "", "", "", "", "", "", "dir=$direction;$payload")
             .joinToString(",") { RawRfCaptureFormatter.csvCell(it) }
+    }
+
+    /**
+     * An alert decision for the top threat (voice / chirp / silent:<reason>), written only when it
+     * changes, so "did it alert, and why not?" can be answered after a drive.
+     */
+    fun alertLine(
+        nowMs: Long,
+        decision: String,
+        threat: com.sentinelr8.domain.model.DetectedThreat,
+        lat: Double?,
+        lon: Double?,
+        speedMph: Float
+    ): String {
+        val extra = buildList {
+            add("decision=${sanitizeExtra(decision)}")
+            add("cat=${threat.category.name}")
+            add("conf=${threat.confidence.name}")
+            add("src=${threat.source.name}")
+            add("bars=${threat.signalBars}")
+            add("trend=${threat.trend.name}")
+            add("dir=${threat.direction.relative.name}")
+            threat.distanceMeters?.let { add(String.format(Locale.US, "dist=%.0f", it)) }
+            add("route=${threat.routeRelevance.name}")
+            threat.matchEvidence?.takeIf { it.isNotBlank() }?.let { add("ev=${sanitizeExtra(it)}") }
+        }.joinToString(";")
+        return listOf(
+            iso(nowMs),
+            "ALERT",
+            threat.macOrId,
+            threat.displayName,
+            threat.smoothedRssi.toInt().toString(),
+            "",
+            lat?.let { String.format(Locale.US, "%.6f", it) }.orEmpty(),
+            lon?.let { String.format(Locale.US, "%.6f", it) }.orEmpty(),
+            String.format(Locale.US, "%.1f", speedMph),
+            threat.ruleId.orEmpty(),
+            extra
+        ).joinToString(",") { RawRfCaptureFormatter.csvCell(it) }
     }
 
     /** An R8 hardware-mute decision or result. */

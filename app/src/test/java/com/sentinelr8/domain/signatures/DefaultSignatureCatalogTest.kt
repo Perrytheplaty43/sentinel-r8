@@ -92,6 +92,57 @@ class DefaultSignatureCatalogTest {
     }
 
     @Test
+    fun axonOfficeAndLabSsidsDoNotMatchButAxonHardwareStillDoes() {
+        // Dec 21 2026: Axon corporate / lab APs on OUI 48:00:20 (also used by car-wash APs).
+        listOf(
+            "Axon_Guest", "Axon_Corp", "Axon_Corporate", "Axon_Open", "Axon_Dev", "Axon_VR_Test1",
+            "AXON-GUEST", "Axon Office", "Axon_IoT", "Axon-Lab", "Axon_WiFi", "AxonTest", "Axon_Test"
+        ).forEach { ssid ->
+            for (source in listOf(SignalSource.WIFI, SignalSource.BLE)) {
+                val hit = SignatureMatcher.match(
+                    RawSignalObservation(macOrId = "48:00:20:12:34:56", nameOrSsid = ssid, rssi = -60, source = source),
+                    defaultRules
+                )
+                assertNull("'$ssid' ($source) should not match, got ${hit?.id}", hit)
+            }
+        }
+        // Real Axon units: OUI 00:25:DF with a hidden SSID, and the OUI wins even with an office name.
+        assertEquals(
+            "axon_signal_ble",
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "00:25:DF:44:55:66", nameOrSsid = null, rssi = -70, source = SignalSource.WIFI),
+                defaultRules
+            )?.id
+        )
+        assertEquals(
+            "axon_signal_ble",
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "00:25:DF:44:55:67", nameOrSsid = "", rssi = -70, source = SignalSource.WIFI),
+                defaultRules
+            )?.id
+        )
+        assertEquals(
+            "axon_signal_ble",
+            SignatureMatcher.match(
+                RawSignalObservation(macOrId = "00:25:DF:44:55:68", nameOrSsid = "Axon_Guest", rssi = -70, source = SignalSource.WIFI),
+                defaultRules
+            )?.id
+        )
+        // Device names (not office words) still match by name, including ones that start with an
+        // excluded short word.
+        listOf("Axon Body 4-X99", "Axon-Fleet-12", "Axon_Device_7", "Axon-Openview", "Axon-12", "Axon").forEach { name ->
+            assertEquals(
+                name,
+                "axon_signal_ble",
+                SignatureMatcher.match(
+                    RawSignalObservation(macOrId = "02:00:00:00:00:03", nameOrSsid = name, rssi = -60, source = SignalSource.BLE),
+                    defaultRules
+                )?.id
+            )
+        }
+    }
+
+    @Test
     fun matchesCradlepointWifiByOuiCaseInsensitive() {
         val obs = RawSignalObservation(
             macOrId = "00:30:44:ab:cd:ef",

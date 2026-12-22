@@ -70,6 +70,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
@@ -147,9 +148,14 @@ fun HudScreen(
     val reducedMotion = hudState.settings.reducedMotionHud || hudState.powerState.plan.reducedMotion
     // Off-route crowd reports stay in the list (dimmed) but never take over the banner.
     val bannerThreat = hudState.topThreat?.takeIf { it.routeRelevance != RouteRelevance.OFF_ROUTE_MUTED }
+    val armedSources = HudStatusText.armedSourcesLabel(
+        crowd = hudState.settings.crowdEnabled,
+        r8 = hudState.settings.unidenR8Enabled,
+        air = hudState.settings.adsbEnabled
+    )
     var showThrottleGuide by remember { mutableStateOf(false) }
     // Alert detail sheet: the id of the card that was tapped, while that alert is still listed.
-    var detailId by remember { mutableStateOf<String?>(null) }
+    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     val detailThreat = detailId?.let { id -> combinedThreats.firstOrNull { it.id == id } }
     LaunchedEffect(detailId, detailThreat == null) {
         if (detailId != null && detailThreat == null) detailId = null
@@ -193,7 +199,8 @@ fun HudScreen(
                     isScanning = hudState.isScanning,
                     masterMuted = hudState.settings.masterMuted,
                     compact = true,
-                    reducedMotion = reducedMotion
+                    reducedMotion = reducedMotion,
+                    armedSources = armedSources
                 )
                 HudNotices(hudState = hudState, context = context)
                 ReadinessNotice(hudState = hudState, context = context)
@@ -263,7 +270,8 @@ fun HudScreen(
                 isScanning = hudState.isScanning,
                 masterMuted = hudState.settings.masterMuted,
                 compact = false,
-                reducedMotion = reducedMotion
+                reducedMotion = reducedMotion,
+                armedSources = armedSources
             )
             HudNotices(hudState = hudState, context = context)
             ReadinessNotice(hudState = hudState, context = context)
@@ -330,7 +338,9 @@ private fun TopThreatBanner(
     isScanning: Boolean,
     masterMuted: Boolean,
     compact: Boolean,
-    reducedMotion: Boolean = false
+    reducedMotion: Boolean = false,
+    /** Idle ARMED subtitle: the sources that are actually on ("BLE + Wi-Fi + Crowd + Air"). */
+    armedSources: String = "BLE + Wi-Fi"
 ) {
     // A silent RF track fades: it is still listed (it may come back) but is no longer live.
     val staleTop = topThreat?.isStale == true
@@ -421,7 +431,7 @@ private fun TopThreatBanner(
                             color = if (isScanning) SentinelColors.ArmedGreen else SentinelColors.TextMuted
                         )
                         Text(
-                            text = if (isScanning) "BLE + Wi-Fi + Crowd Telemetry Active" else "Tap START to arm passive RF sweep",
+                            text = if (isScanning) "$armedSources Active" else "Tap START to arm passive RF sweep",
                             style = SentinelTextStyles.TelemetryMonoSmall,
                             color = SentinelColors.TextMuted
                         )
@@ -436,6 +446,7 @@ private fun TopThreatBanner(
                 }
             }
         } else {
+            val isCrowdTop = topThreat.source == SignalSource.CROWD
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -472,7 +483,8 @@ private fun TopThreatBanner(
                                     color = SentinelColors.PitchBlack,
                                     bg = accent
                                 )
-                                if (!topThreat.isStale) {
+                                // A crowd report's confidence is a guess from its type: only HIGH says anything.
+                                if (!topThreat.isStale && (!isCrowdTop || topThreat.confidence == ConfidenceLevel.HIGH)) {
                                     StatusBadge(
                                         text = topThreat.confidence.name,
                                         color = topThreat.confidence.accentColor(),
@@ -546,6 +558,8 @@ private fun TopThreatBanner(
                                             topThreat.source != SignalSource.UNIDEN_R8
                                         ) {
                                             append("  •  ${topThreat.smoothedRssi.roundToInt()} dBm")
+                                        } else if (isCrowdTop) {
+                                            append("  •  ${HudStatusText.crowdLabel(topThreat.subtype)}")
                                         } else if (!topThreat.subtype.isNullOrBlank()) {
                                             append("  •  ${topThreat.subtype}")
                                         }
@@ -568,6 +582,12 @@ private fun TopThreatBanner(
                                 }
                             }
                             val distanceLabel = topThreat.distanceEstimate?.formatDisplay()
+                            // Crowd reports have no signal: the report's age replaces the n/8 bar count.
+                            val barsOrAge = if (isCrowdTop) {
+                                HudStatusText.reportAge(System.currentTimeMillis() - topThreat.firstSeenMs)
+                            } else {
+                                "${topThreat.signalBars}/8"
+                            }
                             Column(horizontalAlignment = Alignment.End) {
                                 if (distanceLabel != null) {
                                     Text(
@@ -581,7 +601,7 @@ private fun TopThreatBanner(
                                         softWrap = false
                                     )
                                     Text(
-                                        text = "${topThreat.signalBars}/8",
+                                        text = barsOrAge,
                                         style = SentinelTextStyles.TelemetryMonoSmall.copy(
                                             fontWeight = FontWeight.Bold
                                         ),
@@ -591,8 +611,8 @@ private fun TopThreatBanner(
                                     )
                                 } else {
                                     Text(
-                                        text = "${topThreat.signalBars}/8",
-                                        style = SentinelTextStyles.TelemetryMono.copy(fontSize = 18.sp),
+                                        text = barsOrAge,
+                                        style = SentinelTextStyles.TelemetryMono.copy(fontSize = if (isCrowdTop) 14.sp else 18.sp),
                                         color = accent,
                                         maxLines = 1,
                                         softWrap = false
@@ -1671,11 +1691,11 @@ private fun QuickControlsRow(
             }
         }
 
-        // 1-tap ground truth after passing a patrol car: last 15 s of raw RF, then the share sheet.
+        // 1-tap ground truth after passing a patrol car: last 45 s of raw RF, then the share sheet.
         Surface(
             modifier = Modifier
                 .size(width = 56.dp, height = 48.dp)
-                .clickable(onClickLabel = "Capture last 15 seconds of raw RF") {
+                .clickable(onClickLabel = "Capture last 45 seconds of raw RF") {
                     captureAndShareRawRf(context, scope)
                 },
             shape = RoundedCornerShape(10.dp),
@@ -1902,15 +1922,22 @@ private fun ActiveThreatsFeed(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "ACTIVE SIGNALS (${threats.size})",
+                text = HudStatusText.feedHeader(threats),
                 style = SentinelTextStyles.PillLabel,
                 color = SentinelColors.TextMuted
             )
-            Text(
-                text = "TAP AGAIN TO UNDO",
-                style = SentinelTextStyles.PillLabel.copy(fontSize = 9.sp),
-                color = SentinelColors.TextDim
-            )
+            // Only while a driver mute is on: it says how to take it back.
+            if (HudStatusText.hasUserMuted(threats)) {
+                Text(
+                    text = "MUTED 5 MIN • TAP AGAIN TO UNMUTE",
+                    style = SentinelTextStyles.PillLabel.copy(fontSize = 11.sp),
+                    color = SentinelColors.TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    // Measured after the header, so on a narrow screen the hint is what gets cut.
+                    modifier = Modifier.weight(1f, fill = false).padding(start = 8.dp)
+                )
+            }
         }
 
         if (threats.isEmpty()) {
@@ -2005,6 +2032,7 @@ private fun ThreatFeedCard(
     // toggle here would be one that can never unmute them: it is hidden instead.
     val offRoute = threat.routeRelevance == RouteRelevance.OFF_ROUTE_MUTED
     val isAircraft = threat.source == SignalSource.ADSB
+    val isCrowd = threat.source == SignalSource.CROWD
 
     Surface(
         modifier = Modifier
@@ -2062,7 +2090,8 @@ private fun ThreatFeedCard(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = threat.displayName,
+                        // Crowd: the street first, so an ellipsis cuts the report type, not the place.
+                        text = if (isCrowd) HudStatusText.crowdTitle(threat) else threat.displayName,
                         style = SentinelTextStyles.TelemetryMono.copy(fontSize = 14.sp),
                         color = if (dimmed) SentinelColors.TextMuted else SentinelColors.TextPrimary,
                         maxLines = 1,
@@ -2126,6 +2155,9 @@ private fun ThreatFeedCard(
                                 threat.vendor,
                                 HudStatusText.aircraftIdLabel(threat.registration, threat.aircraftType)
                             ).joinToString(" • ")
+                        } else if (isCrowd) {
+                            // Never the internal "CROWD:waze:..." id or the raw SABRE enum.
+                            HudStatusText.crowdSubtitle(threat, System.currentTimeMillis())
                         } else {
                             "${threat.vendor} • ${threat.macOrId.take(17)}"
                         },
@@ -2183,8 +2215,8 @@ private fun ThreatFeedCard(
                 if (evidence.isNotEmpty()) {
                     Text(
                         text = evidence,
-                        style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = 10.sp),
-                        color = SentinelColors.TextDim,
+                        style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = 11.sp),
+                        color = SentinelColors.TextMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -2193,7 +2225,7 @@ private fun ThreatFeedCard(
                 if (r8MuteStatus != null) {
                     Text(
                         text = r8MuteStatus,
-                        style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = 10.sp),
+                        style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = 11.sp),
                         color = SentinelColors.RouterAmber,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

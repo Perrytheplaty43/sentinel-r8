@@ -164,7 +164,9 @@ class SentinelAudioEngine(
         // not keep music ducked (and the tone session streaming) after the alert is gone.
         expireStuckSpeech()
 
-        if (threat == null || !isAudible(threat, settings, quietRideActive)) {
+        val silence = threat?.let { silenceReason(it, settings, quietRideActive) }
+        if (threat != null && silence != null) reportDecision("silent:$silence", threat)
+        if (threat == null || silence != null) {
             latest = null
             val inCall = isInCall()
             if (inCall || isUserSilenced(settings)) {
@@ -183,7 +185,11 @@ class SentinelAudioEngine(
             // (+2 bars re-announces) or approaching.
             val voice = AlertPolicy.voiceAllowed(threat)
             val chime = pcmFor(threat.category, shortPulse = !voice)
-            if (!playTone(chime)) return
+            if (!playTone(chime)) {
+                reportDecision("tone-failed", threat)
+                return
+            }
+            reportDecision(if (voice) "voice" else "chirp", threat)
             policy.markAnnounced(threat, nowMs)
             lastGlobalVoiceMs = mono
             nextBeepAtMs = mono + geigerIntervalForBars(threat.signalBars)
@@ -315,17 +321,39 @@ class SentinelAudioEngine(
 
     // ---------------------------------------------------------------- gating
 
-    private fun isAudible(threat: DetectedThreat, settings: SentinelSettings, quietRideActive: Boolean): Boolean {
-        if (settings.masterMuted || settings.audioMode == AudioMode.VISUAL_ONLY) return false
-        if (settings.alertVolume <= 0.01f) return false
-        if (threat.isLockedOut || threat.isMuted || threat.hudOnly || AlertPolicy.isRouteSuppressed(threat)) return false
+    private fun isAudible(threat: DetectedThreat, settings: SentinelSettings, quietRideActive: Boolean): Boolean =
+        silenceReason(threat, settings, quietRideActive) == null
+
+    /** Why [threat] is not sounded, or null when it is audible. Logged to the drive log on change. */
+    private fun silenceReason(threat: DetectedThreat, settings: SentinelSettings, quietRideActive: Boolean): String? {
+        if (settings.masterMuted) return "master-mute"
+        if (settings.audioMode == AudioMode.VISUAL_ONLY) return "visual-only"
+        if (settings.alertVolume <= 0.01f) return "volume-zero"
+        if (threat.isLockedOut) return "locked-out"
+        if (threat.isMuted) return "muted"
+        if (threat.hudOnly) return "hud-only"
+        if (AlertPolicy.isRouteSuppressed(threat)) return "off-route"
         // The physical Uniden R8 in the car is already alerting; never double-beep or echo it on the phone.
-        if (threat.source == SignalSource.UNIDEN_R8) return false
-        if (quietRideActive && threat.confidence != ConfidenceLevel.HIGH) return false
+        if (threat.source == SignalSource.UNIDEN_R8) return "r8-self"
+        if (quietRideActive && threat.confidence != ConfidenceLevel.HIGH) return "quiet-ride"
         // Crowd reports behind the car are shown on the HUD only.
-        if (threat.category == ThreatCategory.CROWD_POLICE && threat.trend == ApproachTrend.RECEDING) return false
-        if (isInCall()) return false
-        return true
+        if (threat.category == ThreatCategory.CROWD_POLICE && threat.trend == ApproachTrend.RECEDING) return "crowd-behind"
+        if (isInCall()) return "in-call"
+        return null
+    }
+
+    /**
+     * Drive-log hook: (decision, threat) whenever the decision for the top threat changes, e.g.
+     * "voice", "chirp", or "silent:<reason>". Lets a missed alert be diagnosed after the drive.
+     */
+    @Volatile var decisionListener: ((String, DetectedThreat) -> Unit)? = null
+    private var lastDecisionKey: String? = null
+
+    private fun reportDecision(decision: String, threat: DetectedThreat) {
+        val key = threat.id + "|" + decision
+        if (key == lastDecisionKey) return
+        lastDecisionKey = key
+        runCatching { decisionListener?.invoke(decision, threat) }
     }
 
     /** The driver turned alert audio off altogether (as opposed to this threat being quiet). */

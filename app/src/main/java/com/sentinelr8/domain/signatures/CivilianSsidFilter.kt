@@ -62,7 +62,7 @@ object CivilianSsidFilter {
     private val CIVILIAN_TOKENS = setOf("bus", "pos", "atm", "rv", "iot", "wifi4bus", "ride", "rider", "riders")
 
     /** Fire / EMS apparatus. Substrings (4+ characters). */
-    private val EMERGENCY_SUBSTRINGS = listOf("fire", "ambulance", "medic", "epcr", "rescue")
+    private val EMERGENCY_SUBSTRINGS = listOf("fire", "ambulance", "medic", "epcr", "rescue", "apparatus")
     private val EMERGENCY_TOKENS = setOf("ems", "amr", "gmr", "fd", "efd", "ladder", "engine", "medic")
     /** "SFD", "KFD", "ABCFD", "QRSFD": an all-letters token of 1-4 letters plus "fd". */
     private val FIRE_DEPT_TOKEN = Regex("^[a-z]{1,4}fd$")
@@ -70,7 +70,7 @@ object CivilianSsidFilter {
     /** Police words: an SSID containing one of these is never civilian, fleet or EMS. */
     private val POLICE_SUBSTRINGS = listOf(
         "police", "sheriff", "patrol", "trooper", "cruiser", "squad", "publicsafety", "public safety",
-        "public-safety", "public_safety", "deputy"
+        "public-safety", "public_safety", "deputy", "constable"
     )
     private val POLICE_TOKENS = setOf(
         "pd", "wsp", "kcso", "snoco", "mdt", "leo", "pcso", "ccso", "scso", "kcsheriff",
@@ -79,6 +79,15 @@ object CivilianSsidFilter {
     )
     /** "SPD", "BPD", "LAPD", "SFPD": an all-letters token of 1-3 letters plus "pd". */
     private val POLICE_DEPT_TOKEN = Regex("^[a-z]{1,3}pd$")
+    /**
+     * Court / US marshals ("SeaMuniMarshal-35097" on a Cradlepoint at 60 mph, Dec 21 2026 drive).
+     * Matched in the lower-cased SSID so all-caps run-ons ("USMARSHALS", "SEAMUNIMARSHAL") count,
+     * but the word must END there: "marshal", "marshall" or "marshals" followed by a non-letter or
+     * the end. So the store "Marshalls" (and "Marshall's") is not police.
+     */
+    private val MARSHAL_WORD = Regex("marshal(?:l|s)?(?![\\p{L}'\u2019])")
+    /** A fire marshal is fire service, not police: left to the emergency-services check. */
+    private val FIRE_MARSHAL = Regex("fire[-_ ]?marshal")
 
     private val NON_ALNUM = Regex("[^\\p{L}\\p{N}]+")
     private val WORD = Regex("[\\p{L}\\p{N}]+")
@@ -164,7 +173,8 @@ object CivilianSsidFilter {
 
     private fun isPolice(lower: String, tokens: Set<String>): Boolean =
         POLICE_SUBSTRINGS.any { lower.contains(it) } ||
-            tokens.any { it in POLICE_TOKENS || POLICE_DEPT_TOKEN.matches(it) }
+            tokens.any { it in POLICE_TOKENS || POLICE_DEPT_TOKEN.matches(it) } ||
+            (MARSHAL_WORD.containsMatchIn(lower) && !FIRE_MARSHAL.containsMatchIn(lower))
 
     private fun isCivilianText(lower: String, tokens: Set<String>): Boolean {
         if (CIVILIAN_SUBSTRINGS.any { lower.contains(it) }) return true

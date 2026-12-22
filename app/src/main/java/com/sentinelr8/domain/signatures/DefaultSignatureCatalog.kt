@@ -37,7 +37,12 @@ object DefaultSignatureCatalog {
             category = ThreatCategory.MOBILE_PATROL_BLE,
             baseConfidence = ConfidenceLevel.HIGH,
             ouiPrefixes = listOf("00:25:DF"),
-            ssidOrNameRegex = "(?i)(^axon([-_ ]|$|[0-9]|body|signal|fleet|flex)|^ab[234][-_](?=[0-9a-z]*[0-9])[0-9a-z]{6,}|^signal[-_ ]?(sidearm|vehicle|perf|unit)\\b|^taser[-_ ]?(7|10|x2|x26)\\b|axon[-_ ]?outpost|bwcdevice)",
+            // Axon's own office / lab APs ("Axon_Guest", "Axon_Corp", "Axon_Open", "Axon_Dev",
+            // "Axon_VR_Test1") were matched by name on a non-Axon OUI (48:00:20, also car-wash
+            // APs) on the Dec 21 2026 drive; real Axon units were 00:25:DF with hidden SSIDs. The
+            // OUI / UUID / company-ID evidence is unaffected. Short words must end there, so e.g.
+            // "Axon-Device" or "Axon_Openview" are not excluded.
+            ssidOrNameRegex = "(?i)(^axon(?![-_ ]?(guest|corp|office|wi-?fi|test|(open|dev|vr|iot|lab)(?![a-z])))([-_ ]|$|[0-9]|body|signal|fleet|flex)|^ab[234][-_](?=[0-9a-z]*[0-9])[0-9a-z]{6,}|^signal[-_ ]?(sidearm|vehicle|perf|unit)\\b|^taser[-_ ]?(7|10|x2|x26)\\b|axon[-_ ]?outpost|bwcdevice)",
             bleServiceUuids = listOf(
                 "0000FE6B-0000-1000-8000-00805F9B34FB",
                 "0000FE6C-0000-1000-8000-00805F9B34FB",

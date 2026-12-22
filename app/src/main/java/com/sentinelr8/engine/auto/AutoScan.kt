@@ -54,3 +54,71 @@ class ParkedTimer {
         val MINUTE_CHOICES = listOf(0, 10, 20, 30, 60)
     }
 }
+
+/**
+ * "Is the car parked right now?" for alert decisions (independent of the auto-stop [ParkedTimer],
+ * which is inert unless the user picked a parked-minutes value).
+ *
+ * Enters parked after [ENTER_MS] of fresh fixes below [ParkedTimer.PARKED_MPH] and remembers that
+ * spot as the anchor. Leaves on [EXIT_MOVING_FIXES] consecutive fresh fixes at or above
+ * [ParkedTimer.MOVING_MPH] with a valid heading, or as soon as a fix is more than [EXIT_DISTANCE_M]
+ * from the anchor. One jittery 5 mph fix in a parking lot therefore never ends it, while pulling out
+ * ends it within a few seconds. Stale fixes hold the current state.
+ */
+class StationaryTracker {
+    private var slowSinceMs: Long? = null
+    private var movingFixes = 0
+    private var anchorLat = 0.0
+    private var anchorLng = 0.0
+
+    @Volatile var isParked: Boolean = false
+        private set
+
+    @Synchronized
+    fun onFix(
+        speedMph: Float,
+        headingValid: Boolean,
+        latitude: Double,
+        longitude: Double,
+        gpsFresh: Boolean,
+        nowMs: Long
+    ): Boolean {
+        if (!gpsFresh || !speedMph.isFinite() || !latitude.isFinite() || !longitude.isFinite()) return isParked
+        if (isParked) {
+            val moved = com.sentinelr8.engine.location.GeoMath.distanceMeters(anchorLat, anchorLng, latitude, longitude)
+            movingFixes = if (speedMph >= ParkedTimer.MOVING_MPH && headingValid) movingFixes + 1 else 0
+            if (moved > EXIT_DISTANCE_M || movingFixes >= EXIT_MOVING_FIXES) {
+                isParked = false
+                slowSinceMs = null
+                movingFixes = 0
+            }
+            return isParked
+        }
+        if (speedMph < ParkedTimer.PARKED_MPH) {
+            val since = slowSinceMs ?: nowMs.also { slowSinceMs = it }
+            if (nowMs - since >= ENTER_MS) {
+                isParked = true
+                anchorLat = latitude
+                anchorLng = longitude
+                movingFixes = 0
+            }
+        } else if (speedMph >= ParkedTimer.MOVING_MPH) {
+            slowSinceMs = null
+        }
+        return isParked
+    }
+
+    @Synchronized
+    fun reset() {
+        isParked = false
+        slowSinceMs = null
+        movingFixes = 0
+    }
+
+    companion object {
+        /** Long enough that an ordinary red light (often 30-60 s) is not "parked". */
+        const val ENTER_MS = 60_000L
+        const val EXIT_MOVING_FIXES = 3
+        const val EXIT_DISTANCE_M = 75.0
+    }
+}

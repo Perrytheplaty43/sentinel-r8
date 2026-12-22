@@ -97,14 +97,16 @@ class SabreCrowdClient(
         currentRoadName: String? = null,
         sameRoadOnly: Boolean = true,
         speedMph: Float = 0f,
-        lastHeadingDegrees: Float? = null
+        lastHeadingDegrees: Float? = null,
+        parkedQuietRadiusM: Double? = null
     ): CrowdPollResult {
         fun project(raw: List<RawCrowdAlert>) = CrowdAlertProjector.project(
             raw, latitude, longitude, vehicleHeadingDegrees, headingValid, radiusMiles, nowMs,
             currentRoadName = currentRoadName,
             sameRoadOnly = sameRoadOnly,
             speedMph = speedMph,
-            lastHeadingDegrees = lastHeadingDegrees
+            lastHeadingDegrees = lastHeadingDegrees,
+            parkedQuietRadiusM = parkedQuietRadiusM
         )
 
         fun cached(status: String, state: CrowdLinkState): CrowdPollResult {
@@ -284,7 +286,8 @@ class SabreCrowdClient(
         sameRoadOnly: Boolean,
         nowMs: Long = System.currentTimeMillis(),
         speedMph: Float = 0f,
-        lastHeadingDegrees: Float? = null
+        lastHeadingDegrees: Float? = null,
+        parkedQuietRadiusM: Double? = null
     ): List<DetectedThreat> {
         val c = cache
         if (!isCacheUsable(c, nowMs)) return emptyList()
@@ -293,7 +296,8 @@ class SabreCrowdClient(
             currentRoadName = currentRoadName,
             sameRoadOnly = sameRoadOnly,
             speedMph = speedMph,
-            lastHeadingDegrees = lastHeadingDegrees
+            lastHeadingDegrees = lastHeadingDegrees,
+            parkedQuietRadiusM = parkedQuietRadiusM
         )
     }
 

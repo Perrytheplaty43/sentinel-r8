@@ -295,6 +295,7 @@ class SentinelRepository(context: Context) {
             r8AutoMuteLockedOut = prefs.getBoolean(KEY_R8_AUTO_MUTE_LOCKED_OUT, false),
             driveLogEnabled = prefs.getBoolean(KEY_DRIVE_LOG_ENABLED, false),
             crowdSameRoadOnly = prefs.getBoolean(KEY_CROWD_SAME_ROAD_ONLY, true),
+            crowdParkedQuiet = prefs.getBoolean(KEY_CROWD_PARKED_QUIET, true),
             adsbEnabled = prefs.getBoolean(KEY_ADSB_ENABLED, true),
             adsbRadiusMiles = clampAdsbRadius(prefs.getFloat(KEY_ADSB_RADIUS_MILES, 15.0f).toDouble()),
             adsbMaxAltitudeFt = clampAdsbMaxAltitude(prefs.getInt(KEY_ADSB_MAX_ALTITUDE_FT, 8000)),
@@ -363,6 +364,7 @@ class SentinelRepository(context: Context) {
             .putBoolean(KEY_R8_AUTO_MUTE_LOCKED_OUT, settings.r8AutoMuteLockedOut)
             .putBoolean(KEY_DRIVE_LOG_ENABLED, settings.driveLogEnabled)
             .putBoolean(KEY_CROWD_SAME_ROAD_ONLY, settings.crowdSameRoadOnly)
+            .putBoolean(KEY_CROWD_PARKED_QUIET, settings.crowdParkedQuiet)
             .putBoolean(KEY_ADSB_ENABLED, settings.adsbEnabled)
             .putFloat(KEY_ADSB_RADIUS_MILES, clampAdsbRadius(settings.adsbRadiusMiles).toFloat())
             .putInt(KEY_ADSB_MAX_ALTITUDE_FT, clampAdsbMaxAltitude(settings.adsbMaxAltitudeFt))
@@ -747,6 +749,7 @@ class SentinelRepository(context: Context) {
         private const val KEY_R8_AUTO_MUTE_LOCKED_OUT = "r8_auto_mute_locked_out"
         private const val KEY_DRIVE_LOG_ENABLED = "drive_log_enabled"
         private const val KEY_CROWD_SAME_ROAD_ONLY = "crowd_same_road_only"
+        private const val KEY_CROWD_PARKED_QUIET = "crowd_parked_quiet"
         private const val KEY_ADSB_ENABLED = "adsb_enabled"
         private const val KEY_ADSB_RADIUS_MILES = "adsb_radius_miles"
         private const val KEY_ADSB_MAX_ALTITUDE_FT = "adsb_max_altitude_ft"
