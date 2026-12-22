@@ -56,6 +56,19 @@ class WifiScanPacer(
         lastProbeMs = 0L
     }
 
+    /**
+     * Wi-Fi and "Wi-Fi scanning" are both off, so a refused scan says nothing about throttling.
+     * Returns how soon to look again.
+     */
+    fun onScanningOff(): Long {
+        reset()
+        return SCANNING_OFF_RECHECK_MS
+    }
+
+    companion object {
+        const val SCANNING_OFF_RECHECK_MS = 5_000L
+    }
+
     /** Records the outcome of a startScan() call and returns the delay before the next one. */
     fun onScanRequested(accepted: Boolean, nowMs: Long): Long {
         if (probing) {
@@ -96,6 +109,10 @@ class WifiThreatScanner(
 
     private val _wifiThrottledDetected = MutableStateFlow(false)
     val wifiThrottledDetected: StateFlow<Boolean> = _wifiThrottledDetected.asStateFlow()
+
+    private val _wifiScanningOff = MutableStateFlow(false)
+    /** The phone cannot scan for Wi-Fi at all: Wi-Fi and the system's "Wi-Fi scanning" are both off. */
+    val wifiScanningOff: StateFlow<Boolean> = _wifiScanningOff.asStateFlow()
 
     private val _scanCount = MutableStateFlow(0L)
     /** Number of genuinely new scan result sets delivered (not cached re-reads). */
@@ -196,9 +213,13 @@ class WifiThreatScanner(
             // then never mix its outcome into the new session's pacing.
             val pacer = WifiScanPacer()
             while (isActive && _isScanning.value) {
-                val accepted = triggerScan(manager)
-                if (!isActive) break
-                val nextDelay = pacer.onScanRequested(accepted, SystemClock.elapsedRealtime())
+                val off = isScanningOff(manager)
+                _wifiScanningOff.value = off
+                val nextDelay = if (off) pacer.onScanningOff() else {
+                    val accepted = triggerScan(manager)
+                    if (!isActive) break
+                    pacer.onScanRequested(accepted, SystemClock.elapsedRealtime())
+                }
                 _wifiThrottledDetected.value = pacer.throttled
                 delay(maxOf(nextDelay, minScanIntervalMs))
             }
@@ -236,6 +257,10 @@ class WifiThreatScanner(
             }
         }
     }
+
+    @Suppress("DEPRECATION")
+    private fun isScanningOff(manager: WifiManager): Boolean =
+        runCatching { !manager.isWifiEnabled && !manager.isScanAlwaysAvailable }.getOrDefault(false)
 
     @Suppress("DEPRECATION")
     private fun triggerScan(manager: WifiManager): Boolean {

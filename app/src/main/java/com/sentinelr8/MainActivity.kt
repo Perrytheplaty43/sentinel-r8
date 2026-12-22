@@ -59,6 +59,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sentinelr8.service.SentinelServiceController
+import com.sentinelr8.ui.hud.GlanceableFontScale
 import com.sentinelr8.ui.hud.HudScreen
 import com.sentinelr8.ui.logs.SightingsLogScreen
 import com.sentinelr8.ui.map.RadarMapScreen
@@ -351,47 +352,49 @@ private fun SentinelRootApp(
         ) {
             tabStateHolder.SaveableStateProvider(selectedTab.name) {
                 when (selectedTab) {
-                    SentinelTab.HUD -> HudScreen(
-                        hudState = hudState,
-                        onToggleScan = {
-                            if (hudState.isScanning) {
-                                SentinelServiceController.stopScanning(context)
-                            } else {
-                                val missing = requiredPermissions.filter { perm ->
-                                    ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+                    SentinelTab.HUD -> GlanceableFontScale {
+                        HudScreen(
+                            hudState = hudState,
+                            onToggleScan = {
+                                if (hudState.isScanning) {
+                                    SentinelServiceController.stopScanning(context)
+                                } else {
+                                    val missing = requiredPermissions.filter { perm ->
+                                        ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+                                    }
+                                    if (missing.isNotEmpty()) {
+                                        pendingStartAfterPermission = true
+                                        permissionLauncher.launch(missing.toTypedArray())
+                                    } else if (hasFineLocation(context)) {
+                                        SentinelServiceController.startScanning(context)
+                                    }
                                 }
-                                if (missing.isNotEmpty()) {
-                                    pendingStartAfterPermission = true
-                                    permissionLauncher.launch(missing.toTypedArray())
-                                } else if (hasFineLocation(context)) {
-                                    SentinelServiceController.startScanning(context)
+                            },
+                            onToggleMasterMute = { SentinelServiceController.toggleMasterMute() },
+                            onToggleCrowd = { enabled -> SentinelServiceController.toggleCrowd(enabled) },
+                            onMuteThreat = { mac -> SentinelServiceController.toggleThreatMute(mac) },
+                            onLockoutThreat = { threat ->
+                                when (SentinelServiceController.lockoutThreat(threat)) {
+                                    com.sentinelr8.service.LockoutResult.PENDING_GPS -> android.widget.Toast.makeText(
+                                        context, "No GPS fix yet: lockout will be saved at the next fix", android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                    com.sentinelr8.service.LockoutResult.REMOVED -> android.widget.Toast.makeText(
+                                        context, "Lockout removed", android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                    else -> Unit
                                 }
-                            }
-                        },
-                        onToggleMasterMute = { SentinelServiceController.toggleMasterMute() },
-                        onToggleCrowd = { enabled -> SentinelServiceController.toggleCrowd(enabled) },
-                        onMuteThreat = { mac -> SentinelServiceController.toggleThreatMute(mac) },
-                        onLockoutThreat = { threat ->
-                            when (SentinelServiceController.lockoutThreat(threat)) {
-                                com.sentinelr8.service.LockoutResult.PENDING_GPS -> android.widget.Toast.makeText(
-                                    context, "No GPS fix yet: lockout will be saved at the next fix", android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                                com.sentinelr8.service.LockoutResult.REMOVED -> android.widget.Toast.makeText(
-                                    context, "Lockout removed", android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                                else -> Unit
-                            }
-                        },
-                        onTriggerTestAlert = { SentinelServiceController.triggerTestAlert() },
-                        onMarkNotPolice = { threat ->
-                            if (SentinelServiceController.markSsidNotPolice(threat)) {
-                                android.widget.Toast.makeText(
-                                    context, "\"${threat.observedName}\" won't alert again (undo in Settings)", android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        },
-                        modifier = Modifier.displayCare(displayCare)
-                    )
+                            },
+                            onTriggerTestAlert = { SentinelServiceController.triggerTestAlert() },
+                            onMarkNotPolice = { threat ->
+                                if (SentinelServiceController.markSsidNotPolice(threat)) {
+                                    android.widget.Toast.makeText(
+                                        context, "\"${threat.observedName}\" won't alert again (undo in Settings)", android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            modifier = Modifier.displayCare(displayCare)
+                        )
+                    }
 
                     SentinelTab.MAP -> RadarMapScreen(hudState = hudState)
 

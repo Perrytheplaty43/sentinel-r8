@@ -50,7 +50,7 @@ object ReadinessCheck {
                 when {
                     !state.locationServicesEnabled -> PartStatus(ReadinessPart.RF, false, "Location is off")
                     !state.bleActive -> PartStatus(ReadinessPart.RF, false, "Bluetooth scan off")
-                    !state.wifiActive -> PartStatus(ReadinessPart.RF, false, "Wi-Fi scan off")
+                    !state.wifiActive || state.wifiScanningOff -> PartStatus(ReadinessPart.RF, false, "Wi-Fi scan off")
                     else -> PartStatus(ReadinessPart.RF, true)
                 }
             )

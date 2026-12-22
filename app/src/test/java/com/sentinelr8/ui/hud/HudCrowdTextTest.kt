@@ -134,6 +134,8 @@ class HudCrowdTextTest {
     fun armedSourcesFollowSettings() {
         assertEquals("BLE + Wi-Fi", HudStatusText.armedSourcesLabel(crowd = false, r8 = false, air = false))
         assertEquals("BLE + Wi-Fi + Crowd + Air", HudStatusText.armedSourcesLabel(crowd = true, r8 = false, air = true))
+        assertEquals("a source that is switched off is not called active", "Air",
+            HudStatusText.armedSourcesLabel(crowd = false, r8 = false, air = true, ble = false, wifi = false))
         assertEquals("BLE + Wi-Fi + R8 + Crowd + Air", HudStatusText.armedSourcesLabel(crowd = true, r8 = true, air = true))
     }
 }

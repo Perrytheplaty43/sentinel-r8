@@ -226,14 +226,14 @@ object HudStatusText {
     }
 
     /** Idle ARMED banner subtitle from the sources that are actually on: "BLE + Wi-Fi + Crowd + Air". */
-    fun armedSourcesLabel(crowd: Boolean, r8: Boolean, air: Boolean): String =
+    fun armedSourcesLabel(crowd: Boolean, r8: Boolean, air: Boolean, ble: Boolean = true, wifi: Boolean = true): String =
         buildList {
-            add("BLE")
-            add("Wi-Fi")
+            if (ble) add("BLE")
+            if (wifi) add("Wi-Fi")
             if (r8) add("R8")
             if (crowd) add("Crowd")
             if (air) add("Air")
-        }.joinToString(" + ")
+        }.joinToString(" + ").ifEmpty { "No source" }
 
     private const val CROWD_NO_STREET = "Crowd report"
     private val CARDINALS = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")

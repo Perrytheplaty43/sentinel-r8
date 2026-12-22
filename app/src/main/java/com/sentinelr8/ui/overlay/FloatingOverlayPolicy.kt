@@ -1,5 +1,6 @@
 package com.sentinelr8.ui.overlay
 
+import com.sentinelr8.Edition
 import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.DirectionSource
 import com.sentinelr8.domain.model.DistanceEstimate
@@ -42,7 +43,7 @@ data class OverlayDisplayModel(
  */
 object FloatingOverlayPolicy {
 
-    const val ALL_CLEAR_TITLE = "ARMED — ALL CLEAR"
+    val ALL_CLEAR_TITLE = if (Edition.GUIDES_NEW_USERS) "LISTENING" else "ARMED — ALL CLEAR"
 
     // Mirrors SentinelColors (Compose) as raw ARGB so this file stays Android-free.
     const val ARGB_PATROL_CRIMSON = 0xFFFF2A3B.toInt()

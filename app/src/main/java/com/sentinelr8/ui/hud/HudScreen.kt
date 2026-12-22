@@ -1,5 +1,10 @@
 package com.sentinelr8.ui.hud
 
+import com.sentinelr8.domain.model.AudioMode
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.sentinelr8.ui.overlay.FloatingOverlayPolicy
 import com.sentinelr8.Edition
 import android.content.Context
 import android.content.Intent
@@ -152,7 +157,9 @@ fun HudScreen(
     val armedSources = HudStatusText.armedSourcesLabel(
         crowd = hudState.settings.crowdEnabled,
         r8 = hudState.settings.unidenR8Enabled,
-        air = hudState.settings.adsbEnabled
+        air = hudState.settings.adsbEnabled,
+        ble = !hudState.bluetoothOff,
+        wifi = !hudState.wifiScanningOff
     )
     var showThrottleGuide by remember { mutableStateOf(false) }
     // Alert detail sheet: the id of the card that was tapped, while that alert is still listed.
@@ -177,7 +184,11 @@ fun HudScreen(
                 showThrottleGuide = false
                 openDeveloperOptions(context)
             },
-            onDismiss = { showThrottleGuide = false }
+            onDismiss = { showThrottleGuide = false },
+            onDontShowAgain = {
+                showThrottleGuide = false
+                NewUserHints.dismissWifiSpeed(context)
+            }
         )
     }
 
@@ -246,6 +257,7 @@ fun HudScreen(
                     onOpenDevOptions = openThrottleGuide
                 )
                 ActiveThreatsFeed(
+                    quietBelowMph = hudState.settings.quietRideMph.takeIf { hudState.settings.quietRideEnabled },
                     threats = combinedThreats,
                     isScanning = hudState.isScanning,
                     onMuteThreat = onMuteThreat,
@@ -321,6 +333,7 @@ fun HudScreen(
             )
 
             ActiveThreatsFeed(
+                quietBelowMph = hudState.settings.quietRideMph.takeIf { hudState.settings.quietRideEnabled },
                 threats = combinedThreats,
                 isScanning = hudState.isScanning,
                 onMuteThreat = onMuteThreat,
@@ -431,14 +444,14 @@ private fun TopThreatBanner(
                     }
                     Column {
                         Text(
-                            text = if (!isScanning) "STANDBY" else if (areaActivity) "STAY ALERT" else "ARMED — ALL CLEAR",
+                            text = if (!isScanning) "STANDBY" else if (areaActivity) "STAY ALERT" else FloatingOverlayPolicy.ALL_CLEAR_TITLE,
                             style = SentinelTextStyles.BannerTitle.copy(
                                 fontSize = if (compact) 16.sp else 19.sp
                             ),
                             color = if (isScanning) SentinelColors.ArmedGreen else SentinelColors.TextMuted
                         )
                         Text(
-                            text = if (isScanning) "$armedSources Active" else "Tap START to arm passive RF sweep",
+                            text = if (isScanning) "$armedSources Active" else if (Edition.GUIDES_NEW_USERS) "Tap START before you drive" else "Tap START to arm passive RF sweep",
                             style = SentinelTextStyles.TelemetryMonoSmall,
                             color = SentinelColors.TextMuted
                         )
@@ -546,6 +559,8 @@ private fun TopThreatBanner(
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text(
+                                    // A screen reader announces a new top alert by its name.
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                     text = topThreat.displayName,
                                     style = SentinelTextStyles.BannerTitle.copy(
                                         fontSize = if (compact) 16.sp else 20.sp
@@ -1444,14 +1459,14 @@ private fun SpeedAndHeartbeatColumn(
                     okColor = SentinelColors.AviationViolet
                 )
             }
-            if (hudState.wifiThrottledDetected) {
+            if (showsWifiSpeed(hudState)) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = onOpenDevOptions),
                     shape = RoundedCornerShape(8.dp),
-                    color = SentinelColors.RouterAmberDim,
-                    border = BorderStroke(1.dp, SentinelColors.RouterAmber)
+                    color = if (Edition.GUIDES_NEW_USERS) SentinelColors.SurfaceDark else SentinelColors.RouterAmberDim,
+                    border = BorderStroke(1.dp, wifiSpeedColor)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -1460,14 +1475,14 @@ private fun SpeedAndHeartbeatColumn(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.WarningAmber,
-                            contentDescription = "Wi-Fi Throttled",
-                            tint = SentinelColors.RouterAmber,
+                            contentDescription = null,
+                            tint = wifiSpeedColor,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "WI-FI THROTTLED • TAP FOR FIX",
+                            text = wifiSpeedText,
                             style = SentinelTextStyles.PillLabel.copy(fontSize = 9.sp),
-                            color = SentinelColors.RouterAmber,
+                            color = wifiSpeedColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1543,7 +1558,7 @@ private fun TelemetryAndControlsStrip(
             )
         }
         val roadLabel = HudStatusText.roadLabel(hudState.currentRoadName)
-        if (hudState.quietRideActive || hudState.wifiThrottledDetected || roadLabel != null) {
+        if (hudState.quietRideActive || showsWifiSpeed(hudState) || roadLabel != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1566,17 +1581,17 @@ private fun TelemetryAndControlsStrip(
                         bg = SentinelColors.FixedAlprCyanDim
                     )
                 }
-                if (hudState.wifiThrottledDetected) {
+                if (showsWifiSpeed(hudState)) {
                     Surface(
                         modifier = Modifier.clickable(onClick = onOpenDevOptions),
                         shape = RoundedCornerShape(8.dp),
-                        color = SentinelColors.RouterAmberDim,
-                        border = BorderStroke(1.dp, SentinelColors.RouterAmber)
+                        color = if (Edition.GUIDES_NEW_USERS) SentinelColors.SurfaceDark else SentinelColors.RouterAmberDim,
+                        border = BorderStroke(1.dp, wifiSpeedColor)
                     ) {
                         Text(
-                            text = "WI-FI THROTTLED • TAP FOR FIX",
+                            text = wifiSpeedText,
                             style = SentinelTextStyles.PillLabel,
-                            color = SentinelColors.RouterAmber,
+                            color = wifiSpeedColor,
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
@@ -1690,7 +1705,7 @@ private fun QuickControlsRow(
                 )
                 Text(
                     text = crowdChip.label,
-                    style = SentinelTextStyles.PillLabel.copy(fontSize = 9.sp, letterSpacing = 0.4.sp),
+                    style = SentinelTextStyles.PillLabel.copy(fontSize = smallLabel, letterSpacing = 0.4.sp),
                     color = if (crowdOn) crowdColor else SentinelColors.TextMuted,
                     maxLines = 1,
                     softWrap = false
@@ -1735,13 +1750,15 @@ private fun QuickControlsRow(
         // Subtle Test Alert trigger
         Surface(
             modifier = Modifier
-                .size(width = 44.dp, height = 48.dp)
-                .clickable(onClick = onTriggerTestAlert),
+                .size(width = if (Edition.GUIDES_NEW_USERS) 56.dp else 44.dp, height = 48.dp)
+                .clickable(onClickLabel = "Play a test alert", onClick = onTriggerTestAlert),
             shape = RoundedCornerShape(10.dp),
             color = SentinelColors.ElevatedCard,
             border = BorderStroke(1.dp, SentinelColors.BorderSubtle)
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            if (Edition.GUIDES_NEW_USERS) Box(contentAlignment = Alignment.Center) {
+                Text("TEST", style = SentinelTextStyles.PillLabel.copy(fontSize = smallLabel), color = SentinelColors.TextPrimary, maxLines = 1)
+            } else Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Rounded.BugReport,
                     contentDescription = "Test Alert",
@@ -1780,7 +1797,7 @@ private fun R8StatusPill(
             )
             Text(
                 text = state.label,
-                style = SentinelTextStyles.PillLabel.copy(fontSize = 9.sp, letterSpacing = 0.4.sp),
+                style = SentinelTextStyles.PillLabel.copy(fontSize = smallLabel, letterSpacing = 0.4.sp),
                 color = if (state.level == PillLevel.OFF) SentinelColors.TextMuted else color,
                 maxLines = 1,
                 softWrap = false,
@@ -1920,7 +1937,9 @@ private fun ActiveThreatsFeed(
     r8MuteStatus: String? = null,
     onOpenDetails: (DetectedThreat) -> Unit = {},
     seenBefore: Map<String, com.sentinelr8.engine.intelligence.SeenBefore> = emptyMap(),
-    onFootIds: Set<String> = emptySet()
+    onFootIds: Set<String> = emptySet(),
+    /** Quiet Ride's speed when it is on, for the empty list's explanation. */
+    quietBelowMph: Int? = null
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -1957,21 +1976,31 @@ private fun ActiveThreatsFeed(
                 border = BorderStroke(1.dp, SentinelColors.BorderSubtle)
             ) {
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    modifier = Modifier.fillMaxSize().padding(if (Edition.GUIDES_NEW_USERS) 10.dp else 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shield,
-                        contentDescription = null,
-                        tint = if (isScanning) SentinelColors.ArmedGreen.copy(alpha = 0.6f) else SentinelColors.TextDim,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(Modifier.height(6.dp))
+                    // The new-user text is longer, and a landscape phone has no room for both.
+                    if (!Edition.GUIDES_NEW_USERS) {
+                        Icon(
+                            imageVector = Icons.Rounded.Shield,
+                            contentDescription = null,
+                            tint = if (isScanning) SentinelColors.ArmedGreen.copy(alpha = 0.6f) else SentinelColors.TextDim,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
                     Text(
-                        text = if (isScanning) "No matched RF or crowd threats in range" else "Scanner idle",
+                        text = when {
+                            !isScanning -> "Scanner idle"
+                            !Edition.GUIDES_NEW_USERS -> "No matched RF or crowd threats in range"
+                            else -> "Listening for police equipment. Hearing nothing is normal, above all at home. " +
+                                (if (quietBelowMph != null) "Below $quietBelowMph mph, minor alerts are shown but not spoken. " else "") +
+                                "Tap TEST to see and hear an alert."
+                        },
                         style = SentinelTextStyles.TelemetryMonoSmall,
-                        color = SentinelColors.TextMuted
+                        color = SentinelColors.TextMuted,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                 }
             }
@@ -2298,10 +2327,51 @@ private fun ThreatFeedCard(
     }
 }
 
+/** Stock phones limit how often an app may scan for Wi-Fi: a fault to fix in lab, a dismissible note elsewhere. */
+private fun showsWifiSpeed(hudState: SentinelHudState): Boolean =
+    hudState.wifiThrottledDetected && !(Edition.GUIDES_NEW_USERS && NewUserHints.wifiSpeedDismissed)
+
+private val wifiSpeedText = if (Edition.GUIDES_NEW_USERS) "WI-FI: STANDARD" else "WI-FI THROTTLED • TAP FOR FIX"
+private val wifiSpeedColor = if (Edition.GUIDES_NEW_USERS) SentinelColors.TextMuted else SentinelColors.RouterAmber
+/** The smallest labels: 9 sp is fine for one driver who knows them by heart, not for everyone. */
+private val smallLabel = if (Edition.GUIDES_NEW_USERS) 11.sp else 9.sp
+
 /** Actionable problems that silently break detection: location off, battery restrictions, queued lockouts. */
 @Composable
 private fun HudNotices(hudState: SentinelHudState, context: Context) {
+    var showKeepRunning by rememberSaveable { mutableStateOf(false) }
+    if (showKeepRunning) KeepRunningDialog(onDismiss = { showKeepRunning = false })
     val notices = buildList<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, (() -> Unit)?>> {
+        if (hudState.isScanning && hudState.wifiScanningOff) {
+            add(Triple("WI-FI SCANNING IS OFF • ROUTERS AND SOME CAMERAS ARE NOT HEARD • TAP TO TURN ON", Icons.Rounded.WarningAmber) {
+                launchSettings(context, Settings.Panel.ACTION_WIFI)
+            })
+        }
+        if (Edition.GUIDES_NEW_USERS) {
+            if (hudState.isScanning && hudState.bluetoothOff) {
+                add(Triple("BLUETOOTH IS OFF • MOST SIGNALS ARE NOT HEARD • TAP TO TURN ON", Icons.Rounded.WarningAmber) {
+                    launchSettings(context, Settings.ACTION_BLUETOOTH_SETTINGS)
+                })
+            }
+            if (hudState.isScanning && hudState.voiceMissing && hudState.settings.audioMode == AudioMode.VOICE_AND_TONES) {
+                add(Triple("NO ENGLISH VOICE ON THIS PHONE • ALERTS HAVE TONES ONLY • TAP TO INSTALL", Icons.Rounded.WarningAmber) {
+                    launchSettings(context, android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+                })
+            }
+            if (hudState.isScanning && hudState.notificationsBlocked) {
+                add(Triple("NOTIFICATIONS ARE OFF • STOP ONLY WORKS IN THE APP • TAP TO ALLOW", Icons.Rounded.WarningAmber) {
+                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                })
+            }
+            NewUserHints.keepRunningNotice(hudState.isScanning, hudState.batteryUnrestricted)?.let { text ->
+                add(Triple(text, Icons.Rounded.BatteryAlert) {
+                    NewUserHints.onKeepRunningOpened(context)
+                    showKeepRunning = true
+                })
+            }
+        }
         if (hudState.isScanning && !hudState.locationServicesEnabled) {
             add(Triple("LOCATION IS OFF • NO WI-FI RESULTS, NO LOCKOUTS • TAP TO TURN ON", Icons.Rounded.LocationOff) {
                 launchSettings(context, Settings.ACTION_LOCATION_SOURCE_SETTINGS)
@@ -2310,7 +2380,7 @@ private fun HudNotices(hudState: SentinelHudState, context: Context) {
         if (hudState.isScanning && hudState.locationServicesEnabled && hudState.gpsStale) {
             add(Triple("GPS SIGNAL LOST • SPEED, DIRECTION AND DISTANCES ARE FROM THE LAST FIX", Icons.Rounded.LocationOff, null))
         }
-        if (hudState.isScanning && !hudState.batteryUnrestricted) {
+        if (!Edition.GUIDES_NEW_USERS && hudState.isScanning && !hudState.batteryUnrestricted) {
             add(Triple("BATTERY OPTIMIZED • SCANS MAY STOP • TAP: SET SENTINEL TO \"UNRESTRICTED\"", Icons.Rounded.BatteryAlert) {
                 launchSettings(context, Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             })
@@ -2566,7 +2636,24 @@ private const val READINESS_GRACE_MS = 8_000L
 private const val READY_CARD_MS = 5_000L
 
 @Composable
-private fun WifiThrottleGuideDialog(onOpenDevOptions: () -> Unit, onDismiss: () -> Unit) {
+private fun WifiThrottleGuideDialog(onOpenDevOptions: () -> Unit, onDismiss: () -> Unit, onDontShowAgain: () -> Unit) {
+    if (Edition.GUIDES_NEW_USERS) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Wi-Fi scan speed") },
+            text = {
+                Text(
+                    "Android lets an app scan for Wi-Fi once every 30 seconds on average, so patrol-car routers may be " +
+                        "heard a little late. Bluetooth is not affected, and you do not have to change anything.\n\n" +
+                        "To scan faster, turn on Developer options on your phone, search Settings for \"Wi-Fi scan " +
+                        "throttling\" and switch it off. This applies to every app and uses more battery."
+                )
+            },
+            confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+            dismissButton = { TextButton(onClick = onDontShowAgain) { Text("DON'T SHOW AGAIN") } }
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Wi-Fi scans are throttled") },

@@ -24,6 +24,19 @@ class WifiScanPacerTest {
         assertFalse("Back-to-back scans accepted: throttling is off", p.throttled)
     }
 
+    /** Wi-Fi switched off refuses every scan too, but no developer setting fixes that. */
+    @Test
+    fun wifiSwitchedOffIsNotThrottling() {
+        val p = WifiScanPacer()
+        assertEquals(WifiScanPacer.SCANNING_OFF_RECHECK_MS, p.onScanningOff())
+        assertFalse(p.throttled)
+        p.onScanRequested(accepted = false, nowMs = 0L)
+        assertTrue(p.throttled)
+        p.onScanningOff()
+        assertFalse(p.throttled)
+        assertEquals("fast again once Wi-Fi is back", 3_000L, p.onScanRequested(accepted = true, nowMs = 10_000L))
+    }
+
     @Test
     fun failedProbeStaysThrottled() {
         val p = WifiScanPacer()

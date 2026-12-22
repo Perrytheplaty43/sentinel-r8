@@ -68,6 +68,7 @@ import com.sentinelr8.engine.readiness.StatusSpeech
 import com.sentinelr8.engine.power.PowerAnnouncer
 import com.sentinelr8.FirstRun
 import com.sentinelr8.engine.auto.IdleTimer
+import com.sentinelr8.engine.power.ScanSessionWatch
 import com.sentinelr8.engine.intelligence.AlertInsights
 import com.sentinelr8.engine.intelligence.AreaActivityMonitor
 import com.sentinelr8.engine.intelligence.CarriedDevices
@@ -897,15 +898,19 @@ object SentinelServiceController {
             )
         )
 
+        // The public edition names samples by what they are: its store pictures and video show them,
+        // and a maker's trademark does not belong there.
+        val plain = Edition.GUIDES_NEW_USERS
         val (routerLat, routerLon) = at(90.0, 20.0)
         val simulatedRouter = DetectedThreat(
             id = "TEST:CRADLEPOINT", macOrId = "00:30:44:00:00:03",
-            displayName = "Cradlepoint Mobile Router (TEST)", vendor = "Cradlepoint",
+            displayName = if (plain) "Patrol-car router (TEST)" else "Cradlepoint Mobile Router (TEST)",
+            vendor = if (plain) "Mobile router" else "Cradlepoint",
             category = ThreatCategory.MOBILE_PATROL_ROUTER, confidence = ConfidenceLevel.MEDIUM,
             source = SignalSource.WIFI, rawRssi = -58, smoothedRssi = -58.0, signalBars = 5,
             trend = ApproachTrend.STEADY, firstSeenMs = now, lastSeenMs = now,
             latitude = routerLat, longitude = routerLon, distanceMeters = 20.0,
-            matchEvidence = "TEST", spokenLabel = "Cradlepoint router test",
+            matchEvidence = "TEST", spokenLabel = if (plain) "Patrol router test" else "Cradlepoint router test",
             direction = DirectionEstimate(
                 relative = RelativeDirection.BESIDE, source = DirectionSource.KINEMATIC_RF,
                 confidence = 0.7f
@@ -919,13 +924,14 @@ object SentinelServiceController {
         val (flockLat, flockLon) = at(35.0, 128.0)
         val simulatedFlock = DetectedThreat(
             id = "TEST:FLOCK_ALPR", macOrId = "B4:1E:52:00:00:02",
-            displayName = "Flock Safety ALPR (TEST)", vendor = "Flock Safety",
+            displayName = if (plain) "Plate camera (TEST)" else "Flock Safety ALPR (TEST)",
+            vendor = if (plain) "Plate reader" else "Flock Safety",
             category = ThreatCategory.FIXED_ALPR, confidence = ConfidenceLevel.HIGH,
             source = SignalSource.WIFI, rawRssi = -60, smoothedRssi = -60.0, signalBars = 6,
             trend = ApproachTrend.APPROACHING, firstSeenMs = now, lastSeenMs = now,
             latitude = flockLat, longitude = flockLon, distanceMeters = 128.0,
             bearingDegrees = (heading + 35.0 + 360.0) % 360.0,
-            matchEvidence = "TEST", spokenLabel = "Flock camera test",
+            matchEvidence = "TEST", spokenLabel = if (plain) "Plate camera test" else "Flock camera test",
             direction = DirectionEstimate(
                 relative = RelativeDirection.AHEAD_RIGHT, source = DirectionSource.EXACT_GPS,
                 relativeBearingDeg = 35.0, angularUncertaintyDeg = 8.0, confidence = 0.95f
@@ -985,7 +991,7 @@ object SentinelServiceController {
                 relativeBearingDeg = 315.0, angularUncertaintyDeg = 10.0, confidence = 0.9f
             ),
             distanceEstimate = exact(5150.0),
-            altitudeFeet = 2400, groundSpeedKnots = 105, registration = "N306WS",
+            altitudeFeet = 2400, groundSpeedKnots = 105, registration = if (plain) "SAMPLE" else "N306WS",
             aircraftType = "C206", isOrbiting = true, trackDegrees = 140.0
         )
 
@@ -1183,6 +1189,8 @@ class SentinelScanService : Service() {
     @Volatile private var destroyed = false
     private var jobs = mutableListOf<Job>()
     private var wakeLock: PowerManager.WakeLock? = null
+    /** Parked long enough that the wake lock was let go; it is taken again on driving off. */
+    @Volatile private var restingParked = false
     private var screenReceiver: BroadcastReceiver? = null
     @Volatile private var lastNotificationKey: String? = null
     /** Orders notification posts and wake-lock renewals against [stopAllScanning]. */
@@ -1452,9 +1460,11 @@ class SentinelScanService : Service() {
         readinessAnnouncer.onScanStarted(System.currentTimeMillis())
         parkedTimer.reset()
         idleTimer.reset()
+        restingParked = false
         watchBuzz.reset()
         AutoScanNotifier.cancel(this)
         acquireWakeLock()
+        if (Edition.GUIDES_NEW_USERS) ScanSessionWatch.onStarted(this, System.currentTimeMillis())
         registerScreenReceiver()
 
         if (Edition.HAS_RF_DIAGNOSTICS) {
@@ -1637,9 +1647,15 @@ class SentinelScanService : Service() {
                             }
                         }
                         SentinelServiceController.updateHudState { it.copy(batteryUnrestricted = isBatteryUnrestricted()) }
+                        audioEngine.recheckVoice()
                     }
                 }
-                if (tick % 3_600L == 0L) runGuarded(TAG, "Wake lock renewal") { acquireWakeLock() }
+                if (tick % 3_600L == 0L && !restingParked) runGuarded(TAG, "Wake lock renewal") { acquireWakeLock() }
+                if (tick % 3L == 0L) runGuarded(TAG, "Phone checks") {
+                    val bluetoothOff = isBluetoothOff()
+                    val blocked = !androidx.core.app.NotificationManagerCompat.from(this@SentinelScanService).areNotificationsEnabled()
+                    SentinelServiceController.updateHudState { it.copy(bluetoothOff = bluetoothOff, notificationsBlocked = blocked) }
+                }
                 tick++
                 delay(1_000L)
             }
@@ -1672,6 +1688,8 @@ class SentinelScanService : Service() {
                 bleActive = bleScanner.isScanning.value,
                 wifiActive = wifiScanner.isScanning.value,
                 wifiThrottledDetected = wifiScanner.wifiThrottledDetected.value,
+                wifiScanningOff = wifiScanner.wifiScanningOff.value,
+                voiceMissing = audioEngine.voiceMissing,
                 locationServicesEnabled = locationTracker.locationEnabled.value,
                 bleScreenOffFilteredMode = bleScanner.filteredMode.value,
                 activeThreats = snapshot.activeThreats,
@@ -1732,6 +1750,13 @@ class SentinelScanService : Service() {
             if (idleTimer.onTick(st.speedMph, GpsFreshness.isFresh(st.locationTimestampMs, now), Edition.IDLE_STOP_MINUTES, now)) {
                 idleTimer.reset()
                 mainHandler.post { autoStop("Not driving for ${Edition.IDLE_STOP_MINUTES} minutes") }
+            }
+            // Parked with a live fix: the location updates themselves wake the phone every second or
+            // so, so the CPU may sleep in between. Without a fix nothing would wake it, so it stays.
+            val rest = GpsFreshness.isFresh(st.locationTimestampMs, now) && idleTimer.idleFor(Edition.PARKED_WAKE_LOCK_MINUTES, now)
+            if (rest != restingParked) {
+                restingParked = rest
+                if (rest) releaseWakeLock() else acquireWakeLock()
             }
         }
 
@@ -2335,6 +2360,7 @@ class SentinelScanService : Service() {
         pacingAnnouncer.reset()
         sceneAnnouncer.reset()
         patrolSpotAnnouncer.reset()
+        if (Edition.GUIDES_NEW_USERS) ScanSessionWatch.onStopped(this)
         areaAnnouncer.reset()
         SentinelServiceController.areaActivity.reset()
         r8HotspotAnnouncer.reset()
@@ -2563,6 +2589,11 @@ class SentinelScanService : Service() {
                 Log.w(TAG, "Error releasing wake lock", t)
             }
         }
+    }
+
+    private fun isBluetoothOff(): Boolean {
+        val manager = getSystemService(BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager
+        return manager?.adapter?.let { !it.isEnabled } ?: false
     }
 
     private fun isBatteryUnrestricted(): Boolean {

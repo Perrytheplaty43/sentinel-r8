@@ -74,6 +74,11 @@ class IdleTimer {
         return minutes > 0 && nowMs - since >= minutes * 60_000L
     }
 
+    /** True after [minutes] without driving (0 = never true). Read after [onTick]. */
+    @Synchronized
+    fun idleFor(minutes: Int, nowMs: Long): Boolean =
+        minutes > 0 && lastMovingMs?.let { nowMs - it >= minutes * 60_000L } == true
+
     @Synchronized
     fun reset() {
         lastMovingMs = null

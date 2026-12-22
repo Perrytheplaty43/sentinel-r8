@@ -81,6 +81,15 @@ object Edition {
     /** Not having a crowd plugin is an error only where one is expected. */
     const val EXPECTS_CROWD_PLUGIN: Boolean = !PLAY
 
+    /**
+     * Written for people who did not build the app: explains an empty screen, a stock phone's scan
+     * limits, what is switched off, and how to keep the phone from ending a scan.
+     */
+    const val GUIDES_NEW_USERS: Boolean = PLAY
+
+    /** The scan lets the CPU sleep after this long parked with a live GPS fix; 0 = never. */
+    val PARKED_WAKE_LOCK_MINUTES: Int = if (PLAY) 5 else 0
+
     /** Privacy policy page; empty when the edition has none. */
     const val PRIVACY_POLICY_URL: String = BuildConfig.PRIVACY_POLICY_URL
 

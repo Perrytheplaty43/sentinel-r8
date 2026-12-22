@@ -196,18 +196,38 @@ fun SettingsAndSignaturesScreen(
                 ) {
                     Text(
                         text = "Wi-Fi Scan Throttling",
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         style = SentinelTextStyles.TelemetryMonoSmall,
                         color = SentinelColors.TextSecondary
                     )
                     StatusBadge(
-                        text = if (hudState.wifiThrottledDetected) "THROTTLED" else "UNTHROTTLED / OK",
-                        color = if (hudState.wifiThrottledDetected) SentinelColors.RouterAmber else SentinelColors.ArmedGreen,
-                        bg = if (hudState.wifiThrottledDetected) SentinelColors.RouterAmberDim else SentinelColors.ArmedGreenDim
+                        text = when {
+                            !Edition.GUIDES_NEW_USERS -> if (hudState.wifiThrottledDetected) "THROTTLED" else "UNTHROTTLED / OK"
+                            !hudState.isScanning -> "NOT CHECKED YET"
+                            hudState.wifiScanningOff -> "WI-FI SCANNING OFF"
+                            hudState.wifiThrottledDetected -> "STANDARD SPEED"
+                            else -> "FULL SPEED"
+                        },
+                        color = when {
+                            Edition.GUIDES_NEW_USERS && !hudState.isScanning -> SentinelColors.TextMuted
+                            hudState.wifiThrottledDetected || hudState.wifiScanningOff -> SentinelColors.RouterAmber
+                            else -> SentinelColors.ArmedGreen
+                        },
+                        bg = when {
+                            Edition.GUIDES_NEW_USERS && !hudState.isScanning -> SentinelColors.ElevatedCard
+                            hudState.wifiThrottledDetected || hudState.wifiScanningOff -> SentinelColors.RouterAmberDim
+                            else -> SentinelColors.ArmedGreenDim
+                        }
                     )
                 }
 
                 Text(
-                    text = "For 3-second Wi-Fi sweeps on Pixel 10a, disable 'Wi-Fi scan throttling' in Developer Options > Networking.",
+                    text = if (Edition.GUIDES_NEW_USERS) {
+                        "Optional: Android limits Wi-Fi scans to about one every 30 seconds. Turning off \"Wi-Fi scan throttling\" " +
+                            "in Developer options allows one every 3 seconds, for every app."
+                    } else {
+                        "For 3-second Wi-Fi sweeps on Pixel 10a, disable 'Wi-Fi scan throttling' in Developer Options > Networking."
+                    },
                     style = SentinelTextStyles.TelemetryMonoSmall,
                     color = SentinelColors.TextMuted
                 )
@@ -220,6 +240,7 @@ fun SettingsAndSignaturesScreen(
                 ) {
                     Text(
                         text = "Battery: Unrestricted",
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         style = SentinelTextStyles.TelemetryMonoSmall,
                         color = SentinelColors.TextSecondary
                     )
@@ -242,6 +263,13 @@ fun SettingsAndSignaturesScreen(
                             )
                         }
                     }) { Text("BATTERY SETTINGS", color = SentinelColors.RouterAmber) }
+                }
+                if (Edition.GUIDES_NEW_USERS) {
+                    var showGuide by remember { mutableStateOf(false) }
+                    if (showGuide) com.sentinelr8.ui.hud.KeepRunningDialog(onDismiss = { showGuide = false })
+                    TextButton(onClick = { showGuide = true }) {
+                        Text("KEEP ${Edition.SHORT_NAME.uppercase(java.util.Locale.US)} RUNNING", color = SentinelColors.FixedAlprCyan)
+                    }
                 }
 
                 Row(
@@ -299,6 +327,7 @@ fun SettingsAndSignaturesScreen(
                 ) {
                     Text(
                         text = "Display over other apps",
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         style = SentinelTextStyles.TelemetryMonoSmall,
                         color = SentinelColors.TextSecondary
                     )
@@ -620,7 +649,7 @@ fun SettingsAndSignaturesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(text = ssid, style = SentinelTextStyles.TelemetryMono, color = SentinelColors.TextPrimary)
+                        Text(text = ssid, modifier = Modifier.weight(1f), style = SentinelTextStyles.TelemetryMono, color = SentinelColors.TextPrimary)
                         TextButton(onClick = { onUpdateSettings { it.copy(civilianSsids = it.civilianSsids - ssid) } }) {
                             Text("Remove", color = SentinelColors.RouterAmber)
                         }
@@ -1499,6 +1528,7 @@ private fun PermissionStatusRow(label: String, granted: Boolean) {
     ) {
         Text(
             text = label,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
             style = SentinelTextStyles.TelemetryMonoSmall,
             color = SentinelColors.TextSecondary
         )
@@ -1628,6 +1658,7 @@ private fun LabeledSlider(
         ) {
             Text(
                 text = label,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
                 style = SentinelTextStyles.TelemetryMonoSmall,
                 color = if (enabled) SentinelColors.TextSecondary else SentinelColors.TextDim
             )
@@ -2272,12 +2303,15 @@ private fun AboutAndPrivacySection() {
     if (confirmDelete) {
         ConfirmDeleteDialog(
             title = "Delete All Location Data?",
-            message = "This permanently deletes your alert history, trips, saved reports and GPS lockouts from this phone. " +
+            message = "This permanently deletes your alert history, trips, saved reports, muted places and stored map images from this phone. " +
                 "Your settings stay. It cannot be undone.",
             onConfirm = {
                 confirmDelete = false
                 scope.launch {
-                    val ok = runCatching { SentinelApp.repository.deleteAllLocationData() }.isSuccess
+                    val ok = runCatching {
+                        SentinelApp.repository.deleteAllLocationData()
+                        withContext(Dispatchers.IO) { com.sentinelr8.ui.map.MapTiles.deleteAll() }
+                    }.isSuccess
                     Toast.makeText(context, if (ok) "Location data deleted" else "Could not delete everything. Try again.", Toast.LENGTH_LONG).show()
                 }
             },

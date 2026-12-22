@@ -48,6 +48,13 @@ object MapTiles {
         }.onFailure { Log.w(TAG, "Expired tiles were not deleted", it) }
     }
 
+    /** Removes every stored map image (they show where the driver has been). Call off the main thread. */
+    fun deleteAll() {
+        val file = Configuration.getInstance().osmdroidTileCache.resolve(SqlTileWriter.DATABASE_FILENAME)
+        if (!file.isFile) return
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.delete("tiles", null, null) }
+    }
+
     private class StadiaTileSource(private val apiKey: String) : OnlineTileSourceBase(
         "stadia-alidade-smooth-dark", 0, 20, 512, ".png",
         arrayOf("https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/"),

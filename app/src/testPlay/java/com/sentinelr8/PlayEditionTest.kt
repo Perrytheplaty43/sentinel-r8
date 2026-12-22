@@ -26,6 +26,8 @@ class PlayEditionTest {
         assertFalse(Edition.CROWD_ON_BY_DEFAULT)
         assertTrue(Edition.HAS_FIRST_RUN)
         assertEquals(30, Edition.IDLE_STOP_MINUTES)
+        assertTrue(Edition.GUIDES_NEW_USERS)
+        assertEquals(5, Edition.PARKED_WAKE_LOCK_MINUTES)
         assertTrue(Edition.PRIVACY_POLICY_URL.startsWith("https://"))
     }
 

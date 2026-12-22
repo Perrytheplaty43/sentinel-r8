@@ -110,11 +110,16 @@ class SentinelAudioEngine(
         }
     }
 
+    /** The speech engine started but has no English voice (or did not start at all). */
+    @Volatile
+    var voiceMissing: Boolean = false
+        private set
+
     init {
         try {
             tts = TextToSpeech(appContext) { status ->
                 if (status == TextToSpeech.SUCCESS && !released) {
-                    val result = tts?.setLanguage(Locale.US)
+                    val result = chooseVoiceLanguage()
                     tts?.setSpeechRate(DEFAULT_SPEECH_RATE)
                     tts?.setAudioAttributes(attributesFor(viaCarAudio, speech = true))
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -133,15 +138,35 @@ class SentinelAudioEngine(
                         override fun onStop(utteranceId: String?, interrupted: Boolean) =
                             onUtteranceFinished(utteranceId)
                     })
-                    ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
-                        result != TextToSpeech.LANG_NOT_SUPPORTED
+                    ttsReady = result
+                    voiceMissing = !result
                 } else {
                     ttsReady = false
+                    voiceMissing = !released
                 }
             }
         } catch (t: Throwable) {
             Log.w(TAG, "TextToSpeech initialization failed", t)
             ttsReady = false
+            voiceMissing = true
+        }
+    }
+
+    /** US English, else the phone's own English. False when neither is installed. */
+    private fun chooseVoiceLanguage(): Boolean {
+        val engine = tts ?: return false
+        fun set(locale: Locale): Boolean = runCatching { engine.setLanguage(locale) }
+            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED) >= TextToSpeech.LANG_AVAILABLE
+        return set(Locale.US) || (Locale.getDefault().language == "en" && set(Locale.getDefault())) || set(Locale.UK)
+    }
+
+    /** Looks again after the driver may have installed a voice. */
+    @Synchronized
+    fun recheckVoice() {
+        if (released || ttsReady || !voiceMissing) return
+        if (chooseVoiceLanguage()) {
+            voiceMissing = false
+            ttsReady = true
         }
     }
 

@@ -483,6 +483,13 @@ data class SentinelHudState(
     val bleActive: Boolean = false,
     val wifiActive: Boolean = false,
     val wifiThrottledDetected: Boolean = false,
+    /** Wi-Fi and the system's "Wi-Fi scanning" are both off: no Wi-Fi detection at all. */
+    val wifiScanningOff: Boolean = false,
+    val bluetoothOff: Boolean = false,
+    /** The ongoing notification, with its Stop button, is hidden. */
+    val notificationsBlocked: Boolean = false,
+    /** The phone has no English voice installed: alerts have tones only. */
+    val voiceMissing: Boolean = false,
     val speedMph: Float = 0f,
     val headingDegrees: Float = 0f,
     /** False when heading is meaningless (stopped / crawling or no bearing yet). */

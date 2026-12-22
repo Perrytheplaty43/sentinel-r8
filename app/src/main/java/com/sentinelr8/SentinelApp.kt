@@ -5,6 +5,7 @@ import com.sentinelr8.data.SentinelRepository
 import com.sentinelr8.service.QuickStatus
 import com.sentinelr8.service.SentinelServiceController
 import com.sentinelr8.service.SentinelWidgetProvider
+import com.sentinelr8.ui.hud.NewUserHints
 import com.sentinelr8.ui.map.MapTiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,7 @@ class SentinelApp : Application() {
         // Load persisted settings, lockouts and rules before any screen or the service reads them.
         SentinelServiceController.bind(repository)
 
+        NewUserHints.load(this)
         appScope.launch { AppShortcuts.publish(this@SentinelApp) }
 
         // Home-screen widget: redrawn only when its text changes (a no-op with no widget placed).

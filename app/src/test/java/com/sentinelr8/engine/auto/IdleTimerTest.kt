@@ -15,6 +15,18 @@ class IdleTimerTest {
     }
 
     @Test
+    fun idleForFollowsTheSameClock() {
+        val t = IdleTimer()
+        assertFalse(t.idleFor(5, 0))
+        t.onTick(0f, true, 30, 0)
+        assertFalse(t.idleFor(5, 4 * min))
+        assertTrue(t.idleFor(5, 5 * min))
+        assertFalse("0 = never", t.idleFor(0, 60 * min))
+        t.onTick(40f, true, 30, 6 * min)
+        assertFalse(t.idleFor(5, 7 * min))
+    }
+
+    @Test
     fun drivingRestartsTheClockAndZeroMeansNever() {
         val t = IdleTimer()
         t.onTick(0f, true, 30, 0)

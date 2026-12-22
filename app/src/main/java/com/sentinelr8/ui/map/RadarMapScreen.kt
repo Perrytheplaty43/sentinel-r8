@@ -172,7 +172,13 @@ fun RadarMapScreen(
     val mapView = remember {
         MapView(context).apply {
             setTileSource(MapTiles.source())
-            if (MapTiles.needsDarkFilter) overlayManager.tilesOverlay.setColorFilter(createDarkOledTileFilter())
+            if (MapTiles.needsDarkFilter) {
+                overlayManager.tilesOverlay.setColorFilter(createDarkOledTileFilter())
+            } else {
+                // The recolouring also darkened the grid shown while a tile loads.
+                overlayManager.tilesOverlay.loadingBackgroundColor = AndroidColor.BLACK
+                overlayManager.tilesOverlay.loadingLineColor = AndroidColor.rgb(24, 26, 32)
+            }
             setMultiTouchControls(true)
             setUseDataConnection(MapTiles.isConfigured)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
@@ -422,7 +428,9 @@ fun RadarMapScreen(
             )
         }
         if (Edition.USES_STADIA_TILES) {
-            // Nothing may cover this line: the badge above it and the button beside it leave it room.
+            // Nothing may cover this line: the badge above it and the button beside it leave it room, and
+            // its size ignores the system font size so that all three credits always fit.
+            val creditSize = with(androidx.compose.ui.platform.LocalDensity.current) { 9.dp.toSp() }
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -432,7 +440,7 @@ fun RadarMapScreen(
                 MapAttribution.PARTS.forEach { (label, url) ->
                     Text(
                         text = label,
-                        style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                        style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = creditSize, letterSpacing = 0.sp),
                         color = SentinelColors.TextSecondary,
                         maxLines = 1,
                         modifier = Modifier
