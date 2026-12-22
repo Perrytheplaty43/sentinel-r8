@@ -1,12 +1,16 @@
 # Sentinel R8
 
-An offline-first Android (Kotlin + Jetpack Compose) BLE & Wi-Fi patrol and ALPR signal radar built for unrooted Pixel devices to run as a multi-layer companion alongside a radar detector (such as a Uniden R8).
+An Android (Kotlin + Jetpack Compose) BLE & Wi-Fi patrol and ALPR signal radar for unrooted phones, made to run beside a radar detector. Detection works offline; the map, aircraft and crowd layers need a connection.
+
+> **Two editions share this code.** This README describes **`lab`** ("Sentinel R8"), the experimental build for sideloading. **`play`** is **Harkway**, prepared for Google Play: no radar-detector bridge, never lists, maps or saves equipment that an officer may be carrying, coarser aircraft queries, plainer wording. See [Building & Installing](#building--installing), the [privacy policy](docs/privacy-policy.md), [RELEASE.md](RELEASE.md) and [`play/`](play/) for the store material.
+>
+> Independent project. Product and company names here belong to their owners and are used only to say what the app recognizes or works with.
 
 ---
 
 ## Features
 
-### 1. Offline-First RF Detection (BLE 5.0 + High-Frequency Wi-Fi)
+### 1. On-Device RF Detection (BLE 5.0 + High-Frequency Wi-Fi)
 - **Continuous BLE 5.0 Scanning:** Low-latency aggressive scanning with Extended Advertising / Coded PHY support and automatic 25-minute scan cycling to prevent Android's 30-minute opportunistic downgrade on long highway trips.
 - **Screen-off BLE (Android 13+):** Android pauses unfiltered BLE scans while the screen is off. Sentinel R8 then scans with catch-all advertising-data filters, so name and OUI rules (and the raw capture) keep working with the phone in a pocket. This costs some battery with the screen off. Older Android versions only match manufacturer-ID / service-UUID rules with the screen off.
 - **High-Frequency Wi-Fi Scanning:** 3-second sweep loop (when Wi-Fi scan throttling is disabled in Developer Options) with real `ScanResult.timestamp` age filtering so stale cached entries never linger on the HUD. A result that arrives late is placed where the car was when it was received (from a 90 s location history), not where the car is now.
@@ -22,7 +26,7 @@ An offline-first Android (Kotlin + Jetpack Compose) BLE & Wi-Fi patrol and ALPR 
   - **Custom Rules:** Add, toggle, or delete your own MAC OUIs, SSID/BLE regexes, Service UUIDs, or Manufacturer IDs in-app.
 
 ### 2. How Direction & Distance Estimation Works
-Sentinel R8 fuses up to **3 independent directional tiers** into a Uniden R8-style Arrow Cluster (`▲` / `◀ ▶` / `▼` / `↕`) and a **4-mode honest Radar Canvas** (pinpoint blip, 2D uncertainty wedge, 1D directional arc, or 360° range ring — never fake random dots):
+Sentinel R8 fuses up to **3 independent directional tiers** into an Arrow Cluster (`▲` / `◀ ▶` / `▼` / `↕`) and a **4-mode honest Radar Canvas** (pinpoint blip, 2D uncertainty wedge, 1D directional arc, or 360° range ring — never fake random dots):
 
 1. **Tier 1 — Exact GPS Bearing & Countdown (`EXACT_GPS`):**
    - **Crowd / SABRE Police Reports (Optional, bring your own plugin):** Sentinel R8 is a **SABRE host**, like Highway Radar and JBV1. It asks your installed SABRE plugin for crowd police reports 1–3+ miles around you and shows them with exact relative bearing and distance (`1.2 mi`, `420 ft`) on the Arrow Cluster, Radar Canvas and Map, with voice callouts. See [Crowd Alerts via SABRE](#crowd-alerts-via-sabre).
@@ -40,7 +44,7 @@ Sentinel R8 fuses up to **3 independent directional tiers** into a Uniden R8-sty
    - Reads the R8's own per-alert mute state (field 7, counting from 0, of each `&`-separated alert slot: muted, mute memory, auto-mute, blocked, Quiet Ride) and shows it as a badge.
    - **One-way hardware mute (Experimental, off by default; Setup → Send Mute to R8):** tapping Mute on an R8 alert also sends the R8 `BTreqMUTE:1` (write-without-response to `2c86686a-53dc-25b3-0c4a-f0e10c8dee20`). It is the only command the app contains: there is no unmute, and nothing is sent unless a fresh alert frame shows the tapped alert as the one the R8 is sounding, no other band active, and every active alert unmuted by the R8. At most one send per alert, no retries; the R8's `RDrptMUTE:1=1` reply or its mute code confirms it. Optional: Master Mute ON, or Sentinel lockouts (band + frequency, never Laser), can trigger the same request. The command comes from community captures of an R8w and is unverified on most firmware: enable the Drive Log, which records every R8 notification, read and write as hex, before turning it on.
 
-### 3. Uniden R8-Style Smart Driving Ergonomics
+### 3. Smart Driving Ergonomics
 - **1-Tap GPS + MAC Lockouts (Mute Memory):** Silence recurring false positives (commercial vans, stationary store routers) from the HUD, notification, or Android Quick Settings tile, plus automatic `LockoutSuggester` prompts for repeat stationary hits (the HUD shows how many are waiting in **Logs**).
 - **Learned Fixed Routers:** A router logged at the same spot on two occasions at least an hour apart is treated as mounted there. Near that spot it is listed with a `LIKELY FIXED • LOCK OUT?` badge but stays silent; anywhere else it alerts as usual.
 - **Faint Router Hits Chirp:** A MEDIUM router seen only by Wi-Fi is spoken at -85 dBm or stronger, or when approaching; fainter ones get a short chirp. Lower-priority callouts queue behind the current sentence instead of cutting it off.
@@ -83,7 +87,7 @@ Crowd reports on a parallel street or the opposite carriageway are noise. Sentin
 A compact, pitch-black HUD that floats over Maps and other apps while Sentinel R8 scans in the background.
 - **Permission:** needs the *Display over other apps* permission (`SYSTEM_ALERT_WINDOW`). Setup asks for it, or run `adb shell appops set com.sentinelr8 SYSTEM_ALERT_WINDOW allow`.
 - **Modes (Setup → Floating Mini-HUD Overlay):** `OFF`, `ALERTS ONLY` (appears only while a threat is active) or `ALWAYS` (stays up while scanning).
-- **Shows:** the R8-style direction arrow, the distance, signal-strength bars and the threat name.
+- **Shows:** the direction arrow, the distance, signal-strength bars and the threat name.
 - **Controls:** drag to reposition. **MUTE** silences the alert shown (one tap); a long press on a router alert marks its SSID "not police". Tapping anywhere else opens Sentinel R8.
 - The overlay is removed when scanning stops.
 
@@ -218,7 +222,7 @@ The project builds two editions from the same code:
 | Edition | Application id | Name | Signing | Purpose |
 |---|---|---|---|---|
 | `lab` | `com.sentinelr8` | Sentinel R8 | debug key | The full experimental app described in this README, for sideloading. |
-| `play` | `com.harkway.app` | Harkway | upload key, kept outside the repo | The Google Play edition. Some features described here are changed or left out. |
+| `play` | `com.harkway.app` | Harkway | upload key, kept outside the repo | The Google Play edition. See the note at the top for what differs. |
 
 ```powershell
 # Run unit tests for both editions
@@ -235,11 +239,11 @@ adb install -r app\build\outputs\apk\lab\debug\app-lab-debug.apk
 
 `bundlePlayRelease` writes the Play bundle, shrunk with R8 (`app/proguard-rules.pro`), to `app/build/outputs/bundle/playRelease/`. It is unsigned unless `play.keystoreProperties` in `local.properties`, or the `PLAY_KEYSTORE_PROPERTIES` environment variable, points to a `keystore.properties` file with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Never put that file or the keystore in this repository.
 
-The version lives in `gradle.properties`: raise `APP_BUILD` for every upload to Google Play.
+The version lives in `gradle.properties`: raise `APP_BUILD` for every upload to Google Play. The full release steps are in [RELEASE.md](RELEASE.md).
 
 ### Recommended Pixel / Android Setup (No Root Required)
 1. **Disable Wi-Fi Scan Throttling:** Open **Setup → Dev Options** in Sentinel R8 and turn **OFF** *Wi-Fi scan throttling* so Wi-Fi sweeps run every ~3 seconds instead of Android's default 4-scans-per-2-minutes cap.
-2. **Unrestricted Battery:** Set Sentinel R8 to **Unrestricted** in Android battery settings (shortcut in **Setup**) so background scanning survives long highway drives behind Google Maps or Waze.
+2. **Unrestricted Battery:** Set Sentinel R8 to **Unrestricted** in Android battery settings (shortcut in **Setup**) so background scanning survives long highway drives behind a navigation app.
 
 ---
 

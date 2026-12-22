@@ -134,6 +134,10 @@ interface TripDao {
     @Query("DELETE FROM track_points WHERE tripId IN (SELECT id FROM trips WHERE startMs < :cutoffMs)")
     suspend fun deletePointsOfTripsBefore(cutoffMs: Long)
 
+    /** Every point, including any whose trip is already gone. */
+    @Query("DELETE FROM track_points")
+    suspend fun deleteAllPoints()
+
     @Query("DELETE FROM trips WHERE startMs < :cutoffMs")
     suspend fun deleteTripsBefore(cutoffMs: Long)
 

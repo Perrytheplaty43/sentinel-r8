@@ -2331,7 +2331,7 @@ private fun ThreatFeedCard(
 private fun showsWifiSpeed(hudState: SentinelHudState): Boolean =
     hudState.wifiThrottledDetected && !(Edition.GUIDES_NEW_USERS && NewUserHints.wifiSpeedDismissed)
 
-private val wifiSpeedText = if (Edition.GUIDES_NEW_USERS) "WI-FI: STANDARD" else "WI-FI THROTTLED • TAP FOR FIX"
+private val wifiSpeedText = if (Edition.GUIDES_NEW_USERS) "WI-FI SPEED" else "WI-FI THROTTLED • TAP FOR FIX"
 private val wifiSpeedColor = if (Edition.GUIDES_NEW_USERS) SentinelColors.TextMuted else SentinelColors.RouterAmber
 /** The smallest labels: 9 sp is fine for one driver who knows them by heart, not for everyone. */
 private val smallLabel = if (Edition.GUIDES_NEW_USERS) 11.sp else 9.sp

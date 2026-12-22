@@ -120,7 +120,7 @@ class SentinelRepository(context: Context) {
     suspend fun deleteAllLocationData() = withContext(Dispatchers.IO) {
         val all = Long.MAX_VALUE
         database.sightingDao().clearAll()
-        database.tripDao().deletePointsOfTripsBefore(all)
+        database.tripDao().deleteAllPoints()
         database.tripDao().deleteTripsBefore(all)
         database.crowdReportDao().deleteBefore(all)
         database.r8AlertDao().deleteBefore(all)

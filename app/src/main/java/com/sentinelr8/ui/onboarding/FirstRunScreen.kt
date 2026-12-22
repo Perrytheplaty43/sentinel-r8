@@ -100,14 +100,14 @@ fun FirstRunScreen(permissions: Array<String>, onDecline: () -> Unit, onDone: ()
         }) {
             Paragraph(
                 "${Edition.APP_NAME} collects your precise location while a scan is running, including when the app is in " +
-                    "the background or the screen is off, to show your speed, place alerts around you and remember the " +
-                    "places you mute. A scan runs only after you tap START. It ends when you tap STOP, or after 30 minutes without driving."
+                    "the background or the screen is off, and while its map is open, to show your speed, place alerts around you and remember the " +
+                    "places you mute. A scan runs only after you start it. It ends when you stop it, or after about 30 minutes without driving."
             )
             Section(
                 "What leaves your phone",
-                "• Maps: the map area you look at goes to the map provider, Stadia Maps.\n" +
-                    "• Road names: your precise location goes to your phone's address service (Google on most phones).\n" +
-                    "• The two features below, if you turn them on."
+                "• Map: when you open it, the area it shows goes to the map provider, Stadia Maps. It opens centered on your " +
+                    "location, so this shows them where you are.\n" +
+                    "• The two features below, while they are switched on."
             )
             Choice(
                 "Aircraft alerts",
@@ -118,7 +118,8 @@ fun FirstRunScreen(permissions: Array<String>, onDecline: () -> Unit, onDone: ()
             Choice(
                 "Crowd reports",
                 "Only for people who installed a separate crowd-report plug-in app. Gives that app your precise location " +
-                    "every 30 seconds. It has its own privacy terms.",
+                    "every 30 seconds. It has its own privacy terms. To match reports to your road, your precise location also " +
+                    "goes to your phone's address service (Google on most phones).",
                 crowd
             ) { crowd = it }
             Section(

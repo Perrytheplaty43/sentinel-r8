@@ -493,7 +493,7 @@ fun SettingsAndSignaturesScreen(
                 SettingSwitchRow(
                     title = "Alerts Through Car Audio",
                     subtitle = if (settings.alertsViaCarAudio) {
-                        "Navigation stream: plays over Bluetooth/CarPlay and ducks music"
+                        "Navigation stream: plays over Bluetooth or Android Auto and ducks music"
                     } else {
                         "Alarm stream: phone speaker, independent of media volume"
                     },
@@ -2297,6 +2297,8 @@ private fun VoiceSection(
 private fun AboutAndPrivacySection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val hud by com.sentinelr8.service.SentinelServiceController.hudState.collectAsState()
+    val scanning = hud.isScanning
     var confirmDelete by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
     if (showLicenses) LicensesDialog(onDismiss = { showLicenses = false })
@@ -2336,9 +2338,17 @@ private fun AboutAndPrivacySection() {
         ) { Text("DATA SOURCES & LICENSES", style = SentinelTextStyles.PillLabel, color = SentinelColors.TextPrimary) }
         OutlinedButton(
             onClick = { confirmDelete = true },
+            // A running scan would keep writing: to the trip just deleted, and new sightings.
+            enabled = !scanning,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(10.dp)
-        ) { Text("DELETE ALL LOCATION DATA", style = SentinelTextStyles.PillLabel, color = SentinelColors.PatrolCrimson) }
+        ) {
+            Text(
+                if (scanning) "STOP THE SCAN TO DELETE LOCATION DATA" else "DELETE ALL LOCATION DATA",
+                style = SentinelTextStyles.PillLabel,
+                color = if (scanning) SentinelColors.TextMuted else SentinelColors.PatrolCrimson
+            )
+        }
     }
 }
 

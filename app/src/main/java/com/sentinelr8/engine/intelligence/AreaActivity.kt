@@ -26,13 +26,16 @@ object CarriedDevices {
         "digital_ally_video" to Regex("(?i)(vulink|evo[-_ ]?hd|dvm[-_ ]?(250|800))"),
         "safefleet_coban_video" to Regex("(?i)(edge|dvr|wmvars)"),
         "provision_video" to Regex("(?i)icv"),
-        "ipro_arbitrator" to Regex("(?i)(icv|mk3|arbitrator)")
+        "ipro_arbitrator" to Regex("(?i)(icv|mk3|arbitrator)"),
+        // Its address blocks and most of its names are shared with portable two-way radios.
+        "motorola_solutions_wifi" to Regex("(?i)^moto[-_ ]?patrol")
     )
 
     /** Names of carried devices, whichever rule matched them (user rules included). */
     private val CARRIED_NAME = Regex(
         "(?i)(body[-_ ]?(worn|cam)|\\bbwc|[-_ ]bwc|taser|sidearm|holster|firstvu|^ab[234][-_]|axon[-_ ]?(body|flex)|" +
-            "(moto|watchguard)[-_ ]?(v300|v700|vista|si500|svx)|^apx|^bc-0[34])"
+            "(moto|watchguard)[-_ ]?(v300|v700|vista|si500|svx)|^apx|^mototrbo|^astro[-_ ]?25|" +
+            "getac[-_ ]?bc|^bc-0[34])"
     )
 
     private class Identifiers(val rule: SignatureRule) {

@@ -69,6 +69,17 @@ class AreaActivityTest {
         }
     }
 
+    /** Portable radios and body cameras under rules that mostly find cars. */
+    @Test
+    fun portableRadiosAndGetacBodyCamerasAreCarried() {
+        assertTrue(carried(wifi("00:04:7D:11:22:33", null)))
+        assertTrue(carried(ble(mac = "4C:CC:34:11:22:33")))
+        for (name in listOf("MOTOTRBO R7", "APX-WiFi", "Astro 25")) assertTrue(name, carried(ble(name = name)))
+        assertTrue(carried(ble(name = "Getac-BC-04")))
+        assertFalse(carried(wifi("00:04:7D:11:22:33", "MotoPatrol-12")))
+        assertFalse(carried(wifi("7A:00:00:00:00:02", "Getac-MDT-12")))
+    }
+
     @Test
     fun aCustomRuleIsNoWayAround() {
         fun custom(oui: String? = null, regex: String? = null) = SignatureRule(

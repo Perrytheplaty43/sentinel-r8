@@ -924,7 +924,7 @@ object SentinelServiceController {
         val (flockLat, flockLon) = at(35.0, 128.0)
         val simulatedFlock = DetectedThreat(
             id = "TEST:FLOCK_ALPR", macOrId = "B4:1E:52:00:00:02",
-            displayName = if (plain) "Plate camera (TEST)" else "Flock Safety ALPR (TEST)",
+            displayName = if (plain) "Camera (TEST)" else "Flock Safety ALPR (TEST)",
             vendor = if (plain) "Plate reader" else "Flock Safety",
             category = ThreatCategory.FIXED_ALPR, confidence = ConfidenceLevel.HIGH,
             source = SignalSource.WIFI, rawRssi = -60, smoothedRssi = -60.0, signalBars = 6,

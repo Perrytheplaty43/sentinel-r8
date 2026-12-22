@@ -1,0 +1,32 @@
+Harkway helps you stay aware of traffic enforcement while you drive. It listens for radio signals that patrol-car equipment and license-plate cameras give off, and tells you out loud when it hears one, so your eyes stay on the road.
+
+What it can notice
+• In-car equipment and mobile routers often fitted to patrol cars, over Bluetooth and Wi-Fi
+• Automatic license-plate reader (ALPR) cameras that broadcast a recognizable signal
+• Police aircraft nearby, from public aircraft-tracking data (optional)
+• Crowd reports, if you install a separate compatible plug-in (optional, off by default)
+
+How it tells you
+• Clear spoken alerts and tones over the phone or car speakers
+• An estimate of direction and distance that shows how sure it is
+• A dark, high-contrast display made for a quick glance
+• A small floating display over your navigation app (optional)
+• Quiet below the speed you choose, so parking lots stay calm
+• Mute a place once, and it stays quiet every time you pass
+
+Please read: what it cannot do
+Harkway will miss things, and it will sometimes be wrong. Many patrol cars give off no signal it can recognize. Buses, tow trucks, utility vehicles and businesses use some of the same equipment and can cause false alerts. Direction and distance are estimates. No alert never means no police. At home you will usually hear nothing: tap TEST to see what an alert looks like.
+
+It is made for the United States. Wi-Fi scans run at the speed Android allows, about one every 30 seconds on most phones.
+
+Privacy
+• No account, no ads, no analytics
+• Your alert history stays on your phone, and you can delete it at any time
+• Nothing runs until you start a scan. A notification shows that it is on, and it ends by itself after about 30 minutes without driving
+• Location is used during a scan, including in the background, and on the map, for speed, direction and the places you mute. The app shows exactly what leaves your phone, and to whom, before it asks for any permission
+• Equipment recognized as something an officer may be carrying is never listed, mapped or saved. It gives only a general notice that there is police activity nearby
+
+Drive safely
+Harkway is an awareness aid. It is not a reason to speed. Obey every traffic law, set the app up while parked, and check the rules on driving aids where you drive. Never use it to find, follow or interfere with police.
+
+Harkway is an independent app. It is not connected with, or endorsed by, any police agency, government body or equipment maker. Aircraft data: adsb.lol (ODbL) and airplanes.live. Maps: Stadia Maps, OpenMapTiles, OpenStreetMap contributors.

@@ -1,0 +1,5 @@
+# GitHub Pages (Settings > Pages > main, /docs). Only the public pages are published.
+title: Harkway
+theme: jekyll-theme-minimal
+exclude:
+  - play-launch
