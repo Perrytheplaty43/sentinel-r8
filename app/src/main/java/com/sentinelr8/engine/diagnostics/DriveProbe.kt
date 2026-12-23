@@ -40,8 +40,9 @@ import java.util.concurrent.Executors
  * It is compiled in but does nothing unless the build was made with `-PdriveProbe=true`
  * ([BuildConfig.DRIVE_PROBE]; never in the Play edition). When on, it rides along with a scan
  * session and writes one file per session into `files/probe/` in the app's own folder:
- * the GPS fixes and Wi-Fi scan results the service already receives, motion sensors, and the
- * round-trip time to ordinary routers.
+ * the GPS fixes, Wi-Fi scan results and Bluetooth broadcasts the service already receives, motion,
+ * pressure and light sensors, the satellites in view, mobile cells, battery and heat, what the app
+ * shows for each alert, and the round-trip time to ordinary routers.
  *
  * What it must never do, because the owner drives with this build:
  *  - it requests no Wi-Fi scan, starts no Bluetooth scan and does not turn GPS on by itself;
@@ -81,6 +82,12 @@ object DriveProbe {
     fun onAlertRanging(results: List<RangingResult>) {
         val s = session ?: return
         try { s.alertResults(results) } catch (_: Throwable) { }
+    }
+
+    /** Every Bluetooth broadcast the app's own scan receives, at full rate. The recorder starts no scan. */
+    fun onBle(result: android.bluetooth.le.ScanResult) {
+        val s = session ?: return
+        try { s.ble(result) } catch (_: Throwable) { }
     }
 
     /** Every attempt of the alert ranging engine, answered or not: which routers, how strong. */
@@ -142,6 +149,9 @@ object DriveProbe {
         private var targetOks = 0
         private var wasBusy = false
         private var lastSpaceCheck = 0L
+        private var lastBattery = 0L
+        private var lastCell = 0L
+        private var rawOn = false
 
         fun start() {
             val dir = File(ctx.getExternalFilesDir(null), "probe").apply { mkdirs() }
@@ -158,6 +168,7 @@ object DriveProbe {
             handler.post { safe("gps") { startGps() } }
             handler.post { safe("wifi") { startWifi() } }
             handler.post { safe("sensors") { startSensors() } }
+            handler.post { safe("sky") { startSky() } }
             handler.post(clockTick)
             handler.postDelayed(shownTick, 1_000L)
             handler.postDelayed(rangingTick, 3_000L)
@@ -169,6 +180,8 @@ object DriveProbe {
             safe("stop") { ctx.unregisterReceiver(scanReceiver) }
             safe("stop") { locationManager?.removeUpdates(gpsListener) }
             safe("stop") { sensorManager?.unregisterListener(sensorListener) }
+            safe("stop") { locationManager?.unregisterGnssStatusCallback(skyCallback) }
+            safe("stop") { if (rawOn) locationManager?.unregisterGnssMeasurementsCallback(rawCallback) }
             synchronized(lock) {
                 try { writer?.flush(); writer?.close() } catch (_: Throwable) { }
                 writer = null
@@ -208,6 +221,32 @@ object DriveProbe {
                     val now = SystemClock.elapsedRealtime()
                     line("CLOCK", System.currentTimeMillis().toString())
                     synchronized(lock) { writer?.flush() }
+                    if (now - lastBattery > 30_000L) {
+                        lastBattery = now
+                        safe("batt") {
+                            val i = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                            val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+                            val pm = ctx.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+                            line(
+                                "BATT",
+                                "${i?.getIntExtra("level", -1)},${i?.getIntExtra("temperature", -1)},${i?.getIntExtra("plugged", -1)}," +
+                                    "${i?.getIntExtra("voltage", -1)},${bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)},${pm?.currentThermalStatus}"
+                            )
+                        }
+                    }
+                    if (now - lastCell > 10_000L) {
+                        lastCell = now
+                        safe("cell") { logCells() }
+                    }
+                    // Raw satellite measurements only while the app itself keeps GPS on, never by themselves.
+                    val fixFresh = lastFixMs != 0L && now - lastFixMs < 6_000L
+                    if (fixFresh && !rawOn) {
+                        rawOn = true
+                        safe("gnss") { startRaw() }
+                    } else if (rawOn && now - lastFixMs > 120_000L) {
+                        rawOn = false
+                        safe("gnss") { locationManager?.unregisterGnssMeasurementsCallback(rawCallback) }
+                    }
                     if (now - lastSpaceCheck > 60_000L) {
                         lastSpaceCheck = now
                         val free = file?.parentFile?.usableSpace ?: Long.MAX_VALUE
@@ -243,6 +282,84 @@ object DriveProbe {
                 handler.postDelayed(this, 1_000L)
             }
         }
+
+        // ---- Bluetooth: a tap on the app's own scan, every broadcast with its full payload ----
+        fun ble(r: android.bluetooth.le.ScanResult) {
+            if (!running) return
+            val rec = r.scanRecord
+            val raw = rec?.bytes
+            var n = raw?.size ?: 0
+            while (n > 0 && raw!![n - 1].toInt() == 0) n--
+            val name = (rec?.deviceName ?: "").replace(',', ';').replace('\n', ' ')
+            line(
+                "BLE",
+                "${r.device.address},${r.rssi},${r.txPower},${r.primaryPhy},${if (r.isConnectable) 1 else 0}," +
+                    "${r.periodicAdvertisingInterval},$name,${if (raw != null && n > 0) hex(raw.copyOf(n)) else ""}",
+                r.timestampNanos / 1_000_000L
+            )
+        }
+
+        // ---- Sky view: every satellite's direction and signal strength, once a second ----
+        private val skyCallback = object : android.location.GnssStatus.Callback() {
+            override fun onSatelliteStatusChanged(st: android.location.GnssStatus) {
+                safe("sky") {
+                    val sb = StringBuilder(st.satelliteCount * 24)
+                    for (i in 0 until st.satelliteCount) {
+                        if (i > 0) sb.append(' ')
+                        sb.append(st.getConstellationType(i)).append('/').append(st.getSvid(i)).append('/')
+                            .append(st.getAzimuthDegrees(i).toInt()).append('/').append(st.getElevationDegrees(i).toInt()).append('/')
+                            .append(String.format(Locale.US, "%.1f", st.getCn0DbHz(i))).append('/').append(if (st.usedInFix(i)) 1 else 0)
+                    }
+                    line("SKY", "${st.satelliteCount},$sb")
+                }
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        private fun startSky() {
+            locationManager?.registerGnssStatusCallback(skyCallback, handler)
+        }
+
+        private val rawCallback = object : android.location.GnssMeasurementsEvent.Callback() {
+            override fun onGnssMeasurementsReceived(e: android.location.GnssMeasurementsEvent) {
+                safe("gnss") {
+                    val t = SystemClock.elapsedRealtime()
+                    for (m in e.measurements) {
+                        line(
+                            "GNSS",
+                            String.format(
+                                Locale.US, "%d,%d,%.1f,%.3f,%.3f,%d,%.3f,%d", m.constellationType, m.svid, m.cn0DbHz,
+                                m.pseudorangeRateMetersPerSecond, m.pseudorangeRateUncertaintyMetersPerSecond, m.state,
+                                m.accumulatedDeltaRangeMeters, m.accumulatedDeltaRangeState
+                            ),
+                            t
+                        )
+                    }
+                }
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        private fun startRaw() {
+            locationManager?.registerGnssMeasurementsCallback(rawCallback, handler)
+        }
+
+        // ---- Mobile network cells in view: identity, signal, timing advance ----
+        @SuppressLint("MissingPermission")
+        private fun logCells() {
+            val tm = ctx.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager ?: return
+            val cells = tm.allCellInfo ?: return
+            var n = 0
+            for (c in cells) {
+                if (n++ >= 8) break
+                line("CELL", c.toString().replace(',', ';').replace('\n', ' ').take(420))
+            }
+        }
+
+        private fun rttExtra(r: RangingResult): String =
+            if (Build.VERSION.SDK_INT >= 34) {
+                try { "${r.measurementBandwidth},${r.measurementChannelFrequencyMHz}" } catch (_: Throwable) { "," }
+            } else ","
 
         // ---- GPS: the fixes the service already asks for, taken from the passive provider, so the
         // recorder never keeps the satellite receiver on by itself (for example while parked) ----
@@ -326,7 +443,7 @@ object DriveProbe {
                         ies.append(ie.id).append('.').append(ie.idExt).append(':').append(hex(arr))
                     }
                 } catch (_: Throwable) { }
-                line("WIFI", "$bssid,$ssid,${sr.level},${sr.frequency},${sr.channelWidth},${if (sr.is80211mcResponder) 1 else 0},${sr.timestamp / 1000},$ies")
+                line("WIFI", "$bssid,$ssid,${sr.level},${sr.frequency},${sr.channelWidth},${if (sr.is80211mcResponder) 1 else 0},${sr.timestamp / 1000},$ies,${if (full) (sr.capabilities ?: "").replace(',', ';') else ""},${if (full && Build.VERSION.SDK_INT >= 30) sr.wifiStandard else ""}")
             }
             line("SCAN", "${results.size},$fresh")
             if (recent.size > 400) recent.entries.removeAll { now - it.value.second > 30_000L }
@@ -417,7 +534,7 @@ object DriveProbe {
                             val mac = r.macAddress?.toString() ?: "?"
                             if (r.status == RangingResult.STATUS_SUCCESS) {
                                 ok = true
-                                line("RTT", "$id,$mac,0,${r.distanceMm},${r.distanceStdDevMm},${r.rssi},${r.numAttemptedMeasurements},${r.numSuccessfulMeasurements},${if (r.is80211mcMeasurement) 1 else 0},${r.rangingTimestampMillis},$took")
+                                line("RTT", "$id,$mac,0,${r.distanceMm},${r.distanceStdDevMm},${r.rssi},${r.numAttemptedMeasurements},${r.numSuccessfulMeasurements},${if (r.is80211mcMeasurement) 1 else 0},${r.rangingTimestampMillis},$took,${rttExtra(r)}")
                             } else {
                                 line("RTT", "$id,$mac,${r.status},,,,,,,,$took")
                             }
@@ -455,7 +572,7 @@ object DriveProbe {
             for (r in results) {
                 val mac = r.macAddress?.toString() ?: "?"
                 if (r.status == RangingResult.STATUS_SUCCESS) {
-                    line("ERTT", "$mac,0,${r.distanceMm},${r.distanceStdDevMm},${r.rssi},${r.numAttemptedMeasurements},${r.numSuccessfulMeasurements},${if (r.is80211mcMeasurement) 1 else 0},${r.rangingTimestampMillis}")
+                    line("ERTT", "$mac,0,${r.distanceMm},${r.distanceStdDevMm},${r.rssi},${r.numAttemptedMeasurements},${r.numSuccessfulMeasurements},${if (r.is80211mcMeasurement) 1 else 0},${r.rangingTimestampMillis},${rttExtra(r)}")
                 } else {
                     line("ERTT", "$mac,${r.status},,,,,,,")
                 }
@@ -471,6 +588,8 @@ object DriveProbe {
                     Sensor.TYPE_MAGNETIC_FIELD -> "MAG"
                     Sensor.TYPE_PRESSURE -> "BARO"
                     Sensor.TYPE_ROTATION_VECTOR -> "ROT"
+                    Sensor.TYPE_GAME_ROTATION_VECTOR -> "GROT"
+                    Sensor.TYPE_LIGHT -> "LUX"
                     else -> return
                 }
                 val v = e.values
@@ -490,10 +609,15 @@ object DriveProbe {
             val h = Handler(sensorThread.looper)
             for (type in intArrayOf(
                 Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_GYROSCOPE, Sensor.TYPE_MAGNETIC_FIELD,
-                Sensor.TYPE_PRESSURE, Sensor.TYPE_ROTATION_VECTOR
+                Sensor.TYPE_PRESSURE, Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GAME_ROTATION_VECTOR, Sensor.TYPE_LIGHT
             )) {
                 val s = sm.getDefaultSensor(type) ?: continue
-                sm.registerListener(sensorListener, s, if (type == Sensor.TYPE_PRESSURE) 200_000 else SENSOR_PERIOD_US, h)
+                val period = when (type) {
+                    Sensor.TYPE_PRESSURE -> 40_000 // pressure pulses are short
+                    Sensor.TYPE_LIGHT -> 200_000
+                    else -> SENSOR_PERIOD_US
+                }
+                sm.registerListener(sensorListener, s, period, h)
             }
         }
 

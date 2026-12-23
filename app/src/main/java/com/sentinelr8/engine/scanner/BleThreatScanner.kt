@@ -411,6 +411,7 @@ class BleThreatScanner(
 
     /** Main thread (scan callback): count the packet, stamp its arrival, hand it to the parser. */
     private fun emitResult(result: ScanResult) {
+        com.sentinelr8.engine.diagnostics.DriveProbe.onBle(result)
         if (onObservation == null) return
         packetCount++
         retryAttempt = 0
