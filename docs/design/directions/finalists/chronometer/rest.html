@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Chronometer: the rest of the app</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Semi+Condensed:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=block">
+<link rel="stylesheet" href="chrono.css"><link rel="stylesheet" href="rest.css"></head><body>
+<script src="../../kit/icons.js"></script><script src="../../kit/streets.js"></script><script src="chrono.js"></script><script src="rest.js"></script><script src="rest-frames.js"></script>
+<script>
+const { frame, DATA, surfaces } = RS;
+/* ---------- in the order of the round ---------- */
+const flock = { state: 'alert', speed: '63', num: '410', unit: 'ft', pic: 'camera', name: 'Flock camera', side: 'Ahead, right', mark: { kind: 'point', b: 38 } }, radar = { state: 'alert', pic: 'patrol', name: 'Radar controller' }, battery = { state: 'faint', num: '800', est: true, unit: 'ft', pic: 'camera', name: ['Possible', 'Flock battery'], side: 'Behind', mark: { kind: 'band', b: 180 } };
+const map = (id, label, c) => frame(id, label, RS.page.map(c), { attr: '', size: { q: '360x640', l: '915x412', s: '640x360' }[c.size] || '412x915' });
+map('map-p', 'Map, driving, live alert', flock);
+frame('logs-p', 'Logs', RS.page.logs({ drives: DATA.drives }));
+frame('setup-p', 'Setup', RS.page.setup({ groups: DATA.groups }));
+frame('setup-lab-p', 'Setup, Sentinel R8', RS.page.setup({ groups: DATA.labGroups, lab: true, H: 54, O: 50, first: 104 }));
+frame('first-p', 'First run, page 1', RS.page.first({}));
+frame('detail-p', 'Behind the alert', RS.page.detail());
+frame('empty-p', 'Logs, nothing yet', RS.page.empty());
+const wide = list => list.forEach(([id, label, key = id]) => frame(id, label, surfaces[key].html(), { size: '900x420', attr: 'data-parked data-nobars', style: surfaces[key].style || '' }));
+wide([['mini', 'Mini display over a map'], ['widget', 'Home screen widget'], ['notif', 'Notification and status bar'], ['icon', 'Icon']]);
+frame('f200-p', 'Alert, font scale 2.0', CH.screen({ state: 'alert', speed: '63', num: '410', unit: 'ft', pic: 'camera', name: 'Flock camera', side: 'Ahead, right', trend: 'Getting closer', mark: { kind: 'point', b: 38 }, big2: true }), { attr: '' });
+/* ---------- the states and sizes nobody may guess ---------- */
+map('map-calm', 'Map, calm', { state: 'calm' });
+map('map-deaf', 'Map, Bluetooth is off', { state: 'deaf' });
+map('map-unknown', 'Map, direction unknown', { ...radar, speed: '6', side: 'Direction unknown', mark: { kind: 'ring' } });
+map('map-faint', 'Map, faint', { ...battery, speed: '58' });
+map('map-muted', 'Map, this alert muted', { ...flock, muted: 'this' });
+map('map-quiet', 'Map, all sound off', { ...flock, muted: 'all' });
+map('map-beside', 'Map, beside you', { ...radar, num: '150', est: true, unit: 'ft', speed: '35', side: 'Beside you,<br>side unknown', mark: { kind: 'both' } });
+map('map-q', 'Map, 360 x 640', { ...flock, size: 'q' });
+map('map-l', 'Map, sideways', { ...flock, size: 'l' });
+map('map-s', 'Map, 640 x 360', { ...flock, size: 's' });
+wide([['mini-more', 'Mini display, other directions', 'miniMore'], ['widget-more', 'Widget, sound off and faint', 'widgetMore'], ['notif-more', 'Notification, sound off and faint', 'notifMore']]);
+HK.fill();
+</script>
+<script src="../../kit/kit.js"></script><script src="chrono-check.js"></script></body></html>

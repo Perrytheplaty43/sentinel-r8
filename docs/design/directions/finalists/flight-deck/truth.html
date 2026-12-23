@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Flight Deck: every bearing, every distance</title>
+<link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="flight.css">
+<body><script src="../../kit/icons.js"></script><script src="../../kit/streets.js"></script><script src="figures.js"></script><script src="flight.js"></script><script src="facts.js"></script>
+<script>
+// Proof, not a design page: one camera all round the car, near and far, and a range. b = bearing from the car, clockwise; FD.place(b) gives place, side and words
+const { cam, patrol, put, H } = FACTS, D = { 40: { dist: 40, num: '40' }, 410: { dist: 410, num: '410' }, 1000: { dist: 1000, num: '1000' }, mi: { dist: 4224, num: '0.8', unit: 'mi' } };
+for (const b of [0, 38, 60, 90, 135, 180, 225, 270, 330]) put(`b${b}`, `${b} degrees, 410 ft, exact`, { speed: 63, heading: H, alert: { ...cam, trend: undefined, b, ...D[410] } });
+for (const b of [0, 38, 330, 135]) for (const d of ['40', '1000', 'mi']) put(`b${b}-${d}`, `${b} degrees, ${D[d].num} ${D[d].unit ?? 'ft'}`, { speed: 112, heading: 20, alert: { ...cam, trend: undefined, b, ...D[d] } });
+const range = { ...patrol, dist: 200, lo: 100, hi: 300, num: '100–300' };
+put('range-a', 'A range, ahead', { speed: 47, heading: H, alert: { ...range, where: 'ahead', whereText: 'Ahead' } }); put('range-b', 'A range, behind', { speed: 47, heading: H, alert: { ...range, where: 'behind', whereText: 'Behind' } }); put('range-s', 'A range, beside', { speed: 47, heading: H, alert: { ...range, where: 'beside', whereText: 'Beside you', note: 'Side unknown' } });
+put('wedge', 'A report, ahead right, only roughly', { speed: 47, heading: H, alert: { kind: 'report', name: 'Police report', where: 'ahead', side: 1, whereText: 'Ahead, right', dist: 900, num: '900', level: 'alert' } });
+put('wedge-n', 'The side is known, no distance', { speed: 47, heading: H, alert: { kind: 'r8', name: 'R8 detector', where: 'ahead', side: 1, whereText: 'Ahead, right', level: 'alert' } });
+for (const b of [0, 60, 90, 180, 225, 330]) put(`q${b}`, `${b} degrees, 360x640`, { layout: 'q', speed: 112, heading: H, alert: { ...cam, trend: undefined, b, ...D[b === 60 ? 40 : 410] } }, '360x640');
+put('q-range', 'A range, 360x640', { layout: 'q', speed: 47, heading: H, alert: { ...range, where: 'ahead', whereText: 'Ahead' } }, '360x640');
+for (const b of [0, 38, 90, 225, 330]) put(`l${b}`, `${b} degrees, sideways`, { layout: 'l', speed: 112, heading: H, alert: { ...cam, trend: undefined, b, ...D[410] } }, '915x412');
+put('l-range', 'A range, sideways', { layout: 'l', speed: 47, heading: H, alert: { ...range, where: 'ahead', whereText: 'Ahead' } }, '915x412');
+for (const b of [38, 135, 270]) put(`s${b}`, `${b} degrees, 640x360`, { layout: 's', speed: 112, heading: H, alert: { ...cam, trend: undefined, b, ...D[1000] } }, '640x360');
+</script>
+<script src="../../kit/kit.js"></script><script src="seats.js"></script></body></html>

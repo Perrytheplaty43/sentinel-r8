@@ -78,8 +78,39 @@ The lead then looked at every board. Findings that changed the plan:
 | Runway | 08, 13, 14 | 13 is the stronger mark but costly and looks like a ladder: its H moves here |
 | Beacon | 15, 11, 12 | 16 is a lit teal panel in a dark car. 09 imitates official signs, which a store reviewer may refuse. 11 floods the cabin |
 
-**Next:** driving screens and wake-up moment of the five, red team, the lead's review; then map, logs, Setup, first run, widget, mini HUD, notification;
-hero screens in Compose; a comparison board; the owner picks.
+### The five finalists, drawn out and judged
+
+Each finalist got every driving state, map, logs, Setup, first run, detail sheet, widget, mini window, notification and icon, the first 3.4 seconds of an alert
+as a function of time, three red-team critics, a full repair, one more hard check and a second repair. Ten screens of each were then built in Compose and
+rendered on the JVM, so what the owner sees can really be built: `directions/finalists/real-app-renders.webp`.
+Pages and pictures: `directions/finalists/<slug>/`. All scores, problems, grafts and drawing costs: `directions/finalists/panel.json`.
+
+Five new judges (driver safety, brand, enthusiast, Play reviewer, accessibility and Compose cost), 1-10:
+
+| Finalist | Average | Driving | Parked | Identity | First choice of | Main weakness |
+|---|---|---|---|---|---|---|
+| **Runway** | **8.3** | 8.7 | 7.3 | 8.3 | 3 of 5 | Blue light at night, no speed on the map, camera drawn twice, dim amber as "muted" |
+| Chronometer | 7.4 | 7.5 | 7.2 | 8.0 | 1 of 5 | Two large numbers in one dial, thin speed, reads as a watch |
+| Beacon | 7.2 | 8.0 | 7.6 | 7.2 | none | No cockpit and no road in it; the calm rings pull the eye |
+| Horizon | 7.1 | 6.7 | 7.6 | 8.1 | 1 of 5 | Sun beside the speed, glow fades in daylight, thin speed |
+| Flight Deck | 6.6 | 6.5 | 7.4 | 6.3 | none | Busy while nothing happens, smallest numbers |
+
+**The lead recommends Runway with these parts of the others:**
+
+1. The boxed speed window of Flight Deck, without its tape, compass or terrain. It is the one true cockpit instrument the owner asked for.
+2. The warm night palette of Chronometer in place of blue light, with the status bar dimmed too.
+3. Speed always on the map, 44 sp or more.
+4. The camera once, not twice, and no mirrored number. The room goes to "Ahead, right".
+5. Flight Deck's honest forms: a hollow sign for muted, a white outlined sign for "From memory", a dashed one for a weak match.
+6. "Ahead" is always the crossbar, so lit edges only ever mean a side.
+7. The icon rail of Flight Deck's Setup in place of the string of dots; direction pictograms in Logs from Horizon.
+8. A solid mark at 24 dp. The H of dots gets thin there.
+
+Rejected as the recommendation: **Flight Deck,** though it is the most literal answer to the owner's pick, because it is the busiest when nothing happens and has the
+smallest numbers at 70 mph. **Chronometer,** the best single object and the best at night, because speed and distance compete in one dial. **Beacon,** the loudest
+alert, because it has nothing of the style the owner asked for. **Horizon,** the most beautiful calm screen, because its beauty fades in daylight.
+
+**Now:** the owner picks one, or a mix. Nothing of Phase 3 starts before that.
 
 ## Open: nothing below has been decided
 

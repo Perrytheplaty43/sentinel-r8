@@ -1,0 +1,21 @@
+/* Parked pages. Same ground, same light, same type as the driving screen; sizes for reading, not for a glance. Rows are as high as their text. */
+.p-title { position: absolute; font-weight: 600; font-size: 36px; line-height: 40px; letter-spacing: -.1px; color: var(--text); white-space: nowrap; }
+.p-body  { font-weight: 400; font-size: 17px; line-height: 23px; color: var(--text); }
+.p-key   { position: absolute; display: flex; align-items: center; justify-content: center; gap: 9px; font-weight: 600; font-size: 18px; color: var(--text); border-radius: 99px; white-space: nowrap; background: linear-gradient(var(--key), var(--key)) padding-box, linear-gradient(var(--well), var(--text-2)) border-box; border: 2px solid transparent; }
+.p-key.is-lit { background: linear-gradient(180deg, var(--lume-in), var(--lume) 45%, var(--lume-out)); border: 0; color: var(--ink); }
+.p-key i { display: block; }
+/* views: the edge of the tab bar, small, lit under the view you are in */
+.v-bar { position: absolute; display: flex; height: 48px; overflow: hidden; }
+.v-word { position: relative; display: flex; align-items: center; justify-content: center; min-width: 48px; height: 48px; font-weight: 500; color: var(--text-2); white-space: nowrap; flex: none; }
+.v-word.on { color: var(--text); font-weight: 600; } .v-word.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; border-radius: 2px; background: var(--lume); }
+/* logs */
+.d-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; margin-bottom: 3px; } .d-head b { font-weight: 600; } .d-head span { font-weight: 500; color: var(--text-2); }
+.l-row { display: flex; align-items: center; gap: 10px; min-height: 57px; margin-left: -4px; white-space: nowrap; }
+.l-a { flex: 1; min-width: 0; } .l-b { text-align: right; flex: none; }
+.l-row.is-tall { flex-wrap: wrap; padding: 6px 0; white-space: normal; gap: 0 10px; align-items: flex-start; } .is-tall .l-a { flex-basis: calc(100% - 70px); } .is-tall .l-b { display: flex; flex-wrap: wrap; flex: 1 1 calc(100% - 70px); gap: 0 14px; align-items: baseline; }
+/* setup */
+.s-row { position: absolute; display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+/* first run */
+.f-h { font-weight: 600; color: var(--text); } .f-p { color: #cfc4a4; }
+/* system surfaces: Roboto only */
+.sys, .sys * { font-family: Roboto, Arial, sans-serif; }

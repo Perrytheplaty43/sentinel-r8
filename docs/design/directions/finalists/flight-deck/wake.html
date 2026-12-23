@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Flight Deck: the wake</title>
+<link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="flight.css">
+<body><section class="fd" data-frame="wake-p" data-size="412x915" data-label="Wake"><div id="stage"></div></section>
+<script src="../../kit/icons.js"></script><script src="../../kit/streets.js"></script><script src="figures.js"></script><script src="flight.js"></script><script src="facts.js"></script>
+<script>
+/* The second in which the screen wakes. window.wake(ms) is a pure function: no timers, no CSS animation. The phases are in FD.wakeAt().
+ *   0          calm
+ *   first frame the whole sign at its true place in dark glass with lit figures and an open post: it can be read at once.
+ *              The dial and the speed scale step back, "Mute this" lights in its place
+ *   0-120      two lights run along the horizon, from both ends of the view to the post of the sign
+ *   120        the plate is full of light in one step, at first brighter than at rest: the figures are never half and half
+ *   120-250    the light falls through the post to the point
+ *   230-400    from the point it runs down the edge of the road to your car
+ *   400-3400   three slow swells of the horizon beside the sign and of the light on the road. The plate and its words never change
+ *   3400       still
+ * What never moves: the speed, your own line, the sign, the keys. wake.html?form=unknown, beside, behind show the other forms */
+const facts = { speed: 63, heading: FACTS.H, alert: { cam: FACTS.cam, unknown: FACTS.unknown, beside: FACTS.beside, behind: { ...FACTS.cam, b: 142, trend: undefined } }[new URLSearchParams(location.search).get('form') ?? 'cam'] };
+window.wake = ms => { document.getElementById('stage').innerHTML = FD.draw(ms <= 0 ? { speed: facts.speed, heading: facts.heading } : { ...facts, wake: FD.wakeAt(ms) }); };
+wake(0);
+if (location.hash === '#play') { const t0 = performance.now(), tick = t => { wake(Math.min(4000, t - t0 - 800)); if (t - t0 < 4900) requestAnimationFrame(tick); }; requestAnimationFrame(tick); } // to watch it by hand
+</script>
+<script src="../../kit/kit.js"></script></body></html>

@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Horizon: every bearing and the hard cases</title>
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:FLAR,VOLM,wght@100,0,400;100,0,500;100,0,600;100,0,700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="horizon.css"><link rel="stylesheet" href="rest.css"><body>
+<script src="../../kit/icons.js"></script><script src="horizon.js"></script>
+<script>
+/* Not a delivery page: the proof that the engine is right at every bearing, distance, speed and size, with the same calls as drive.html. The words come from the app's own table. */
+const {screen,text,pic,tagged,LIGHT,K0,K1,word,PLACE}=HZ,SIZE={p:'412x915',l:'915x412',s:'640x360',q:'360x640',b:'412x915'},mid={a:'middle'};
+const frame=(id,label,o,cls='')=>document.body.insertAdjacentHTML('beforeend',`<section class="${cls}" data-frame="${id}" data-size="${SIZE[o.at||'p']}" data-label="${label}">${screen({say:label,...o})}</section>`);
+const D=['1,000','620','410','40','90','0.8','300','0.2','60','100–300'],U=['ft','ft','ft','ft','ft','mi','ft','mi','ft','ft'];
+const cam=(i,d)=>({name:'Flock camera',num:D[i%10],unit:U[i%10],where:word(d),trend:'Getting closer'}),car=(o={})=>({name:'Radar controller',num:'~450',where:'Ahead',...o});
+const BT={icon:'bluetoothoff',title:'Bluetooth is off',text:'Most signals are not heard'};
+// 1 every bearing, 412 x 915, 63 and 112 mph
+[0,12,22,23,25,40,55,67,68,90,112,113,135,157,180,225,270,292,315,338].forEach((d,i)=>frame('d'+d,d+' degrees',{alert:{deg:d,kind:['camera','report','camera','aircraft'][i%4]},speed:i%2?'112':'63',words:cam(i,d)}));
+// 2 only the sector
+frame('s-right','Sector ahead right, 112 mph',{alert:{deg:45,sector:1,kind:'patrol'},speed:'112',words:car({where:'Ahead, right'})});
+frame('s-left','Sector ahead left',{alert:{deg:-45,sector:1,kind:'patrol'},speed:'52',words:car({where:'Ahead, left'})});
+frame('s-behind','Sector behind, a range, 112 mph',{alert:{deg:180,sector:1,kind:'patrol'},speed:'112',words:car({num:'100–300',where:'Behind'})});
+frame('s-112','Sector ahead, 112 mph',{alert:{deg:0,sector:1,kind:'patrol'},speed:'112',words:car({num:'~1,250'})});
+frame('moving','Moving with you: ahead or behind',{alert:{deg:0,sector:1,kind:'patrol'},second:{deg:180,sector:1,kind:'patrol',text:''},speed:'58',words:car({num:'~300',where:'Moving with you'})});
+// 3 no place
+frame('n112','Unknown, 112 mph, a second alert, Bluetooth off',{speed:'112',words:{name:'Radar controller',ring:'patrol',where:'Direction unknown'},loss:BT});
+frame('n-two','Unknown, and a camera ahead right',{speed:'63',second:{deg:38,kind:'camera',text:'Flock camera, ahead right, 410 ft'},more:'+2 more',words:{name:'Radar controller',ring:'patrol',where:'Direction unknown'}});
+frame('n-muted','Unknown, muted',{speed:'6',words:{name:'Radar controller',ring:'patrol',ringform:{lit:'mute'},where:'Direction unknown',silent:'Muted for 5 minutes'},keys:['stop','all','thisoff','menu']});
+frame('beside112','Side unknown, a range, 112 mph',{alert:{side:'unknown'},speed:'112',words:car({num:'100–300',pic:'patrol',where:'Beside you, side unknown'})});
+frame('besidenear','Side unknown, NEAR',{alert:{side:'unknown'},speed:'35',words:car({num:'NEAR',set:HZ.HEAVY,unit:'',pic:'patrol',where:'Beside you, side unknown'})});
+// 4 two things at once
+for(const[a,b,s]of[[180,-38],[140,-20],[38,0,1],[0,38,2],[0,30],[90,140],[38,90],[180,150],[270,38]])frame(`t${a}_${b}${s||''}`,`Leader ${a}, second ${b}${s?', sector '+(s===1?'second':'first'):''}`,{alert:{deg:a,sector:s===2,kind:s===2?'patrol':'camera'},second:{deg:b,sector:s===1,kind:s===1?'patrol':'camera',text:(s===1?'Radar controller':'Flock camera')+', '+word(b).toLowerCase().replace(',','').replace('beside you','beside')+(s===1?', ~450 ft':', 0.2 mi')},more:'+3 more',speed:'63',words:s===2?car():cam(2,a)});
+for(const a of[38,180,140,270])frame('off'+a,'A source lost, leader at '+a,{alert:{deg:a,kind:'camera'},loss:BT,torn:Math.abs(HZ.turn(a).e)&&a!==180?(a<180?{right:0}:{left:0}):undefined,speed:'63',words:cam(2,a)});
+frame('muteall','Calm, sound off',{calm:1,speed:'63',over:p=>tagged('soundoff','Sound is off',206,662,28,{w:500}),keys:['stop','alloff',null,'menu'],road:'Highway 9 N'});
+// Quiet Ride: below 15 mph every alert that is not a strong match is silent. It is drawn like a muted one, says why, and there is nothing to mute
+frame('quiet','Calm, below 15 mph',{calm:1,speed:'8',state:'Listening',road:'Quiet below 15 mph'});
+frame('quiet-alert','An alert that stays silent below 15 mph',{alert:{deg:38,kind:'camera',lit:'mute'},speed:'8',words:{...cam(2,38),trend:0,c:'mute',silent:'Quiet below 15 mph'},keys:K0});
+frame('quiet-s','The same on a small phone, sideways',{at:'s',alert:{deg:38,kind:'camera',lit:'mute'},speed:'8',words:{...cam(2,38),trend:0,c:'mute',silent:'Quiet below 15 mph'},keys:K0});
+frame('rest','Calm, after half a minute',{calm:.7,rest:1,speed:'63',state:'Listening'});
+frame('night-muted','Muted, night',{alert:{deg:38,kind:'camera',lit:'mute'},speed:'63',words:{...cam(2,38),trend:0,c:'mute',silent:'Muted for 5 minutes'},keys:['stop','all','thisoff','menu']},'night');
+frame('night-sector','Sector ahead, night',{alert:{deg:0,sector:1,kind:'patrol'},speed:'47',words:car()},'night');
+frame('night-un','Unknown, night',{speed:'6',words:{name:'Radar controller',ring:'patrol',where:'Direction unknown'}},'night');
+frame('night-beside','Side unknown, night',{alert:{side:'unknown'},speed:'35',words:car({num:'~150',pic:'patrol',where:'Beside you, side unknown'})},'night');
+frame('night-area','General area, night',{area:1,speed:'41',words:{hero:w=>text('Police activity',206,170,38,{...mid,al:1})+text('nearby',206,212,38,{...mid,al:1}),where:'General area only'}},'night');
+// 5 small and sideways. First: no light may enter a touch field or a figure, at any bearing, speed and size
+for(const at of Object.keys(PLACE))for(const speed of['6','35','63','112'])for(let deg=0;deg<360;deg+=5){const p=PLACE[at],S=HZ.source(p,{deg,speed}),K=p.keys,N=HZ.seatW(p,speed),hit=(x,y,w,h)=>Math.hypot(S.x-Math.max(x,Math.min(S.x,x+w)),S.y-Math.max(y,Math.min(S.y,y+h)))<S.r+2;
+ if(K.x.some(x=>hit(x,K.y,K.w,K.h)))throw Error(`light in a key: ${at} ${speed} mph ${deg}`);if(hit(p.x-N,p.Y-p.dig,2*N,p.dig))throw Error(`light on the speed: ${at} ${speed} mph ${deg}`)}
+for(const at of['q','l','s']){for(const[i,d]of[0,38,60,90,135,180,225,270,300].entries())frame(at+d,`${SIZE[at]}, ${d}`,{at,alert:{deg:d,kind:'camera'},speed:i%2?'63':'112',words:cam([2,9,0,3,5][i%5],d)});
+ frame(at+'-sec',SIZE[at]+', sector ahead',{at,alert:{deg:0,sector:1,kind:'patrol'},speed:'63',words:car()});
+ frame(at+'-secr',SIZE[at]+', sector ahead left, 112',{at,alert:{deg:-45,sector:1,kind:'patrol'},speed:'112',words:car({num:'100–300',where:'Ahead, left'})});
+ frame(at+'-un',SIZE[at]+', unknown',{at,speed:'6',words:{name:'Radar controller',ring:'patrol',where:'Direction unknown'}});
+ frame(at+'-side',SIZE[at]+', side unknown',{at,alert:{side:'unknown'},speed:'35',words:car({num:'100–300',pic:'patrol',where:'Beside you, side unknown'})});
+ frame(at+'-weak',SIZE[at]+', weak, behind',{at,sky:{warm:0,cold:.6},alert:{deg:180,sector:1,kind:'camera',lit:'weak'},speed:'58',words:{name:'Possible Flock battery',num:'~800',set:LIGHT,c:'bone',where:'Behind'}});
+ frame(at+'-two',SIZE[at]+', leader behind, a second',{at,alert:{deg:180,kind:'camera'},second:{deg:38,kind:'camera',text:'Flock camera, ahead right, 0.2 mi'},more:'+3 more',speed:'63',words:cam(2,180)});
+ frame(at+'-off',SIZE[at]+', Bluetooth off',{at,sky:{warm:0,cold:.35},torn:{},speed:'63',sc:'bone-cold',loss:BT});
+ frame(at+'-area',SIZE[at]+', general area',{at,area:1,speed:'41',words:{name:'Police activity nearby',where:'General area only'}});}
+frame('l-road','Calm, the longest road name',{calm:1,at:'l',speed:'63',state:'Listening',road:'Old Juniper Creek Canyon Road Southwest'});
+// 6 font scale 2.0
+frame('b0','2.0, 0 degrees',{at:'b',alert:{deg:0,kind:'camera'},speed:'63',words:cam(2,0)});
+frame('b-weak','2.0, weak',{at:'b',sky:{warm:0,cold:.6},alert:{deg:180,sector:1,kind:'camera',lit:'weak'},speed:'58',words:{name:'Possible Flock battery',num:'~800',set:LIGHT,c:'bone',where:'Behind'}});
+frame('b-un','2.0, unknown',{at:'b',speed:'6',words:{name:'Radar controller',ring:'patrol',where:'Direction unknown'}});
+frame('b-side','2.0, side unknown',{at:'b',alert:{side:'unknown'},speed:'35',words:car({num:'~150',pic:'patrol',where:'Beside you, side unknown'})});
+frame('b-mute','2.0, muted',{at:'b',alert:{deg:38,kind:'camera',lit:'mute'},speed:'63',words:{...cam(2,38),trend:0,c:'mute',silent:'Muted for 5 minutes'},keys:['stop','all','thisoff','menu']});
+frame('b-muteall','2.0, all muted',{at:'b',alert:{deg:0,sector:1,kind:'patrol',lit:'mute'},speed:'47',words:car({c:'mute',silent:'Sound is off'}),keys:['stop','alloff','this','menu']});
+frame('b-off','2.0, Bluetooth off',{at:'b',sky:{warm:0,cold:.35},torn:{},speed:'63',sc:'bone-cold',loss:BT});
+frame('b-two','2.0, two alerts, a range',{at:'b',alert:{deg:0,sector:1,kind:'patrol'},second:{deg:140,kind:'camera',text:'Flock camera, behind, 0.2 mi'},speed:'47',words:car({num:'100–300'})});
+frame('b-area','2.0, general area',{at:'b',area:1,speed:'41',words:{name:'Police activity nearby',where:'General area only'}});
+// 7 the floating window at every bearing, the widget with a leader behind. Shown at 1.6
+{const M=(id,label,o,z=1.6)=>document.body.insertAdjacentHTML('beforeend',`<section data-frame="${id}" data-size="${Math.round((o.w||200)*z)}x${Math.round((o.h||90)*z)}" data-nobars data-label="${label}"><svg width="${(o.w||200)*z}" height="${(o.h||90)*z}" viewBox="0 0 ${o.w||200} ${o.h||90}">${HZ.pane({key:['bell'],...o})}</svg></section>`);
+ const near=d=>word(d).replace(/^Beside you.*/,'Beside you');
+ [0,25,40,60,90,135,180,225,270,315].forEach((d,i)=>M('m'+d,'Window, '+d,{deg:d,kind:['camera','aircraft','report'][i%3],num:D[i],unit:U[i],name:i%3?i%3>1?'Driver report':'Police aircraft':'Flock camera',where:near(d)}));
+ M('m-sec','Window, sector ahead',{deg:0,sector:1,kind:'patrol',num:'~450',name:'Radar controller',where:'Ahead'});M('m-secl','Window, sector left',{deg:-45,sector:1,kind:'patrol',num:'~450',name:'Radar controller',where:'Ahead, left'});M('m-secb','Window, sector behind',{deg:180,sector:1,kind:'patrol',num:'~450',name:'Radar controller',where:'Behind'});
+ M('m-side','Window, side unknown',{side:'unknown',kind:'patrol',num:'100–300',name:'Radar controller'});M('m-weak','Window, weak',{deg:180,sector:1,lit:'weak',kind:'camera',num:'~800',name:'Possible battery',where:'Behind'});
+ M('m-un','Window, unknown',{ring:'patrol',name:'Radar controller'});M('m-all','Window, all sound off',{deg:38,lit:'mute',kind:'camera',num:'410',name:'Flock camera',key:['soundoff']});
+ for(const w of[130,180,340])for(const[id,d]of Object.entries({l:-38,a:0,r:38,sr:90,b:180,br:140,u:null})){const o={w,h:112,Y:[52,62],mini:0,key:['stop','Stop'],z:w>300?[21,30,27,16]:w>150?[21,30,26,15.5]:[20,29,24,14.5]},t=d==null?'':w>150?word(d):word(d).replace('Beside you','Beside');
+  M('w'+w+id,'Widget '+w+', '+(t||'unknown'),d==null?{...o,ring:'patrol',name:'Radar controller'}:{...o,deg:d,kind:'camera',num:'410',name:w>300?'Flock camera, '+t.toLowerCase():'Flock camera',where:t})}}
+// 8 the first page of the first run on small screens and at font scale 2.0
+for(const[id,o]of Object.entries({q:{w:360,h:640},s:{w:640,h:360},b:{fs:1.7}}))document.body.insertAdjacentHTML('beforeend',`<section data-frame="first-${id}" data-size="${o.w||412}x${o.h||915}" data-parked data-label="First run, ${o.w||412}x${o.h||915}${o.fs?', font 2.0':''}">${HZ.first(o)}</section>`);
+</script>
+<script src="../../kit/kit.js"></script></body></html>

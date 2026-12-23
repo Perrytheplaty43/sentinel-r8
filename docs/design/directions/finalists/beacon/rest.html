@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Beacon, the rest of the app</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="beacon.css" rel="stylesheet">
+<style>
+/* only what the system draws: a home screen, a widget (Roboto is its limit), a notification shade */
+.sys{font-family:Roboto,sans-serif;font-stretch:100%}
+.wall{position:absolute;inset:0;background:linear-gradient(150deg,#3d5560,#273840 45%,#1a262d)}
+.wd{position:absolute;border-radius:26px;background:#0b0605;overflow:hidden;font-family:Roboto,sans-serif;font-stretch:100%;color:var(--ivory)}
+.wd b{font-weight:700;position:absolute;white-space:nowrap;line-height:1} .wd span{position:absolute;white-space:nowrap;line-height:1;color:var(--ash)}
+.wb{border:0;padding:0;position:absolute;width:48px;height:48px;background:none;color:var(--ivory);display:flex;align-items:center;justify-content:center} .wb i{border-radius:16px;background:#2a150b;display:flex;align-items:center;justify-content:center}
+.nt{position:absolute;border-radius:24px;background:#241f1c;font-family:Roboto,sans-serif;font-stretch:100%;color:#ece0d6} .nt p{position:absolute;margin:0;white-space:nowrap;line-height:1}
+.nt .ic{position:absolute;left:16px;top:18px;width:32px;height:32px;border-radius:16px;background:var(--hot);color:#0a0100;display:flex;align-items:center;justify-content:center}
+.mh{position:absolute;border-radius:24px;background:#080302;box-shadow:0 0 0 1px #000,inset 0 0 0 1.5px var(--slab-rim)}
+</style>
+</head><body>
+<script src="../../kit/icons.js"></script><script src="../../kit/streets.js"></script><script src="beacon.js"></script>
+<script>
+const { C, f, fit, body, lit, surface, still, cold, hollow, silent, pic, art, w, tx, row, speed, spoken, key, cargo, seatWords, put, sign, figures, width, band, front, nav, toggle, opener, mark, night, awake, calmer, road, bead, pebble, icon, mute, P, mapView, plateOn, PANE } = BX;
+const frame = (id, label, size, html, attr = '') => document.write(`<section data-frame="${id}" data-label="${label}" data-size="${size}" ${attr}>${html}</section>`);
+const REST = body('rest'), SAIL = body('point', 35), SMALLW = [[0, 'wire-4'], [.4, 'wire-0'], [.8, 'wire-4'], [.94, 'wire-3'], [1, 'heat-5']]; // small pictures of the calm stone: the same lines, one step brighter
+
+// ================= MAP
+{ const recenter = `<svg width="36" height="36" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 11L35 37Q24 30.500 13 37Z" fill="currentColor"/><path d="M8 17V11Q8 7 12 7H17M31 7H36Q40 7 40 11V17M40 35V39Q40 43 36 43H33M15 43H12Q8 43 8 39V35" fill="none" stroke="currentColor" stroke-width="3.800" stroke-linecap="round"/></svg>`;
+  const layers = `<svg width="36" height="36" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5L43 15.500L24 26L5 15.500Z" fill="currentColor"/><path d="M7 25L24 34.500L41 25M7 34L24 43.500L41 34" fill="none" stroke="currentColor" stroke-width="3.800" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const side = (i, n) => `<button class="key" data-touch="${n}" aria-label="${n}">${i}</button>`;
+  frame('map-p', 'Map, a live alert', '412x915', mapView() + spoken('Flock camera, ahead right, 410 feet, getting closer', plateOn('410', 'ft', 'camera', 'Flock camera', 'Ahead, right'))
+    + `<div class="side" style="left:340px;top:478px;width:60px;height:120px">${side(recenter, 'Recenter')}${side(layers, 'Layers')}</div>` + `<div class="side" style="left:12px;top:522px;width:76px;height:76px">${key('stop', 'Stop', { s: 34, style: 'width:76px;height:76px;flex-direction:column;gap:6px' })}</div>`
+    + `<div style="position:absolute;left:0;right:0;top:${PANE[1]}px;bottom:0;background:#000"></div>` + speed(63, { quiet: 1 }) + mute()
+    + tx('credit', 24, 744, '© Stadia Maps © OpenMapTiles © OpenStreetMap').replace('<p ', '<p data-credit data-bg="#000" ') + nav(1, 'alert')); }
+
+// ================= LOGS. Every drive is a road that runs up the page. On it hang the stones of its alerts, turned to where each source was
+const views = (sel, y = 104) => `<div class="views" role="tablist" style="left:24px;top:${y}px">${['Sightings', 'Trips', 'Muted places'].map((t, i) => `<button role="tab" aria-selected="${i === sel}" class="${i === sel ? 'sel' : ''}" data-touch="${t}">${t}</button>`).join('')}</div>`;
+const share = `<svg width="26" height="26" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 31V6M14 15.500L24 5.500L34 15.500M8 27V38Q8 42 12 42H36Q40 42 40 38V27" fill="none" stroke="currentColor" stroke-width="4.600" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+{ let h = tx('h', 24, 48, 'Today') + `<button class="soft" data-touch="Export" style="left:276px;top:46px;width:116px;height:48px;border-radius:20px">${share}Export</button>` + views(0), s = '';
+  const D = [[166, '5:12 to 5:42 PM', '14 mi, 4 alerts', [['point', 35, 'camera', 'Flock camera', 'Ahead, right, 410 ft', '5:41 PM'], ['whole', 0, 'patrol', 'Radar controller', 'Direction unknown', '5:33 PM'], ['cut', 0, 'patrol', 'Radar controller', 'Ahead, about 450 ft', '5:27 PM'], ['cut', 180, 'camera', 'Possible Flock battery', 'Behind, about 800 ft', '5:20 PM', 0]]],
+    [474, '8:03 to 8:29 AM', '11 mi, 3 alerts', [['point', 145, 'camera', 'Flock camera', 'Behind, right, 0.2 mi', '8:25 AM'], ['both', 0, 'patrol', 'Radar controller', 'Beside you, about 150 ft', '8:16 AM'], ['point', 325, 'camera', 'Flock camera', 'Ahead, left, 0.3 mi', '8:08 AM']]]];
+  for (const [y, t, sum, rows] of D) { const H = 62; h += tx('big', 84, y, t, 'font-size:26px') + tx('text', 392, y + 8, sum, 'transform:translateX(-100%)'); s += road(48, y + 12, y + 40 + rows.length * H);
+    rows.forEach(([a, d, k, n, wh, tm, sure = 1], i) => { const yy = y + 34 + i * H; h += row(yy, H, `${n}, ${wh}, ${tm}`) + tx('name', 84, yy + 10, n, sure ? '' : 'font-weight:600') + tx('text', 84, yy + 34, wh) + tx('text', 392, yy + 13, tm, 'transform:translateX(-100%);color:var(--soft)'); s += bead(a, d, k, 48, yy + 31, { sure, casing: 4 }); }); }
+  frame('logs-p', 'Logs, today', '412x915', P(s) + h + nav(2), 'data-parked'); }
+
+// ================= SETUP. A list; the open group lies on glass and shows what each switch does. The crescent on the right opens it
+// every summary is what that edition does with nothing changed (Edition.kt, loadSettings). Harkway never starts by itself: "Starts with the car" is only true in Sentinel R8
+const setup = (lab) => {
+  const G = [['alerts', 'Alerts', lab ? 'All kinds on' : 'Cameras, patrol cars, aircraft'], ['voice', 'Voice and sound', 'Voice and tones'], ['detection', 'Detection', 'Bluetooth and Wi-Fi'], ...(lab ? [['r8', 'R8 detector', 'Connected'], ['rules', 'Custom rules', '3 rules']] : []), ['display', 'Display', ''], ['car', 'Car', lab ? 'Starts with the car' : 'No car chosen'], ['sharing', 'Sharing', lab ? 'Aircraft and crowd reports on' : 'Aircraft on, crowd reports off'], ['about', 'About & Privacy', 'What stays, what is sent']];
+  const step = lab ? 50 : 62, sw = lab ? 56 : 64, SW = [['Night colors', 0, night], ['Keep screen on', 1, awake], ['Reduce motion', 0, calmer]]; let h = tx('h', 24, 48, 'Setup') + (lab ? '<span class="lab" style="right:24px;top:54px">LAB</span>' : ''), s = '', y = lab ? 107 : 108;
+  for (const [m, n, t] of G) if (m === 'display') { const hd = lab ? 54 : 64, H = hd + 3 * sw + 8; y += 4; h += `<div class="slab lamp" data-bg="#1b100b" style="left:10px;top:${y}px;width:392px;height:${H}px"></div>` + row(y, hd, n, 'aria-expanded="true"') + tx('big', 32, y + (lab ? 13 : 18), n, 'color:var(--where)'); s += opener(1, 376, y + hd / 2);
+      SW.forEach(([a, v, p], i) => { const yy = y + hd + i * sw; h += tx('name', 84, yy + sw / 2 - 11, a, 'font-weight:600;font-stretch:84%;font-size:19px') + toggle(v, 308, f(yy + sw / 2 - 28), a); s += p(48, yy + sw / 2, [lab ? 42 : 46, lab ? 46 : 50, lab ? 34 : 36][i]); }); y += H + 4; }
+    else { h += row(y, step, `${n}, ${t}`, 'aria-expanded="false"') + tx('big', 84, y + (lab ? 3 : 7), n, lab ? 'font-size:25px' : '') + tx('text', 84, y + (lab ? 29 : 37), t); s += mark(m, 48, y + step / 2, 'bone', lab ? 32 : 34) + opener(0, 378, y + step / 2); y += step; }
+  return `${h}${P(s)}${nav(3)}`;
+};
+frame('setup-p', 'Setup', '412x915', setup(0), 'data-parked');
+frame('setup-lab-p', 'Setup, Sentinel R8', '412x915', setup(1), 'data-parked');
+
+// ================= FIRST RUN, page 1
+frame('first-p', 'First run, page 1', '412x915', BX.first(), 'data-parked');
+
+// ================= THE SHEET behind the alert: the alert stays where it is, the facts take the place of speed and keys
+{ const k = .86, S = { x: 206 - 206 * k, y: 44 - 26 * k, k }, q = cargo('camera', '410', 'ft'), F = [['First heard', '5:41:12 PM', 24], ['Signal', 'Strong', 178], ['How sure', 'High', 290]];
+  const place = `<svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M20 3C29.500 3 37 10 37 19.500C37 30 27 38 20 46C13 38 3 30 3 19.500C3 10 10.500 3 20 3ZM20 13A6.500 6.500 0 1 0 20 26A6.500 6.500 0 1 0 20 13Z"/><path d="M36.500 33.500L44.500 41.500M44.500 33.500L36.500 41.500" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>`;
+  frame('detail-p', 'The sheet behind the alert', '412x915', spoken('Flock camera, ahead right, 410 feet', P(put(lit(SAIL) + q.svg, S)) + seatWords(q, S) + tx('what', 24, 384, 'Flock camera') + tx('where', 24, 434, 'Ahead, right'))
+    + `<button class="key" data-touch="Close" aria-label="Close" style="position:absolute;left:14px;top:44px;width:56px;height:56px;color:var(--bone)"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><path d="M9 17Q24 40 39 17" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></button>`
+    + `<p class="text para" style="position:absolute;left:24px;right:20px;top:498px;margin:0;font-size:17px;line-height:24px">A radio signal given off by a license-plate camera.</p>`
+    + `<div class="line" style="left:24px;right:24px;top:542px"></div>` + F.map(([a, b, x]) => `<p class="fact" style="left:${x}px;top:558px"><i>${a}</i><b>${b}</b></p>`).join('') + `<div class="line" style="left:24px;right:24px;top:624px"></div>`
+    + `<button class="soft" data-touch="Mute this place" data-bg="#000" style="left:20px;top:668px;width:372px;height:84px;border-radius:28px;justify-content:flex-start;padding-left:24px;gap:18px;text-align:left;font-size:22px;box-shadow:inset 0 0 0 2px var(--where)">${place}<span>Mute this place<br><span style="font-weight:450;font-stretch:88%;font-size:16px;line-height:22px;color:var(--soft)">Until you remove it in Logs</span></span></button><button class="soft" data-touch="Not a camera" data-bg="#000" style="left:20px;top:772px;width:372px;height:64px;border-radius:28px;font-size:21px">Not a camera</button>`, 'data-parked'); }
+
+// ================= NOTHING YET: the road of the next drive, and one unlit stone waiting on it
+frame('empty-p', 'Logs, nothing yet', '412x915', P(road(206, 184, 560) + fit(REST, `<path d="${REST.d}" fill="#000" stroke="#000" stroke-width="22"/>${cold(REST, { n: 12, end: .07, turn: -56, hair: [.8, 5], skin: [4, 6], heat: .8 })}`, 206, 372, 236)) + tx('h', 24, 48, 'Logs') + views(0)
+  + tx('h', 24, 602, 'Nothing heard yet') + `<p class="text para" style="position:absolute;left:24px;top:658px;width:340px;margin:0;font-size:18px;line-height:25px">Start a drive. What Harkway hears is kept here, on your phone.</p>` + nav(2), 'data-parked');
+
+// ================= THE FLOATING WINDOW over somebody else's map: 72 dp high, one width for every state, so nothing jumps under a finger.
+// Stone, number, word. The key exists only while there is an alert and always means this alert. Calm shows no key; a crossed speaker stands there only when all sound is off
+{ const WW = 206, t = (x, y, s, z, c = 'ivory') => tx('name', x, y, s, `font-size:${z}px;color:var(--${c})`).replace('<p ', '<p data-bg="#080302" ');
+  const box = (x, y, say, stone, body2, k) => `<div role="img" aria-live="polite" aria-label="${say}"><div class="mh" data-bg="#080302" style="left:${x}px;top:${y}px;width:${WW}px;height:72px"></div>${art(900, 420, `<g transform="translate(${x} ${y})">${stone}</g>`)}${body2}</div>` + (k ? `<button class="key" data-touch="${k[1]}" aria-label="${k[1]}" data-bg="#080302" style="position:absolute;left:${x + WW - 52}px;top:${y + 6}px;width:52px;height:60px;color:var(--ivory)"><svg width="30" height="30" viewBox="0 0 48 48" aria-hidden="true">${HK.glyph(k[0], 'solid')}</svg></button>` : '');
+  const MU = ['muteone', 'Mute this alert'], UN = ['soundoff', 'Muted, tap to unmute'];
+  const st = (form, dir, kind, s = 34) => { const b = body(form, dir); return pebble(b, lit(b, { glow: 0, hair: 0, rim: form === 'point' ? 40 : 28, back: 14 }), 38, 36, form === 'both' ? 64 : 60, kind, s); };
+  const num = (x, y, n, u, c = 'ivory', h = 28) => { const wide = String(n).replace(/\D/g, '').length > 3 || String(n)[0] === '~', sx = wide ? .86 : 1.04, W = width(n, h, sx); return art(900, 420, `<g style="color:var(--${c})">${figures(n, h, { x, y, sx }).svg}</g>`) + t(x + W + 4, y - 16, u, 19, c); };
+  const X = [66, 347, 628], Y = [40, 174, 308], L = 75;
+  const M = [
+    (x, y) => box(x, y, 'Listening', fit(REST, still(REST, { n: 6, end: .14, hair: [3, 20], skin: [13, 16], turn: -48, wire: SMALLW }), 38, 36, 60), t(x + L, y + 25, 'Listening', 22)),
+    (x, y) => box(x, y, 'Flock camera, ahead right, 410 feet', st('point', 35, 'camera'), num(x + L, y + 40, '410', 'ft') + t(x + L, y + 45, 'Camera', 20), MU),
+    (x, y) => box(x, y, 'Radar controller, ahead, about 450 feet', st('cut', 0, 'patrol', 36), num(x + L, y + 40, '~450', 'ft') + t(x + L, y + 45, 'Patrol car', 20), MU),
+    (x, y) => box(x, y, 'Flock camera, ahead left, 1,250 feet', st('point', 325, 'camera'), num(x + L, y + 40, '1250', 'ft') + t(x + L, y + 45, 'Camera', 20), MU),
+    (x, y) => box(x, y, 'Radar controller, direction unknown', st('whole', 0, 'patrol', 42), t(x + L, y + 7, 'Patrol car', 20) + t(x + L, y + 27, 'Direction', 19) + t(x + L, y + 46, 'unknown', 19), MU),
+    (x, y) => box(x, y, 'Radar controller, beside you, about 150 feet', st('both', 0, 'patrol', 34), num(x + L, y + 40, '~150', 'ft') + t(x + L, y + 45, 'Patrol car', 20), MU),
+    (x, y) => { const b = body('cut', 180); return box(x, y, 'Possible Flock battery, behind, about 800 feet', pebble(b, hollow(b, { w: 9, rim: 24 }), 38, 36, 58, 'camera', 32, 'soft', 'outline'), num(x + L, y + 40, '~800', 'ft', 'soft') + t(x + L, y + 45, 'Possible', 20, 'soft'), MU); },
+    (x, y) => box(x, y, 'Flock camera, ahead right, 410 feet, muted', fit(SAIL, `<path d="${band(SAIL, i => Math.max(12, front(SAIL, 44)(i)))}" fill="var(--ash)"/>`, 38, 36, 60) + `<g style="color:var(--soft)">${pic('camera', 36, 40, 33)}</g>`, num(x + L, y + 40, '410', 'ft', 'soft') + t(x + L, y + 45, 'Camera', 20, 'soft'), UN),
+    (x, y) => box(x, y, 'Listening. All sound is off', fit(REST, still(REST, { n: 6, end: .14, hair: [3, 20], skin: [13, 16], turn: -48, wire: SMALLW }), 38, 36, 60) + `<svg x="${WW - 41}" y="21" width="30" height="30" viewBox="0 0 48 48" style="color:var(--ash)">${HK.glyph('soundoff', 'solid')}</svg>`, t(x + L, y + 25, 'Listening', 22)) ];
+  frame('mini', 'The floating window, nine answers at real size', '900x420', `<div style="position:absolute;inset:0">${HK.streets({ w: 900, h: 420, theme: 'light', seed: 3 })}</div>` + M.map((m, i) => m(X[i % 3], Y[Math.floor(i / 3)])).join(''), 'data-parked data-nobars'); }
+
+// ================= THE WIDGET. The stone is a ready picture, the words are Roboto. One word per state in every width
+{ const wd = (x, y, W, pict, html, on, btn, z = 48) => `<div class="wd" data-bg="#0b0605" style="left:${x}px;top:${y}px;width:${W}px;height:112px"><svg class="art" width="${W}" height="112" aria-hidden="true">${pict}</svg>${html}<button class="wb" data-touch="${on ? 'Stop' : 'Start'}" aria-label="${on ? 'Stop' : 'Start'}" style="right:${btn[0]}px;top:${btn[1]}px"><i style="width:${z}px;height:${z}px"><svg width="${z > 44 ? 22 : 17}" height="${z > 44 ? 22 : 17}" viewBox="0 0 48 48" aria-hidden="true">${HK.glyph(on ? 'stop' : 'start', 'solid')}</svg></i></button></div>`;
+  const b = (x, y, s, z, c = '') => `<b style="left:${x}px;top:${y}px;font-size:${z}px;${c}">${s}</b>`, sp = (x, y, s, z = 14, c = '') => `<span style="left:${x}px;top:${y}px;font-size:${z}px;${c}">${s}</span>`, WH = 'color:var(--where)';
+  const calmS = (x, y, s) => fit(REST, still(REST, { n: s > 80 ? 9 : 7, end: .11, hair: [180 / s, 1100 / s], skin: [900 / s, 1000 / s], turn: -52, wire: SMALLW }), x, y, s), offS = (x, y, s) => fit(REST, cold(REST, { n: s > 80 ? 6 : 4, end: .5, turn: -32, hair: [160 / s, 620 / s], skin: [900 / s, 1000 / s] }), x, y, s);
+  const litS = (x, y, s, z) => pebble(SAIL, lit(SAIL, { glow: 0, hair: s > 80 ? 3 : 0, rim: s > 80 ? 24 : 34 }), x, y, s, 'camera', z);
+  const X = [62, 226, 440], Y = [26, 154, 282];
+  frame('widget', 'The widget', '900x420', '<div class="wall"></div>'
+    + wd(X[0], Y[0], 130, calmS(42, 42, 60), b(14, 84, 'Listening', 17), 1, [8, 8], 38) + wd(X[1], Y[0], 180, calmS(44, 42, 62), b(14, 82, 'Listening', 20), 1, [12, 12]) + wd(X[2], Y[0], 340, calmS(60, 56, 92), b(124, 34, 'Listening', 24) + sp(124, 66, 'Sound on', 16), 1, [16, 32])
+    + wd(X[0], Y[1], 130, litS(40, 35, 54, 28), b(14, 66, '410 ft', 20) + sp(14, 90, 'Flock camera', 14, 'color:var(--ivory)'), 1, [8, 8], 38) + wd(X[1], Y[1], 180, litS(42, 35, 56, 30), b(14, 66, '410 ft', 21) + b(84, 70, 'Ahead, right', 14, WH) + sp(14, 90, 'Flock camera', 15, 'color:var(--ivory)'), 1, [12, 10]) + wd(X[2], Y[1], 340, litS(62, 56, 92, 48), b(124, 20, '410 ft', 30) + b(124, 56, 'Flock camera', 18) + b(124, 79, 'Ahead, right', 16, WH), 1, [16, 32])
+    + wd(X[0], Y[2], 130, offS(42, 42, 60), b(14, 85, 'Not listening', 16), 0, [8, 8], 38) + wd(X[1], Y[2], 180, offS(44, 42, 62), b(14, 82, 'Not listening', 19), 0, [12, 12]) + wd(X[2], Y[2], 340, offS(60, 56, 92), b(124, 34, 'Not listening', 24) + sp(124, 66, 'Tap to start', 16), 0, [16, 32]), 'data-parked data-nobars'); }
+
+// ================= THE NOTIFICATION. Android draws it; ours are the glyph in its real form, its colour and the words
+{ const nt = (x, y, st, title, text, time, acts, o) => `<div class="nt" data-bg="#241f1c" style="left:${x}px;top:${y}px;width:396px;height:142px"><div class="ic">${sign(st, { s: 24, ...o })}</div><p style="left:62px;top:17px;font:500 13px Roboto;color:#cdbfb3">Harkway &nbsp;•&nbsp; ${time}</p><p style="left:62px;top:38px;font:500 17px Roboto">${title}</p><p style="left:62px;top:64px;font:400 15px Roboto;color:#d9ccc0">${text}</p>${acts.map((a, i) => `<p style="left:${62 + i * 92}px;top:104px;font:500 15px Roboto;color:var(--where)">${a}</p>`).join('')}</div>`;
+  const bar = (x, y, st, chip) => `<div class="sys" style="position:absolute;left:${x}px;top:${y}px;width:396px;height:44px;border-radius:14px;background:#000;color:#fff" data-bg="#000"><p style="position:absolute;margin:0;left:18px;top:14px;font:500 16px/1 Roboto">5:42</p>${chip ? `<div data-bg="#ff6322" style="position:absolute;left:66px;top:8px;height:28px;border-radius:14px;background:var(--hot);color:#0a0100;display:flex;align-items:center;gap:6px;padding:0 12px 0 8px;font:700 15px Roboto">${sign(st, { s: 21 })}${chip}</div>` : `<div style="position:absolute;left:66px;top:10px">${sign(st, { s: 24 })}</div>`}<svg style="position:absolute;right:18px;top:15px" width="46" height="14" viewBox="0 0 46 14" fill="#fff" aria-hidden="true"><path d="M12 0v14H0z"/><path d="M20 2h18a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H20a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM41 5h2v4h-2z"/></svg></div>`;
+  const all = [...[0, 45, 90, 135, 180, 225, 270, 315].map(d => ['alert', { form: 'point', dir: d }]), ...[0, 180].map(d => ['alert', { form: 'cut', dir: d }]), ['alert', { form: 'both' }], ['alert', { form: 'whole' }]];
+  frame('notif', 'The notification and its glyph', '900x420', '<div class="wall"></div>' + bar(36, 34, 'listening') + bar(468, 34, 'alert') + nt(36, 96, 'listening', 'Listening', 'Bluetooth, Wi-Fi and GPS are on', 'now', ['Mute', 'Stop']) + nt(468, 96, 'alert', 'Flock camera, 410 ft', 'Ahead, right', 'now', ['Mute', 'Stop'])
+    + bar(468, 262, 'alert', '410 ft') + `<div style="position:absolute;left:36px;top:262px;width:396px;height:124px;border-radius:24px;background:#000;color:#fff">${[['off'], ['listening'], ['alert', { dir: 35 }], ['alert', { form: 'cut', dir: 180 }], ['alert', { form: 'whole' }]].map(([s, o], i) => `<div style="position:absolute;left:${26 + i * 72}px;top:34px">${sign(s, { s: 56, ...o })}</div>`).join('')}</div>` + `<div style="position:absolute;left:468px;top:324px;width:396px;height:62px;border-radius:20px;background:#fff;color:#000">${all.map(([s, o], i) => `<div style="position:absolute;left:${17 + i * 31}px;top:19px">${sign(s, { s: 24, ...o })}</div>`).join('')}</div>`, 'data-parked data-nobars'); }
+
+// ================= THE ICON
+{ const sq = (s, x, y, z, r) => `<svg style="position:absolute;left:${x}px;top:${y}px;border-radius:${r}px" width="${z}" height="${z}" viewBox="0 0 512 512" aria-hidden="true">${s}</svg>`, H = icon(), L = icon({ lab: 1 });
+  const one = (bg, fg, lab) => `<rect width="512" height="512" fill="${bg}"/><g transform="translate(256 256) scale(${310 / 48}) translate(-24 -24)" style="color:${fg}">${sign('alert', { s: 48, lab })}</g>`, pane = (x, bg) => `<div style="position:absolute;left:${x}px;top:34px;width:80px;height:176px;border-radius:20px;${bg}"></div>`, photo = 'background:radial-gradient(circle at 30% 20%,#e9b27a,transparent 55%),linear-gradient(160deg,#5b7f95,#2f4a3c 60%,#1a2a22)';
+  const gl = (x, st, lab) => `<div style="position:absolute;left:${x}px;top:28px">${sign(st, { lab })}</div>`;
+  frame('icon', 'The icon', '900x420', `<div style="position:absolute;inset:0;background:#1d2125"></div>` + sq(H, 34, 34, 232, 54) + sq(H, 292, 34, 150, 75) + sq(L, 464, 34, 150, 36)
+    + pane(638, 'background:#0b0d0f') + pane(726, 'background:#eef0f1') + pane(814, photo).replace('width:80px', 'width:66px') + [[654, 13], [742, 13], [823, 13]].map(([x, r]) => sq(H, x, 50, 48, r) + sq(L, x, 122, 48, r)).join('')
+    + [[292, 0], [380, 1]].map(([x, l]) => sq(one('#3a2418', '#ffc9a6', l), x, 214, 72, 36) + sq(one('#f3d9c8', '#6b2a0c', l), x, 300, 72, 36)).join('')
+    + `<div style="position:absolute;left:478px;top:214px;width:402px;height:80px;border-radius:20px;background:#000;color:#fff">${gl(34, 'off')}${gl(80, 'listening')}${gl(126, 'alert')}${gl(236, 'off', 1)}${gl(282, 'listening', 1)}${gl(328, 'alert', 1)}</div>`
+    + sq(L, 478, 312, 60, 30) + sq(H, 552, 312, 60, 30)
+    + `<p class="w what" data-bg="#1d2125" style="left:30px;top:310px;font-size:76px;letter-spacing:-1.5px">Harkway</p>`, 'data-parked data-nobars'); }
+
+// ================= f200: text at 2.0
+frame('f200-p', 'The alert with text at 2.0', '412x915', BX.large.alert());
+</script>
+<script src="../../kit/kit.js"></script>
+</body></html>

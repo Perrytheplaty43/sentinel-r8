@@ -1,0 +1,52 @@
+/* HORIZON. Colours of every screen and the rules for the surfaces that are not the driving screen.
+ *
+ * One story: blue hour (off) -> first light (listening) -> the sun is up, with the thing in it (alert) -> the line snaps (cannot hear).
+ * Five families:
+ *   ground  blue-black, the night before sunrise. ink: the same black, for a silhouette in the light.
+ *   sky     twilight from an airliner window: night, steel, brick, amber, fire. haze: strata in front of it. Always a static picture.
+ *   bone    warm white: what is always true. Speed, names, keys.
+ *   sun     amber to ember: only light, only for what is heard. Never on a key, a link, a switch or a heading.
+ *   cold    the loss of a source. Used for nothing else, and never together with a sun colour in one form.
+ *
+ * Rules for the other surfaces (rest.html)
+ *   Page         the driving screen with the horizon lowered to the tab bar: what you read is the sky, the keys are the ground.
+ *                Lit, dark or snapped like on the driving screen. Under every tab the short key line; the chosen tab is bone with a bone line, no pill.
+ *   Rows         the picture stands on the line of its row, as the camera does. No boxes, no cards. What is open has the lit line.
+ *   Switch       off = a hollow ring at the left end of a thin dim line, on = a full disc at the right end of a thick bright line. Bone, never sun.
+ *   Mark         the line writes the h and arches over a light. In one colour: the same line without the light.
+ *                Notification, tile, widget, mini HUD: the same forms.
+ *   Fills        bone fills only the one key that starts or agrees.                                                                          */
+:root{
+  --ground:#04060b; --dark:#05060a; --land-1:#1d1622; --off-1:#1a2438; --off-2:#0a101c;
+  --sky-1:#16294f; --sky-2:#2f6b80; --sky-3:#6e3038; --sky-4:#e07c40; --sky-5:#ffcf9a; --haze:#0e1526;
+  --bone:#f3e8db; --bone-lit:#fae7d3; --bone-cold:#f3e8db; --bone-2:#cbbfb1; --bone-3:#7d736b; --key-line:#5b5450;
+  --sun-1:#ffd09c; --sun-2:#ff7857; --sun-5:#c4563e; --sun-3:#a33b2c;
+  --sun-text:#ffcfa6; --heat-1:#ffdcb2; --heat-2:#ff9463;
+  --line:#ffd3b0; --line-3:#fff3e6; --line-2:#bd7860; --line-0:#6e4a42;
+  --ink:#06070c; --white:#fff;
+  --cold:#cfe3f0;
+  --face:Commissioner,'Roboto',sans-serif;
+  --kit-sb:#cfc4b8; --kit-nav:#8c837b;
+}
+.night{
+  --bone:#bba993; --bone-lit:#c9a184; --bone-cold:#bba993; --bone-2:#ad9d89; --bone-3:#61574f; --key-line:#3d3733;
+  --sky-1:#0b1428; --sky-2:#10242c; --sky-3:#2e1517; --sky-4:#5a3220; --sky-5:#7d4a2e; --haze:#070a12;
+  --sun-1:#e0885c; --sun-2:#ab472f; --sun-5:#7e3423; --sun-3:#5a2318;
+  --sun-text:#f59463; --heat-1:#f7ab7c; --heat-2:#ea8450; --line:#b27a5c; --line-3:#c99470; --line-2:#865648; --line-0:#4a3029; 
+  --cold:#9db3c2; --kit-sb:#7d7166; --kit-nav:#5a524b;
+}
+[data-frame]{background:var(--ground)!important;color:var(--bone);font-family:var(--face);font-variation-settings:'FLAR' 100,'VOLM' 0;font-variant-numeric:tabular-nums}
+[data-frame] svg text{font-family:var(--face)}
+.hz{position:absolute;inset:0;display:block}
+.key{position:absolute;border:0;background:none;margin:0;padding:0;color:var(--bone-2);font-variation-settings:inherit}
+.key svg,.key-gap{display:block;overflow:visible}.key-gap{position:absolute}
+.on{color:var(--bone)}
+.stop-n{display:none;fill:none;stroke:currentColor;stroke-width:5}
+.night .stop{display:none}.night .stop-n{display:block}
+/* night colours: the sun stays a solid disc with a dark picture in it, only darker; the air round it and the wide light of a sector go down. Muted has no disc at all: a broken outline and a hollow picture, by day and at night. So the two never look alike */
+.nfill{display:none}.night .nfill{display:inline}.night .fill{opacity:.16}.night .glow{opacity:.5}.night .broad{opacity:.78}.night .edge{opacity:.62}
+/* the one filled key: parked, start */
+.start,.alone{position:absolute;margin:0;padding:0;border:0;display:flex;align-items:center;justify-content:center;gap:12px;font:600 28px/1 var(--face);font-variation-settings:inherit;white-space:nowrap}
+.start{border-radius:36px;background:var(--bone);color:#0a0c12}
+/* a key that stands alone while driving (lab: Save signals) */
+.alone{border-radius:33px;background:none;border:2.5px solid var(--bone-2);color:var(--bone);font-size:21px;gap:10px}

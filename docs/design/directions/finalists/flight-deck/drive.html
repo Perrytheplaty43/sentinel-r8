@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Flight Deck: driving</title>
+<link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="flight.css">
+<body><script src="../../kit/icons.js"></script><script src="../../kit/streets.js"></script><script src="figures.js"></script><script src="flight.js"></script><script src="facts.js"></script>
+<script>
+const { cam, several, unknown, beside, passed, faint, weak, r8, S, second, at, deaf, withYou, memory, air, put, H } = FACTS;
+put('calm-p', 'Calm', { speed: 63, heading: H });
+put('alert-p', 'Alert', { speed: 63, heading: H, alert: cam });
+put('nodist-p', 'No direction, no distance', { speed: 6, quiet: 1, alert: unknown }); // Quiet Ride is on by default: below 15 mph it keeps this one silent
+put('faint-p', 'Weak match, behind', { speed: 58, heading: H, alert: faint });
+put('beside-p', 'Beside, side unknown', { speed: 35, heading: H, alert: beside });
+put('several-p', 'Several', several);
+put('passed-p', 'Passed', { speed: 63, heading: H, alert: passed });
+put('deaf-p', 'Bluetooth is off', { speed: 63, heading: H, deaf });
+put('muted-p', 'This alert muted', { speed: 63, heading: H, alert: cam, muted: 4 });
+put('area-p', 'Area activity', { speed: 41, heading: H, area: 1 });
+put('idle-p', 'Parked, not listening', { idle: 1, heading: H });
+put('night-p', 'Alert, night setting', { speed: 63, heading: H, night: 1, alert: cam });
+put('nightcalm-p', 'Calm, night setting', { speed: 63, heading: H, night: 1 });
+put('lab-p', 'Sentinel R8, LAB', { speed: 55, heading: H, lab: 1, alert: r8, second: S.ahead });
+put('calm-l', 'Calm, sideways', { layout: 'l', speed: 63, heading: 4, road: 'Highway 9 N' });
+put('alert-l', 'Alert, sideways', { layout: 'l', speed: 63, heading: 4, alert: cam });
+put('several-l', 'Several, sound off, small phone', { ...several, layout: 's', soundOff: 1 });
+// the hard hours: two things at once
+put('unksecond-p', 'No direction, and a second alert', { speed: 6, quiet: 1, alert: unknown, second });
+put('deafalert-p', 'Bluetooth is off, alert from memory', { speed: 63, heading: H, deaf, alert: memory });
+put('areaalert-p', 'Area activity and an alert', { speed: 41, heading: H, area: 1, alert: cam });
+put('nightmuted-p', 'Muted, night setting', { speed: 63, heading: H, night: 1, alert: cam, muted: 4 });
+put('faintunk-p', 'Weak match, no direction', { speed: 58, heading: H, alert: at(weak, 'unknown') });
+put('with-p', 'Moving with you, in front or behind', { speed: 63, heading: H, alert: withYou });
+put('aircraft-p', 'Police aircraft', { speed: 63, heading: H, alert: air });
+put('menu-p', 'Menu, opened while driving', { speed: 63, heading: H, menu: 1 });
+put('labdeaf-p', 'Sentinel R8, Bluetooth is off, second alert', { speed: 47, heading: H, lab: 1, deaf, alert: memory, second: { kind: 'router', name: 'Patrol router', where: 'ahead', whereText: 'Ahead', dist: 300, text: '~300 ft', more: 3 } });
+put('areadeaf-p', 'Area activity, Bluetooth is off', { speed: 41, heading: H, area: 1, deaf });
+</script>
+<script src="../../kit/kit.js"></script><script src="seats.js"></script></body></html>

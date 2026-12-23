@@ -1,0 +1,74 @@
+/* CHRONOMETER: colors, type, places. rest.html loads this file and chrono.js and draws everything else from them.
+   Two materials only: aged lume (warm ivory) = what comes from the world. Dark wells = what is yours. One hot vermilion marker, only while an alert calls. */
+/* FOR rest.html: load kit/icons.js, chrono.js, then kit.js. Everything is a function that returns an SVG or HTML string:
+     CH.icon(size, { shape:'round'|'circle'|'square', bg, line, hot, lab, flat })   app icon, themed icon (flat), lab icon
+     CH.sign(state, size, { b, hot, color, open })   the small dial: 'calm' | 'alert' (b = bearing) | 'off' | 'deaf'. Drive tab, status bar glyph, mini display, widget. With a pictogram inside: RS.small in rest.js
+     CH.tabs({ w, y }, { active, state, b })     the four tabs and their lit edge -> { svg, html }; CH.rail for a sideways phone
+     CH.at(cx, cy, R), then CH.plate, CH.engraving, CH.rim, CH.core, CH.runs + CH.piece, CH.clear + CH.marker, CH.well, CH.speed, CH.dist   the dial at any size. See CH.screen for the order.
+   Thread: light. It rests around you and goes to where something is. Selection (tab, view, open group) is a lit stretch of rim. The dart always means a bearing, and nothing else is ever drawn as a triangle.
+   --hot is for a live, calling alert only. The widget and the notification use the system font. */
+[data-frame] {
+  --ground: #000;        /* screen, all driving and parked surfaces start here */
+  --facet: #5a4726; --gleam: #c9a868; --spark: #fff6dc; --brush: #7d5f22;      /* light on the resting plate, strongest around the seat */
+  --well: #7d7051;       /* light on the lower wall of a well, edge of keys and tab bar: 4:1 on ground */
+  --edge: #4a4230;       /* hairlines that carry no meaning */
+  --mark: #b9ad89;       /* pictograms on the keys: under the speed in calm, but there in sunlight */
+  --key: #14110a;        /* floor of a key well */
+  --lume: #e6d8b0;       /* lit plate, speed in every state, Start */
+  --lume-in: #efe5c6;    /* lit plate near the seat */
+  --lume-out: #d2c398;   /* lit plate at the rim, lower wall of the seat in an alert */
+  --ink: #0b0906;        /* anything printed on lume */
+  --line: #dccfa6; --bronze: #8d7850;      /* engraved lines at rest: ivory near you, bronze at the rim */
+  --text: #f2e9d2;       /* names, places, status, the second alert: 17:1 on ground */
+  --text-2: #cdc2a1;     /* units, key words, trend, muted: 11.7:1 */
+  --quiet: #e6d8b0;      /* the speed during an alert. By day the same as lume, at night one step down */
+  --hot: #ff4a1c;        /* the marker of a calling alert, and only that: 6:1 on ground, always apart from lume by a black gap */
+  --hatch: #8d8162;      /* what is left of the dial when a source is lost: 5:1 */
+  --kit-sb: #b7ab88; --kit-nav: #918264;
+  background: var(--ground); color: var(--text);
+  font-family: 'Sofia Sans Semi Condensed', sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+}
+[data-frame][data-night] {
+  --facet: #2c200f; --gleam: #6b5128; --spark: #c7a56c; --brush: #4a350f; --well: #66522f; --edge: #35280f; --key: #0d0904; --mark: #745f3f;
+  --lume: #c8aa78; --lume-in: #cdb07f; --lume-out: #b0966a; --ink: #080502; --line: #9c8459; --bronze: #5e4b2a;
+  --text: #cbb085; --text-2: #b39666; --quiet: #b39666; --hot: #e0441b; --hatch: #7a6540; --kit-sb: #8d7650; --kit-nav: #5a4b2e;
+}
+.ch-svg { position: absolute; inset: 0; display: block; }
+.ch-t { position: absolute; white-space: nowrap; line-height: 1; text-align: center; }
+.t-name   { font-weight: 600; font-size: 40px; line-height: 41px; letter-spacing: -.1px; }
+.t-side   { font-weight: 500; font-size: 28px; line-height: 34px; }
+.t-status { font-weight: 500; font-size: 34px; line-height: 40px; } .t-status, .ch-say .t-help { text-wrap: balance; }
+.t-help   { font-weight: 500; font-size: 25px; line-height: 31px; color: var(--text-2); }
+.t-help.is-off { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.t-second { font-weight: 500; font-size: 23px; line-height: 28px; color: var(--text); margin-top: 14px; }
+.t-plus { font-weight: 600; }
+.t-side span { white-space: nowrap; }
+.t-second span { white-space: nowrap; } .t-second b { font-weight: 600; white-space: nowrap; }
+.t-key    { font-weight: 500; font-size: 21px; line-height: 24px; white-space: nowrap; }
+.kit-land .t-key { font-size: 19px; line-height: 20px; }
+.t-unit   { font-weight: 600; font-family: 'Sofia Sans Semi Condensed', sans-serif; }
+/* the app about itself: one place, centred over the dial; sideways on the middle line of the dial */
+.ch-say { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.ch-say.is-mid { align-items: center; text-align: center; justify-content: flex-start; }
+.kit-land .ch-say .t-status { font-size: 40px; line-height: 46px; } .kit-land .ch-say .t-help { font-size: 28px; line-height: 34px; }
+.kit-land .ch-say.is-small .t-status { font-size: 32px; line-height: 36px; } .kit-land .ch-say.is-small .t-help { font-size: 23px; line-height: 28px; }
+.ch-col { position: absolute; }
+.ch-col.is-small .t-name { font-size: 34px; line-height: 34px; } .ch-col.is-small .t-side { font-size: 26px; line-height: 30px; } .ch-col.is-small .t-help { font-size: 25px; line-height: 30px; } .ch-col.is-small .t-second { font-size: 19px; line-height: 23px; margin-top: 10px; }
+.ch-col.is-q .t-name { font-size: 36px; line-height: 36px; } .ch-col.is-q .t-second { margin-top: 1px; font-size: 20px; line-height: 26px; } .ch-col.is-q .t-side { font-size: 26px; line-height: 29px; } .ch-col.is-q .t-help { font-size: 22px; line-height: 25px; }
+.ch-pic { float: right; margin: 6px 0 0 10px; color: var(--text); }
+.kit-land .ch-pic { float: none; margin: 0 0 8px; display: block; } .kit-land .is-small .ch-pic { margin-bottom: 4px; }
+.ch-key { position: absolute; display: flex; flex-direction: column; align-items: center; color: var(--text-2); justify-content: flex-start; }
+[data-touch="Start"].ch-key { justify-content: center; }
+.ch-bar { flex-direction: row; justify-content: center; gap: 10px; color: var(--text); font-weight: 600; white-space: nowrap; }
+.ch-key i { display: block; }
+/* A muted alert while another one is live: a key under the words */
+.ch-un { display: flex; align-items: center; gap: 9px; box-sizing: border-box; height: 56px; margin-top: 12px; padding: 0 20px 0 14px; border-radius: 28px; border: 2px solid transparent; background: linear-gradient(var(--key), var(--key)) padding-box, linear-gradient(var(--well), var(--text-2)) border-box; font-weight: 500; font-size: 24px; line-height: 28px; color: var(--text-2); white-space: nowrap; }
+.ch-un span { flex: 1; } .ch-un b { font-weight: 600; color: var(--text); }
+.kit-land .ch-un { font-size: 22px; } .is-q .ch-un { margin-top: 0; font-size: 22px; border: 0; background: none; position: relative; z-index: 0; } .is-q .ch-un::before { content: ''; position: absolute; inset: 3px 0 6px; z-index: -1; border-radius: 24px; border: 2px solid transparent; background: linear-gradient(var(--key), var(--key)) padding-box, linear-gradient(var(--well), var(--text-2)) border-box; } .is-q .ch-un > * { position: relative; top: -1.500px; } .is-small .ch-un { margin-top: 8px; padding: 0 12px 0 10px; font-size: 19px; line-height: 21px; width: 164px; flex-wrap: wrap; align-content: center; gap: 0 8px; position: relative; padding-left: 42px; }
+.is-small .ch-un svg { position: absolute; left: 11px; top: 14px; } .is-small .ch-un span { flex: 1 1 100%; }
+.ch-lab { position: absolute; font-weight: 700; font-size: 19px; line-height: 19px; letter-spacing: 1.5px; padding: 3px 5px 2px 7px; border: 1.5px solid var(--text-2); border-radius: 5px; color: var(--text-2); }
+.ch-lab.in { position: static; display: inline-block; vertical-align: top; } .kit-land .ch-pic + .ch-lab.in { position: absolute; left: 72px; top: 17px; } .is-small .ch-lab.in { margin-bottom: 5px; } .t-side.is-tight { font-size: 21.5px !important; }
+/* Font scale 2.0 on Android 14 and later (large type grows less). The pictogram goes first, then the trend. */
+.fs2 .t-name { font-size: 47px !important; line-height: 47px !important; } .fs2 .t-side { font-size: 39px !important; line-height: 43px !important; } .fs2 .t-help, .fs2 .t-second { font-size: 34px !important; line-height: 38px !important; margin-top: 4px !important; } .t-key.fs2 { font-size: 32px; line-height: 34px; }
+.is-small.fs2 .t-name { font-size: 42px !important; line-height: 40px !important; } .is-small.fs2 .t-side { font-size: 36px !important; line-height: 37px !important; } .is-small.fs2 .t-second, .is-small.fs2 .t-help { font-size: 30px !important; line-height: 32px !important; } .kit-land .t-key.fs2 { font-size: 29px; line-height: 26px; }
+.is-q.fs2 .t-name { font-size: 42px !important; line-height: 38px !important; } .is-q.fs2 .t-side { font-size: 35px !important; line-height: 35px !important; }

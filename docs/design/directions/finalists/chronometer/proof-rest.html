@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Chronometer: proof of the parked pages</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Semi+Condensed:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=block">
+<link rel="stylesheet" href="chrono.css"><link rel="stylesheet" href="rest.css"></head><body>
+<script src="../../kit/icons.js"></script><script src="../../kit/streets.js"></script><script src="chrono.js"></script><script src="rest.js"></script><script src="rest-frames.js"></script>
+<script>
+/* Not part of the hand-in list: the parked pages on a small phone and at font scale 2.0, a long group, and the map without and with a source outside the window. */
+const { frame, DATA } = RS, Q = { w: 360, h: 640 }, q = { size: '360x640' }, F = { fs2: true };
+const TEN = [['Alerts', 'Quiet below 15 mph', [['Quiet while parked', 1], ['Scene alerts', 1], ['Pacing alerts', 0], ['Seen before', 1], ['Same-road filter', 1], ['Patrol spot memory', 1], ['On-foot hint', 0], ['Watch buzz', 0], ['Encounter recap', 1], ['Readiness card', 1]]], ...DATA.groups.slice(1).map(([n, s]) => [n, s || 'Night colors off'])];
+frame('logs-q', '360 x 640', RS.page.logs({ ...Q, drives: DATA.drives }), q); frame('setup-q', '360 x 640', RS.page.setup({ ...Q, groups: DATA.groups }), q); frame('first-q', '360 x 640', RS.page.first(Q), q);
+frame('logs-f', 'Font scale 2.0', RS.page.logs({ ...F, drives: DATA.drives })); frame('setup-f', 'Font scale 2.0', RS.page.setup({ ...F, groups: DATA.groups })); frame('first-f', 'Font scale 2.0', RS.page.first(F));
+frame('logs-qf', 'Scale 2.0, 360 x 640', RS.page.logs({ ...Q, ...F, drives: DATA.drives }), q); frame('setup-qf', 'Scale 2.0, 360 x 640', RS.page.setup({ ...Q, ...F, groups: DATA.groups, top: 44, first: 104 }), q); frame('first-qf', 'Scale 2.0, 360 x 640', RS.page.first({ ...Q, ...F }), q);
+frame('setup-ten', 'A group with ten settings', RS.page.setup({ groups: TEN })); 
+const flock = { state: 'alert', speed: '63', num: '410', unit: 'ft', pic: 'camera', name: 'Flock camera', side: 'Ahead, right', mark: { kind: 'point', b: 38 } }, radar = { state: 'alert', pic: 'patrol', name: 'Radar controller' }, battery = { state: 'faint', speed: '58', num: '800', est: true, unit: 'ft', pic: 'camera', name: ['Possible', 'Flock battery'], side: 'Behind', mark: { kind: 'band', b: 180 } }, both = { ...radar, num: '150', est: true, unit: 'ft', speed: '35', side: 'Beside you,<br>side unknown', mark: { kind: 'both' } }, none = { ...radar, speed: '6', side: 'Direction unknown', mark: { kind: 'ring' } };
+const map = (id, c, attr = '') => frame(id, id, RS.page.map(c), { attr, size: { q: '360x640', l: '915x412', s: '640x360' }[c.size] || '412x915' });
+for (const z of ['q', 'l', 's']) { map(z + '-calm', { state: 'calm', size: z }); map(z + '-deaf', { state: 'deaf', size: z }); map(z + '-quietcalm', { state: 'calm', muted: 'all', size: z }); map(z + '-unknown', { ...none, size: z }); map(z + '-faint', { ...battery, size: z }); map(z + '-muted', { ...flock, muted: 'this', size: z }); map(z + '-quiet', { ...flock, muted: 'all', size: z }); map(z + '-both', { ...both, size: z }); map(z + '-far', { ...flock, num: '1,000', far: true, size: z }); }
+for (const b of [0, 90, 135, 180, 225, 270, 330]) map('m' + b, { ...flock, side: 'Bearing ' + b, mark: { kind: 'point', b } });
+map('m-out', { ...flock, num: '0.8', unit: 'mi', far: true }); map('m-quietcalm', { state: 'calm', muted: 'all' }); map('m-with', { ...radar, num: '200', est: true, unit: 'ft', side: 'Moving with you', mark: { kind: 'with' } }); map('m-night', flock, 'data-night'); map('m-air', { ...flock, pic: 'aircraft', name: 'Police aircraft', side: 'Ahead, left', num: '3.2', unit: 'mi', far: true, mark: { kind: 'point', b: -60 } }); map('m-long', { ...flock, num: '1,000', side: 'Ahead, right' });
+HK.fill();
+/* What lies below the fold is scrolled to, not drawn: take it out, so that the check only reads what is on screen. */
+const fold = () => document.querySelectorAll('[data-scroll]').forEach(s => { const b = s.getBoundingClientRect().bottom; s.querySelectorAll('div,span,b').forEach(e => { if (!e.children.length && e.getBoundingClientRect().top > b - 6) e.style.display = 'none'; }); });
+document.fonts.ready.then(fold);
+</script>
+<script src="../../kit/kit.js"></script><script src="chrono-check.js"></script></body></html>

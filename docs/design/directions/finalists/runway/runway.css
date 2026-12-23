@@ -1,0 +1,69 @@
+/* RUNWAY tokens as CSS variables. Same roles and values as tokens.json. class="rw" on a frame, "rw night" for the night setting.
+ *
+ * Load icons.js, streets.js, runway.css, runway.js, states.js; for pages also rest.css, rest.js, pages.js; then kit.js. Use only these variables, no new colours.
+ *   Driving screen            RW.drive(state, { t }) -> picture and keys; states and their fields: RW.STATES in states.js
+ *   Live alert on a map       RW.num for the distance, RW.sign('camera', x, y, 70, { fx, fy }) alone at its spot, a ring of small lamps around you
+ *   Mark, tab icon, 24 px     RW.mark({ size, live, sharp, tone }) : logo | rest | ahead(-left/-right) | beside | behind | around | with | off | lost; tone 'mono' = one colour
+ *   Mini HUD                  PG.near({ form, bearing, kind, tone })
+ *   Icon                      PG.iconArt(id, lab), written to icon.svg and icon-lab.svg
+ *   THREAD                    PG.row: the edge of the road; left in Logs, right in Setup; one lit lamp on the rim of the dash above the open tab
+ */
+.rw {
+  /* the night outside */
+  --rw-ground: #000000;       /* road and hills: true black, pixels off */
+  --rw-sky: #1b52b0;          /* the last light over the horizon */
+  --rw-sky-hi: #4a8df5;       /* its bright core, close to the horizon */
+  --rw-hair: #8db8f5;         /* hairlines: crest of the hills, rim of the dash */
+  --rw-fog: #8390a1;          /* general area only: mist. No hue, no direction */
+  --rw-globe: #b3bdc9;        /* general area only: both rows of the road in mist, all alike */
+  /* lamps at rest: taxiway blue-white */
+  --rw-lamp: #a9cbff;         /* near lamp, large and soft; far thread of light; row marker */
+  --rw-lamp-soft: #5b93ef;    /* the inside of a near lamp */
+  --rw-lamp-core: #a9c6ee;    /* far lamp, sharp. Never as bright as the speed */
+  --rw-lamp-halo: #2c70f0;    /* light around it */
+  --rw-lamp-streak: #6fa4f7;  /* its reflection on the wet road */
+  --rw-off: #7488a0;          /* a lamp that is out: open ring */
+  /* light awake: amber says WHERE, never what or how far */
+  --rw-wake: #ffa928;         /* awake lamp, sign */
+  --rw-rim: #ffa928;          /* rim and picture of an open board: first frame of the wake; at night always, brighter than the lamps */
+  --rw-plate-hi: #ffbe52;     /* upper edge of the sign's plate */
+  --rw-amber-hi: #ffd07c;     /* between amber and the hot middle */
+  --rw-hot: #fff3dc;          /* the white-hot middle of a lamp */
+  --rw-amber-deep: #ff8400;   /* halo and reflection; gradients only */
+  --rw-dawn: #b45500;         /* sky when the source is ahead; gradients only */
+  --rw-dawn-hi: #ff9726;      /* its core; gradients only */
+  --rw-quiet: #a06c1f;        /* the same signs when this alert is muted */
+  --rw-ink: #140b00;          /* pictogram on amber */
+  --rw-loss: #c3cfdd;         /* not heard: the cross of a closed runway. Never amber, never blue */
+  /* words and numbers */
+  --rw-number: #fff4df;       /* the distance of a live alert: the brightest thing on the screen */
+  --rw-text: #edf4fd;         /* what, where */
+  --rw-calm: #d3e1f3;         /* Listening and the road: they stand in the light of the horizon */
+  --rw-text-2: #aebfd4;       /* helper, units */
+  --rw-faint: #d3deec;        /* number of a faint or muted alert: thinner, but clearly lighter than the speed */
+  --rw-open: #7488a2;         /* possible and passed lamps: cool, small, spaced */
+  --rw-open-in: #131c29;      /* inside of an open sign: keeps its mass at the edge of vision */
+  --rw-open-line: #b9c8da;    /* outline of an open form */
+  --rw-paint: #f3f8ff;        /* speed, near edge: paint in the headlights */
+  --rw-paint-far: #c3d3e8;    /* speed, far edge */
+  --rw-paint-quiet: #bccadb;  /* speed in an alert, by day; also in mist */
+  --rw-paint-dim: #8fa1b7;    /* speed where the alert itself is quiet: possible, muted; a sensor is off */
+  --rw-mark: #e9f1fd;         /* lamps of the mark */
+  /* the dash */
+  --rw-dash: #04070c;         /* lower part of the dash; status, tab bar */
+  --rw-dash-top: #0e1a2b;     /* its upper edge; sheet, round keys on the map */
+  --rw-key: #b7c6d8;          /* key icon and word */
+  --rw-key-on: #97a9be;       /* lit plate: this state is on */
+  --rw-key-on-ink: #05090f;
+  --rw-start: #e6eefa;        /* the one main button of a parked page */
+  font-family: Overpass, sans-serif; color: var(--rw-text); background: var(--rw-ground);
+}
+.rw.night {                   /* one lit thing: the number */
+  --rw-sky: #0b2349; --rw-sky-hi: #1c427c; --rw-hair: #3c5a86; --rw-fog: #465160; --rw-globe: #6d7886; 
+  --rw-lamp: #48679a; --rw-lamp-soft: #2f5596; --rw-lamp-core: #5877a6; --rw-lamp-halo: #17386f; --rw-lamp-streak: #26487f; --rw-off: #4d5e76;
+  --rw-wake: #a0620e; --rw-rim: #c8841f; --rw-plate-hi: #aa6c16; --rw-amber-hi: #c07f22; --rw-hot: #d79a45; --rw-amber-deep: #7a3f00; --rw-dawn: #3d1e00; --rw-dawn-hi: #6b3a08; --rw-quiet: #7a5319; --rw-loss: #8292a5;
+  --rw-number: #dbc49b; --rw-text: #a5b5c8; --rw-calm: #a5b5c8; --rw-text-2: #8c9db2; --rw-faint: #b0bfd1; --rw-open: #4f607a; --rw-open-in: #0a1018; --rw-open-line: #7a8b9f; --rw-paint: #a7b7ca; --rw-paint-far: #8f9fb3; --rw-paint-quiet: #8494a7; --rw-paint-dim: #7c8ca0; --rw-mark: #93a5bb;
+  --rw-dash: #020305; --rw-dash-top: #060b13; --rw-key: #8c9db2; --rw-key-on: #6d7e92; --rw-key-on-ink: #020407;
+}
+.rw .rw-scene, .rw .rw-scene > svg { display: block; position: absolute; inset: 0; overflow: hidden; }
+.rw svg text { font-family: Overpass, sans-serif; font-feature-settings: "tnum"; }

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Beacon, driving</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75,500..700&display=swap" rel="stylesheet">
+<link href="beacon.css" rel="stylesheet">
+</head><body>
+<script src="../../kit/icons.js"></script><script src="beacon.js"></script>
+<script>
+const { C, body, lit, still, cold, hollow, silent, pic, art, w, spoken, speed, key, controls, rail, tabs, sign, cargo, seatWords, put, P, mute, words, calm, alert, nav } = BX;
+const frame = (id, label, size, html, cls = '', attr = '') => document.write(`<section data-frame="${id}" data-label="${label}" data-size="${size}" class="${cls}" ${attr}>${html}</section>`);
+const ink = (s, c = 'ink') => `<g style="color:var(--${c})">${s}</g>`, S1 = undefined;
+
+frame('calm-p', 'Calm', '412x915', calm());
+frame('alert-p', 'Alert, exact bearing', '412x915', alert());
+
+frame('nodist-p', 'Direction unknown, no distance', '412x915', BX.unknown());
+frame('faint-p', 'Faint', '412x915', BX.faint());
+frame('beside-p', 'Beside, side unknown', '412x915', BX.beside());
+frame('several-p', 'Several', '412x915', BX.several());
+frame('passed-p', 'Passed', '412x915', BX.passed());
+frame('deaf-p', 'Bluetooth is off', '412x915', BX.lost());
+frame('muted-p', 'This alert muted', '412x915', alert(1e9, { quiet: 1 }));
+frame('area-p', 'Activity in the area', '412x915', BX.area());
+
+{ const b = body('rest');
+  frame('idle-p', 'Parked, not listening', '412x915', P(cold(b, { end: .52, n: 9, turn: -44 })) + `<button class="key" data-touch="Start" data-bg="#14110f" style="left:${b.box[0]}px;top:${b.box[1]}px;width:${b.box[2] - b.box[0]}px;height:${b.box[3] - b.box[1]}px;position:absolute;color:var(--ivory);font-size:80px;font-weight:700;letter-spacing:-1px">Start</button>` + w('state', 24, 566, 'Not listening') + w('help', 24, 622, 'Bluetooth, Wi-Fi and GPS are on', 'font-size:25px') + nav(0), '', 'data-parked'); }
+
+frame('night-p', 'Alert, night setting', '412x915', alert(1e9, { bg: '#320f03' }), 'night');
+frame('nightcalm-p', 'Calm, night setting', '412x915', calm(), 'night');
+frame('lab-p', 'Sentinel R8 with LAB mark', '412x915', BX.labAlert());
+
+// ---------- sideways: body, words, rail. The same order from left to right as from top to bottom ----------
+{ const k0 = .92, S0 = { x: 240 - 206 * k0, y: 213 - 249 * k0, k: k0 }, S = { x: 240 - 206 * .94, y: 212 - 242 * .94, k: .94 }, sp = { x: 460, y: 374, h: 76, W: 915, H: 412 }, R = { x: 796, y: 34, W: 96, H: 344 };
+  frame('calm-l', 'Calm, sideways', '915x412', art(915, 412, put(still(body('rest')), S0)) + w('state', 460, 158, 'Highway 9 N', 'color:var(--ash);font-weight:600;font-size:34px') + w('state', 460, 204, 'Listening', 'font-size:48px') + speed(63, sp) + rail(R));
+  const q = cargo('camera', '410', 'ft');
+  frame('alert-l', 'Alert, sideways', '915x412', spoken('Flock camera, ahead right, 410 feet, getting closer', art(915, 412, put(lit(body('point', 35, { v: 186 })) + q.svg, S)) + seatWords(q, S) + w('what', 460, 60, 'Flock camera', 'font-size:56px') + w('where', 460, 116, 'Ahead, right', 'font-size:56px') + w('help', 460, 182, 'Getting closer', 'font-size:29px')) + speed(63, { ...sp, quiet: 1 }) + mute('left:654px;top:286px;width:118px;height:88px') + rail({ ...R, lamp: 1 })); }
+frame('several-l', 'Several, all sound off', '640x360', BX.severalSmall());
+</script>
+<script src="../../kit/kit.js"></script>
+</body></html>

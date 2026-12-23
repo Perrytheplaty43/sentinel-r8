@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Beacon, the second it wakes</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75,500..700&display=swap" rel="stylesheet">
+<link href="beacon.css" rel="stylesheet">
+</head><body>
+<section data-frame="wake-p" data-label="The wake" data-size="412x915"><div id="stage"></div></section>
+<script src="../../kit/icons.js"></script><script src="beacon.js"></script>
+<script>
+/* The screen exactly as it is `ms` after the alert fired. A pure function: no timers, no CSS animation.
+ *   0         calm-p: the stone lies wide open, folded, one small light in the middle
+ *   > 0       readable at once: picture, number, words and key stand in their final place and size and never move again
+ *   0-270     the light rises from the middle and runs outwards. Where it has passed, the number turns from light to dark
+ *   0-340     the folds turn back and line up
+ *   0-400     the wide outline is drawn together to meet the light and grows a tip at the bearing. 3 % too far at 290, home at 400
+ *   400-1400  one slow swell of the light at the tip, once, large enough to be seen
+ *   1400      still, identical to alert-p
+ */
+window.wake = ms => { document.getElementById('stage').innerHTML = BX.alert(ms); };
+wake(+(new URLSearchParams(location.search).get('ms') ?? 0));
+if (location.hash === '#play') { const t0 = performance.now() + 900, step = t => { wake(Math.max(0, t - t0)); if (t - t0 < 1500) requestAnimationFrame(step); }; requestAnimationFrame(step); } // wake.html#play shows it live
+</script>
+<script src="../../kit/kit.js"></script>
+</body></html>

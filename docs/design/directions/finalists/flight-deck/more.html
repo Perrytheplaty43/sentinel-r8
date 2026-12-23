@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Flight Deck: the hard cases</title>
+<link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="flight.css">
+<body><script src="../../kit/icons.js"></script><script src="../../kit/streets.js"></script><script src="figures.js"></script><script src="flight.js"></script><script src="facts.js"></script>
+<script>
+// Not asked for in FINAL.md. These are the frames in which the red team saw an earlier version break. Pairs of alerts: pairs*.html
+const { cam, patrol, several, unknown, beside, behind, passed, faint, weak, r8, S, second, at, deaf, withYou, memory, air, put, H } = FACTS, left = { ...cam, b: -38 };
+put('left-p', 'The same camera on the left', { speed: 63, heading: H, alert: left });
+put('far-p', 'Exact, 1.3 miles', { speed: 112, heading: H, alert: { ...cam, dist: 6864, num: '1.3', unit: 'mi' } });
+put('nearleft-p', 'Exact, 60 feet, left', { speed: 63, heading: H, alert: { ...left, dist: 60, num: '60' } });
+put('behind-p', 'Patrol car close behind', { speed: 63, heading: H, alert: behind });
+put('behindright-p', 'Exact, behind right', { speed: 63, heading: H, alert: { ...cam, b: 142, trend: undefined } });
+put('aheadnd-p', 'Ahead, no distance', { speed: 63, heading: H, alert: at(patrol, 'ahead') });
+put('long-p', 'Long name', { speed: 63, heading: H, alert: at({ kind: 'report', name: 'Mobile speed camera', level: 'alert' }, 'ahead', { dist: 450, num: '450' }) });
+put('besideright-p', 'Beside, side known', { speed: 35, heading: H, alert: { ...cam, b: 90, trend: undefined, dist: 60, num: '60' } });
+put('faintahead-p', 'Weak match, ahead', { speed: 58, heading: H, alert: at(weak, 'ahead', { dist: 800, num: '800' }) });
+put('mutedbeside-p', 'Beside, side unknown, muted', { speed: 35, heading: H, alert: beside, muted: 4 });
+put('mutedunk-p', 'No direction, muted', { speed: 35, heading: H, alert: unknown, muted: 4 });
+put('faster-p', 'Calm, speeding up, on a known road', { speed: 58, trend: 5, heading: 92, road: 'Highway 9 N' });
+put('stopped-p', 'Calm, standing at a light', { speed: 0, quiet: 1, heading: H });
+put('nightarea-p', 'Area activity, night setting', { speed: 41, heading: H, night: 1, area: 1 });
+put('nightmemory-p', 'From memory, night setting', { speed: 63, heading: H, night: 1, alert: memory });
+put('mutedmemory-p', 'From memory, muted', { speed: 63, heading: H, alert: memory, muted: 2 });
+put('nightwith-p', 'Moving with you, night setting', { speed: 63, heading: H, night: 1, alert: withYou });
+put('airahead-p', 'Aircraft, straight ahead', { speed: 63, heading: H, alert: { ...air, b: 0 } });
+put('airbeside-p', 'Aircraft, beside', { speed: 63, heading: H, alert: { ...air, b: 90, dist: 4224, num: '0.8' } });
+put('airbehind-p', 'Aircraft, behind right', { speed: 63, heading: H, alert: { ...air, b: 142 } });
+put('nonsense-p', 'A direction nobody has drawn: unknown', { speed: 63, heading: H, alert: at(patrol, 'sideways', { whereText: 'Sideways', side: 1, exact: true, dist: 150, num: '150' }) });
+for (const [k, o] of [['q', { layout: 'q' }], ['l', { layout: 'l' }], ['s', { layout: 's' }], ['big', { big: 1 }], ['bigsmall', { layout: 'q', big: 1 }]]) { put(`menu-${k}`, `Menu, ${k}`, { ...o, speed: 63, heading: H, menu: 1 }); put(`quiet-${k}`, `Quiet Ride, ${k}`, { ...o, speed: 6, quiet: 1, alert: unknown }); put(`with-${k}`, `Moving with you, ${k}`, { ...o, speed: 63, heading: H, alert: withYou }); put(`air-${k}`, `Aircraft, ${k}`, { ...o, speed: 63, heading: H, alert: air }); put(`memory-${k}`, `From memory, ${k}`, { ...o, speed: 63, heading: H, deaf, alert: memory }); put(`areadeaf-${k}`, `Area, Bluetooth off, ${k}`, { ...o, speed: 41, heading: H, area: 1, deaf }); }
+put('nightunk-p', 'Unknown, night setting', { speed: 6, quiet: 1, night: 1, alert: unknown });
+put('nogps-p', 'No GPS: no speed, no direction', { noGps: 1, speed: null });
+put('nogpsalert-p', 'No GPS and an alert', { noGps: 1, speed: null, alert: unknown });
+put('labcalm-p', 'Sentinel R8, calm', { speed: 55, heading: H, lab: 1 });
+put('labbehind-p', 'Sentinel R8, patrol car behind', { speed: 55, heading: H, lab: 1, alert: behind });
+put('deafbehind-p', 'Bluetooth is off, behind', { speed: 63, heading: H, deaf, alert: behind });
+put('deafunk-p', 'Bluetooth is off, no direction', { speed: 63, heading: H, deaf, alert: unknown });
+put('big-calm-p', 'Calm, font scale 2.0', { big: 1, speed: 63, heading: H });
+put('big-alert-p', 'Alert, font scale 2.0', { big: 1, speed: 63, heading: H, alert: cam });
+put('big-several-p', 'Several, font scale 2.0', { big: 1, ...several });
+put('big-nodist-p', 'Unknown, font scale 2.0', { big: 1, speed: 6, quiet: 1, alert: unknown });
+put('big-faint-p', 'Weak match, font scale 2.0', { big: 1, speed: 58, heading: H, alert: faint });
+put('big-passed-p', 'Passed, font scale 2.0', { big: 1, speed: 63, heading: H, alert: passed });
+put('big-deaf-p', 'Bluetooth is off, font scale 2.0', { big: 1, speed: 63, heading: H, deaf });
+put('big-area-p', 'Area activity, font scale 2.0', { big: 1, speed: 41, heading: H, area: 1 });
+for (const [k, l, st] of [['calm', 'Calm', {}], ['alert', 'Alert', { alert: cam }], ['behind', 'Behind', { alert: behind }], ['beside', 'Beside', { speed: 35, alert: beside }], ['unk', 'Unknown', { speed: 6, quiet: 1, alert: unknown }], ['faint', 'Weak match', { alert: faint }], ['faintunk', 'Weak match, no direction', { alert: at(weak, 'unknown') }], ['passed', 'Passed', { alert: passed }], ['muted', 'Muted', { alert: cam, muted: 4 }], ['deaf', 'Bluetooth is off', { deaf }], ['area', 'Area activity', { area: 1 }], ['lab', 'Sentinel R8', { lab: 1, alert: r8, second: S.ahead }]]) put(`small-${k}`, `${l}, 360x640`, { layout: 'q', speed: 63, heading: H, ...st });
+for (const [k, l, st] of [['alert', 'Alert', { alert: cam }], ['faint', 'Weak match', { alert: faint }], ['passed', 'Passed', { alert: passed }], ['muted', 'Muted', { alert: cam, muted: 4 }], ['area', 'Area activity', { area: 1 }], ['deaf', 'Bluetooth is off', { deaf }]]) put(`bigsmall-${k}`, `${l}, 360x640, font scale 2.0`, { layout: 'q', big: 1, speed: 63, heading: H, ...st });
+put('left-l', 'Left, sideways', { layout: 'l', speed: 63, heading: 4, alert: left });
+put('unk-l', 'Unknown, sideways', { layout: 'l', speed: 6, quiet: 1, alert: unknown });
+put('beside-l', 'Beside, sideways', { layout: 'l', speed: 35, heading: 4, alert: beside });
+put('behind-l', 'Behind, sideways', { layout: 'l', speed: 58, heading: 4, alert: behind });
+put('faint-l', 'Weak match, sideways', { layout: 'l', speed: 58, heading: 4, alert: faint });
+put('muted-l', 'Muted, sideways', { layout: 'l', speed: 63, heading: 4, alert: cam, muted: 4 });
+put('night-l', 'Alert, sideways, night setting', { layout: 'l', speed: 63, heading: 4, night: 1, alert: cam });
+put('deaf-l', 'Bluetooth is off, sideways', { layout: 'l', speed: 63, heading: 4, deaf });
+put('area-l', 'Area activity, sideways', { layout: 'l', speed: 41, heading: 4, area: 1 });
+put('lab-l', 'Sentinel R8, sideways', { layout: 'l', lab: 1, speed: 55, heading: 4, alert: r8, second: S.ahead });
+for (const [k, l, st] of [['calm', 'Calm', {}], ['alert', 'Alert', { alert: cam }], ['unk', 'Unknown', { speed: 6, quiet: 1, alert: unknown }], ['behind', 'Behind', { alert: behind }], ['beside', 'Beside', { speed: 35, alert: beside }], ['faint', 'Weak match', { alert: faint }], ['faintunk', 'Weak match, no direction', { alert: at(weak, 'unknown') }], ['deaf', 'Bluetooth is off', { deaf }], ['area', 'Area activity', { area: 1 }], ['areaalert', 'Area activity and an alert', { area: 1, alert: cam }], ['lab', 'Sentinel R8', { lab: 1, alert: r8, second: S.ahead }]]) put(`low-${k}`, `${l}, 640x360`, { layout: 's', speed: 63, heading: H, ...st });
+put('big-several-s', 'Several, sound off, font scale 2.0', { big: 1, ...several, layout: 's', soundOff: 1 });
+</script>
+<script src="../../kit/kit.js"></script><script src="seats.js"></script></body></html>

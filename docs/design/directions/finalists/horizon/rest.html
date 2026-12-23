@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Horizon: the rest of the app</title>
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:FLAR,VOLM,wght@100,0,400;100,0,500;100,0,600;100,0,700&family=Roboto:wght@400;500;700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="horizon.css"><link rel="stylesheet" href="rest.css"><body>
+<script src="../../kit/icons.js"></script><script src="../../kit/streets.js"></script><script src="horizon.js"></script>
+<script>
+const {screen,page,row,knob,hair,sign,text,pic,num,v,f1,rad,linv,PAGE,HEAVY,MARK,pane}=HZ,P='412x915',B='900x420',park='data-parked',board='data-parked data-nobars',b2={w:500,c:'bone-2'},end={a:'end'};
+const frame=(id,size,label,html,extra='',cls='')=>document.body.insertAdjacentHTML('beforeend',`<section class="${cls}" data-frame="${id}" data-size="${size}" data-label="${label}" ${extra}>${html}</section>`);
+const hit=(x,y,w,h,label,say)=>`<button class="hit" data-touch="${label}" aria-label="${say||label}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></button>`;
+const heat=(t,h,x,y,a='start')=>num(t,{h,set:HEAVY,gap:.115,x,y,anchor:a,fill:['heat-1','heat-2',8]});
+const title=t=>text(t,24,90,36,{w:700,ls:-.4});
+
+/* ---------- map ---------- */
+{const X=206,Y=457.5,L=PAGE.Y,at=(x,y,s,k=60,o={})=>`<path d="M${x-k/2} ${y}h${k}" stroke="#0b0c10" stroke-width="${(o.w||3)+5}" stroke-linecap="round"/>${s}<path d="M${x-k/2} ${y}h${k}" stroke="${v(o.c||'bone-2')}" stroke-width="${o.w||3}" stroke-linecap="round"/>`;
+ // what only lies on the map stands on a short piece of the line; the middle of that piece is the place
+ const poi=(k,x,y,m='solid24')=>at(x,y,`<svg class="halo" x="${x-19}" y="${f1(y-2.5-(HZ.FOOT[k][1])*.79)}" width="38" height="38" viewBox="0 0 48 48" style="color:var(--bone-2)">${HK.glyph(k,m)}</svg>`,38);
+ // what is heard now is the sun of the driving screen. Its middle is the place. Its glow is short: the streets stay readable
+ const cx=284,cy=360,r=35;
+ frame('map-p',P,'Map while driving',`<div class="map">${HK.streets({w:412,h:915})}</div><svg class="hz" role="img" aria-label="Map. Flock camera, 410 feet, ahead right." width="412" height="915"><defs>${linv('mapm1',0,236,[[0,'ground',1],[.7,'ground',.97],[.86,'ground',.6],[1,'ground',0]])}${linv('mapm2',L-56,L,[[0,'ground',0],[1,'ground',.92]])}</defs>
+ <rect width="412" height="236" fill="url(#mapm1)"/><rect y="${L-56}" width="412" height="56" fill="url(#mapm2)"/><rect y="${L}" width="412" height="${915-L}" fill="var(--ground)"/>
+ ${poi('memory',88,566)}${poi('report',262,664)}<svg class="halo" x="66" y="284" width="42" height="42" viewBox="0 0 48 48" style="color:var(--bone-2)">${HK.glyph('aircraft','solid24')}</svg>
+ ${HZ.sun({w:412,h:915,Y:900,x:X,box:[0,412]},{x:cx,y:cy,r,up:1,pic:[cx,cy,48]},{kind:'camera'})}
+ ${['#0b0c10','var(--bone)'].map((c,i)=>`<path d="M${X-58} ${Y+9}h27M${X+31} ${Y+9}h27" stroke="${c}" stroke-width="${i?5:11}" stroke-linecap="round"/>`).join('')}<path d="M${X} ${Y-27}L${X+23.5} ${Y+22}L${X} ${Y+12}L${X-23.5} ${Y+22}Z" fill="var(--bone)" stroke="#0b0c10" stroke-width="7" paint-order="stroke" stroke-linejoin="round"/>
+ <g data-bg="#04060b">${text('Flock camera',24,82,34,{al:1})}${heat('410',62,24,160).svg}${text('ft',24+heat('410',62,0,0).w+8,160,32,{al:1,c:'sun-text'})}${text('Ahead, right',388,160,28,{al:1,a:'end'})}</g><g role="img" aria-label="63 miles per hour" data-bg="#04060b">${text('63',338,82,34,{w:500,a:'end',c:'bone-2'})}${text('mph',388,82,20,{w:500,a:'end',c:'bone-2'})}</g>
+ ${HZ.line(PAGE,{cx,w0:3.4,w1:6,s:120})}</svg>
+ <div class="credit" data-credit data-bg="#0b0c10">© Stadia Maps © OpenMapTiles © OpenStreetMap</div>
+ <div class="pad"></div>${HZ.keys({keys:{x:[314],w:76,y:590,h:84,line:640,icon:40,label:20,ws:[96]}},['this']).replace('left:314px','left:304px')}<button class="tool" data-touch="Recenter" aria-label="Recenter" style="top:686px"><svg width="36" height="36" viewBox="0 0 48 48">${HZ.X.centre}</svg></button>${HZ.keys(PAGE,HZ.TABS('camera',1))}`)}
+
+/* ---------- logs. General area notices are never written here, not on the map and not in the export: the app says so and does so. ---------- */
+const views=on=>[['Sightings',24,74],['Trips',122,42],['Muted places',188,102]].map(([t,x,w],i)=>text(t,x,130,17.5,{w:600,c:i===on?'bone':'bone-2'})+hair(144,x,x+w,i===on?'bone':'key-line',2.5)).join('');
+const viewHits=[['Sightings',12,98],['Trips',112,64],['Muted places',178,122]].map(([t,x,w])=>hit(x,102,w,48,t)).join('');
+{HZ.X.possible=HK.glyph('camera','outline');
+ /* A drive is one line from its start to its end. A small sun stands on it for every alert, at the minute it was heard; an open one was not sure. For the eye only: the rows say it in words. */
+ const mins=t=>{const[,h,m]=t.match(/(\d+):(\d+)/);return h*60+ +m};
+ const form=(f,x,y,c)=>`<svg x="${x}" y="${y}" width="21" height="21" viewBox="0 0 24 24" style="color:${v(c)}">${HZ.G[f]}</svg>`;
+ const drive=(y,sum,from,to,list,H=56)=>{const a=mins(from),b=mins(to),Y=y+34,X=t=>30+352*(mins(t)-a)/(b-a);let s=text(sum,24,y,19,{w:700})+`<g aria-hidden="true">${hair(Y,0,412,'line-2',3)}${list.map(([g,,,t])=>g==='possible'?`<circle cx="${f1(X(t))}" cy="${Y-10}" r="6.8" fill="${v('ground')}" stroke="${v('bone-2')}" stroke-width="2.4"/>`:`<circle cx="${f1(X(t))}" cy="${Y-10}" r="8" fill="${v('sun-1')}"/>`).join('')}</g>`+text(from,24,Y+23,16,b2)+text(to,388,Y+23,16,{...b2,a:'end'});
+  list.forEach(([g,n,w,t,f],i)=>{const top=y+66+i*H;s+=row(top,H,{g,name:n,sub:w,end:t,line:i<list.length-1})+form(f,367,top+H-26,g==='possible'?'bone-2':'sun-text')});return s};
+ const D1=[['camera','Flock camera','Ahead, right, 410 ft','5:41 PM','pointr'],['patrol','Radar controller','Direction unknown','5:33 PM','unknown'],['patrol','Radar controller','Beside you, about 150 ft','5:26 PM','beside'],['possible','Possible Flock battery','Behind, about 800 ft','5:20 PM','behind']];
+ const D2=[['camera','Flock camera','Behind, right, 0.2 mi','8:22 AM','behindr'],['patrol','Radar controller','Ahead, about 450 ft','8:17 AM','sector'],['memory','Remembered camera','Ahead, right, 620 ft','8:09 AM','pointr']];
+ const hits=(y,l)=>l.map(([,n,w,t],i)=>hit(0,y+66+i*56,412,56,'Open',`${n}, ${w.replace(' ft',' feet').replace(' mi',' miles').toLowerCase()}, ${t}`)).join('');
+ frame('logs-p',P,'Logs, parked',page({state:'off',on:2,say:'Logs, today, two drives',body:title('Logs')+sign('share',300,88,24,'bone')+text('Export',332,86,17.5)+views(0)+text('Today',24,178,17,b2)+drive(208,'14 mi, 4 alerts','5:12 PM','5:42 PM',D1)+drive(534,'11 mi, 3 alerts','8:03 AM','8:29 AM',D2),html:hit(288,54,112,48,'Export')+viewHits+hits(208,D1)+hits(534,D2)}),park)}
+
+/* ---------- setup. Every summary says how it is set now ---------- */
+{const G=lab=>[['bell','Alerts','Cameras, patrol cars, aircraft'],['sound','Voice and sound','Voice on, mostly silent below 15 mph'],['signal','Detection','Bluetooth, Wi-Fi, GPS'],['screen','Display'],['drive','Car','Auto start off'],['share','Sharing',lab?'Crowd reports on':'Crowd reports off'],['mark','About &amp; Privacy','What stays on this phone']],LAB=[['r8','R8 detector','Connected'],['rules','Custom rules','3 rules']];
+ const setup=(id,label,list,lab)=>{let y=104,s=title('Setup')+(lab?text('LAB',388,88,20,{w:700,c:'bone-2',ls:2,a:'end'}):''),h='';const H=lab?56:62,K=lab?48:52;
+  for(const[g,name,sub]of list){if(sub){s+=row(y,H,{g,name,sub});h+=hit(0,y,412,H,name,name.replace('&amp;','and')+'. '+sub);y+=H;continue}
+   // open: its line is the lit one, edge to edge, and what belongs to it hangs under it
+   const o=lab?50:56,p={w:412,Y:y+o,light:120};s+=HZ.shine(p,120,1.1,300,150)+HZ.line(p,{cx:120,w0:2.6,w1:5,s:150})+sign(g,24,y+o-3,42,'bone')+text(name,78,y+o-12,22,{w:700});h+=hit(0,y,412,o,name,name+', open');y+=o+4;
+   [['Night colors',0],['Keep screen on',1],['Reduce motion',0]].forEach(([n,on],i)=>{s+=text(n,78,y+K/2+7,18.5,{w:500})+knob(330,y+K/2+1,on);h+=hit(60,y,352,K,n,n+(on?', on':', off'));y+=K});s+=hair(y+6);y+=6}
+  frame(id,P,label,page({on:3,say:label,body:s,html:h}),park)};
+ const g=G(0),l=G(1);setup('setup-p','Setup, parked',g);setup('setup-lab-p','Setup, Sentinel R8',[...l.slice(0,3),LAB[0],LAB[1],...l.slice(3)],1)}
+
+/* ---------- first run, page 1 ---------- */
+frame('first-p',P,'First run, page 1',HZ.first(),park);
+
+/* ---------- the sheet behind the alert: the horizon goes up, the ground is the sheet ---------- */
+{const Y=412,p={w:412,h:915,Y,x:206,dig:88,light:206,box:[0,412]},cx=309,cy=278,r=95;
+ const bars=(n,x,y)=>[0,1,2].map(i=>`<rect x="${x+i*12}" y="${y-[8,14,20][i]}" width="7.500" height="${[8,14,20][i]}" rx="1.500" fill="${v(i<n?'bone':'key-line')}"/>`).join(''),dots=(n,x,y)=>[0,1,2].map(i=>`<circle cx="${x+4+i*15}" cy="${y-7}" r="5.500" fill="${v(i<n?'bone':'key-line')}"/>`).join('');
+ const fact=(y,a,b,pics='')=>`<g role="img" aria-label="${a}: ${b}">${text(a,24,y,18,b2)+text(b,388,y,21,{a:'end'})+pics}</g>`;
+ frame('detail-p',P,'The sheet behind the alert',`<svg class="hz" role="group" aria-label="Flock camera" width="412" height="915">${HZ.sky(p,{warm:0,cold:.75})}<defs>${rad('mapd1',cx,cy,250,230,[[0,'sun-3',.5],[.4,'sun-3',.22],[1,'sun-3',0]])}</defs><rect width="412" height="${Y}" fill="url(#mapd1)"/>${HZ.shine(p,cx,1)}${HZ.line(p,{cx,w0:3.4,w1:6,s:130})}${HZ.sun(p,{x:cx,y:cy,r,up:1,pic:[cx,cy,121]},{kind:'camera'})}
+ <g role="img" aria-label="Flock camera, 410 feet, ahead right">${text('Flock camera',24,270,27,{al:1})}${heat('410',62,24,350).svg}${text('ft',24+heat('410',62,0,0).w+7,350,28,{al:1,c:'sun-text'})}${text('Ahead, right',24,390,25,{al:1})}</g>
+ <g role="img" aria-label="It gives off radio signals like a license-plate camera.">${text('It gives off radio signals like',24,466,21,{w:500})}${text('a license-plate camera.',24,494,21,{w:500})}</g>
+ ${hair(526)}${fact(562,'First heard','5:41:12 PM')}${hair(584)}${fact(620,'Signal','Strong',bars(3,276,620))}${hair(642)}${fact(678,'How sure','High',dots(3,290,678))}${hair(700)}</svg>
+ <button class="shut" data-touch="Close" aria-label="Close"><svg width="30" height="30" viewBox="0 0 30 30"><path d="M5 5L25 25M25 5L5 25" stroke="currentColor" stroke-width="4"/></svg></button>
+ ${HZ.keys({...PAGE,keys:{...PAGE.keys,x:[24,212],w:176}},[['bell','Mute this place'],['notcamera','Not a camera']])}`,park)}
+
+/* ---------- logs, empty ---------- */
+frame('empty-p',P,'Logs, nothing in it yet',page({on:2,k:1.5,say:'Nothing heard yet. What it hears on a drive is kept here, with its place and time.',body:title('Logs')+views(0)+text('Nothing heard yet',206,452,32,{a:'middle'})+text('What it hears on a drive is kept here,',206,490,19,{...b2,a:'middle'})+text('with its place and time.',206,515,19,{...b2,a:'middle'}),html:viewHits}),park);
+
+/* ---------- the floating window, 200 x 90 dp. One layout for all states. The sun on its true side says where; the bell needs no word ---------- */
+{const W=200,H=90,win=(o,x,y,z)=>`<svg class="mini" style="left:${x}px;top:${y}px;border-radius:${20*z}px" width="${W*z}" height="${H*z}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.say}">${pane(o)}</svg>`;
+ const S={calm:{calm:1,key:['sound'],say:'Listening. Mute all'},alert:{deg:38,kind:'camera',num:'410',name:'Flock camera',key:['bell'],say:'Flock camera, 410 feet, ahead, right. Mute this'},
+  unknown:{ring:'patrol',name:'Radar controller',key:['bell'],say:'Radar controller, direction unknown. Mute this'},muted:{deg:38,kind:'camera',lit:'mute',num:'410',name:'Flock camera',key:['muteone'],say:'Flock camera, 410 feet, ahead, right. Muted. Unmute'}};
+ frame('mini',B,'The floating window over a map app: large, and at real size on the right',`<div class="map">${HK.streets({w:900,h:420,theme:'light',seed:3})}</div>`+Object.values(S).map((q,i)=>win(q,20+(i%2)*326,52+(i>>1)*170,1.55)+(i?win(q,684,36+(i-1)*130,1):'')).join(''),board)}
+
+/* ---------- home-screen widget. Roboto: a system limit. The key has one seat in all states and sizes ---------- */
+{const H=112,S={listening:{calm:1,key:['stop','Stop']},alert:{deg:38,kind:'camera',num:'410',name:'Flock camera',where:'Ahead, right',key:['stop','Stop']},off:{off:1,key:['start','Start']}};
+ const card=(w,st)=>{const o={...S[st]};if(w>300&&o.num)o.name='Flock camera, ahead, right';return`<div class="wg" style="width:${w}px;height:${H}px"><svg width="${w}" height="${H}" role="img" aria-label="${st==='alert'?'Flock camera, 410 feet, ahead, right':st==='off'?'Not listening':'Listening'}">${pane({w,h:H,Y:[52,62],mini:0,z:w>300?[21,30,27,16]:w>150?[21,30,26,15.5]:[20,29,24,14.5],...o})}</svg><button class="hit" data-touch="${o.key[1]}" aria-label="${o.key[1]}" style="right:0;bottom:0;width:${w<300?48:84}px;height:48px"></button></div>`};
+ frame('widget',B,'Home-screen widget: listening, alert, not listening',`<div class="wgs">${Object.keys(S).map(st=>[130,180,340].map(w=>card(w,st)).join('')).join('')}</div>`,board)}
+
+/* ---------- notification. The distance is rounded: it is read late and it must not update at every foot ---------- */
+{const n=(app,g,t,u,acts,hot)=>`<div class="nt"><div class="ni${hot?' hot':''}">${hot?HK.icon(g,{size:27}):HZ.glyph(g,26)}</div><div class="nh">${app} <span>now</span></div><b>${t}</b><p>${u}</p><div class="na">${acts.map(a=>`<span data-touch="${a}">${a}</span>`).join('')}</div></div>`;
+ const bar=(g,chip)=>`<div class="sb"><span>5:42</span>${chip?`<i>${HK.icon('camera',{size:20})}<em>${chip}</em></i>`:`<u>${HZ.glyph(g,20)}</u>`}<svg viewBox="0 0 46 14" height="14" fill="currentColor"><path d="M12 0v14H0z"/><path d="M20 2h18a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H20a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM41 5h2v4h-2z"/></svg></div>`;
+ const at=(x,y,c,html)=>`<div class="shade ${c}" style="left:${x}px;top:${y}px">${html}</div>`,alert=app=>n(app,'camera','Flock camera, about 400 ft','Ahead, right',['Mute','Mute this place','Stop'],1);
+ frame('notif',B,'Notification: listening and an alert, dark and light. Bottom right: Sentinel R8 with its chip',`<div class="nb">${at(20,14,'',bar('listening')+n('Harkway','listening','Listening','Bluetooth, Wi-Fi and GPS are on',['Mute','Stop']))}${at(458,14,'',bar('pointr')+alert('Harkway'))}${at(20,216,'lt',bar('pointr')+alert('Harkway'))}${at(458,216,'lt',bar('pointr','~400 ft')+alert('Sentinel R8'))}</div>`,board)}
+
+/* ---------- the icon ---------- */
+{const th=(z,lab,bg,fg)=>`<div style="width:${z}px;height:${z}px;border-radius:50%;background:${bg};color:${fg};display:grid;place-items:center"><svg viewBox="60 72 392 ${lab?436:344}" width="${z*(lab?.6:.66)}" height="${z*(lab?.667:.579)}"><path d="${MARK.body(64,454,368)}" fill="currentColor"/><circle cx="259" cy="326" r="40" fill="currentColor"/>${lab?`<g transform="translate(${259-121*.6} 432) scale(.6)" fill="currentColor">${MARK.lab.map(d=>`<path fill-rule="evenodd" d="${d}"/>`).join('')}</g>`:''}</svg></div>`;
+ frame('icon',B,'Icon',`<div class="ic"><div style="left:24px;top:24px">${HZ.icon(226)}</div><div style="left:274px;top:24px">${HZ.icon(226,{r:.5})}</div><div style="left:24px;top:276px">${HZ.icon(120,{lab:1})}</div><div style="left:164px;top:276px">${HZ.icon(120,{lab:1,r:.5})}</div>
+ <div class="pl" style="left:308px;top:276px;background:#0d0f13">${HZ.icon(48)}${HZ.icon(48,{r:.5})}${HZ.icon(48,{lab:1})}</div><div class="pl" style="left:308px;top:340px;background:#eceae6">${HZ.icon(48)}${HZ.icon(48,{r:.5})}${HZ.icon(48,{lab:1})}</div>
+ <svg style="left:530px;top:24px;border-radius:22px" width="346" height="150" role="img" aria-label="Harkway"><rect width="346" height="150" fill="var(--ground)"/>${HZ.sky({w:346,h:150,Y:104,light:173},{warm:.9,cold:.7,grain:0})}<mask id="wmk"><rect width="346" height="150" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="10"><use href="#wm"/></g><rect width="286" height="150" fill="#fff"/></mask><path d="M0 105.500H346" stroke="var(--line)" stroke-width="4.500" mask="url(#wmk)"/><g fill="var(--bone)"><text id="wm" x="171" y="104" text-anchor="middle" font-size="76" font-weight="700" letter-spacing="-1.4">Harkway</text></g></svg>
+ <div style="left:540px;top:196px;display:flex;gap:18px">${th(72,0,'#d9e2ff','#1c3b8a')}${th(72,1,'#d9e2ff','#1c3b8a')}${th(72,0,'#2b3350','#c5d3ff')}</div>
+ <div class="pl" style="left:540px;top:304px;background:#0d0f13;gap:12px;color:#fff;width:330px;padding:14px 0">${['off','listening','point','pointr','sector','behind','beside','unknown','deaf'].map(k=>HZ.glyph(k,24)).join('')}</div></div>`,board)}
+
+/* ---------- the alert at font scale 2.0 ---------- */
+frame('f200-p',P,'Alert at font size 200 %',screen({say:'Flock camera ahead, right, 410 feet, getting closer.',at:'b',alert:{deg:38,kind:'camera'},speed:'63',words:{name:'Flock camera',num:'410',where:'Ahead, right',trend:'Getting closer'}}));
+</script>
+<script src="../../kit/kit.js"></script></body></html>

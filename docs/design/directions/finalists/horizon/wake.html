@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Horizon: the moment of waking</title>
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:FLAR,VOLM,wght@100,0,400;100,0,500;100,0,600;100,0,700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="horizon.css"><body>
+<section data-frame="wake-p" data-size="412x915" data-label="The moment of waking"><div id="stage"></div></section>
+<script src="../../kit/icons.js"></script><script src="horizon.js"></script>
+<script>
+/* wake(ms) draws the screen as it is ms after the alert fired. The curve and its reasons stand in horizon.js at HZ.wake. */
+const calm={calm:1,speed:'63',state:'Listening',say:'Listening. 63 miles per hour.'};
+const alert={say:'Flock camera ahead, right, 410 feet, getting closer.',alert:{deg:38,kind:'camera'},speed:'63',words:{name:'Flock camera',num:'410',where:'Ahead, right',trend:'Getting closer'}};
+window.wake=ms=>{document.getElementById('stage').innerHTML=HZ.wake(ms,alert,calm)};
+wake(0);
+/* open the page with #play to see it move */
+if(location.hash==='#play'){let t0;const f=t=>{t0??=t+900;wake((t-t0)%6000);requestAnimationFrame(f)};requestAnimationFrame(f)}
+</script>
+<script src="../../kit/kit.js"></script></body></html>

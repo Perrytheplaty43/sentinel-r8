@@ -1,0 +1,81 @@
+/* Beacon: colours, type and the few parts that every screen shares. Values repeat in tokens.json.
+ * Default = the palette most people see day and night. .night = the night setting. */
+[data-frame]{
+  --black:#000;
+  --hot:#ff6322;      /* the brand: hot vermilion orange */
+  --core:#ffc680; --body-hi:#ff9c50; --body:#ff7a34; --body-lo:#ff5a1a; /* a lit body: from behind the number out to the edge */
+  --edge-hi:#fff0dd;  /* light on the edge of a lit body: exactly over the known sector */
+  --edge-lo:#9a5230;  /* edge of a hollow body and of the second stone, 3:1 on black */
+  --shade:#c23c08;    /* the back of a lit body: thickness */
+  --halo:#ff4d10;     /* light around a lit body. Never a blur */
+  --ink:#0a0100;      /* picture and number on a lit body */
+  --heat-0:#050302; --heat-1:#100705; --heat-2:#271008; --heat-3:#491806; --heat-4:#7e2a0a; --heat-5:#ffb879; /* the steps of a resting stone, from the edge down to the light inside: black for a third of the way, then umber, then ember */
+  --wire-0:#a9795c; --wire-1:#5a3b2b; --wire-2:#6d4a37; --wire-4:#cf9774; --wire-3:#e2692a; --ember:#7f4326; /* the lines on those steps: bronze at half light, copper near the middle, the last one ember. THE THREAD */
+  --cool-0:#6b5f54; --cool-1:#26201b; --cool-2:#191512; --cool-3:#0e0c0a;
+  --ivory:#f6ebd9; --soft:#dccdb9; --where:#ff9f6b; --ash:#bdac98; --bone:#e9dfd0;
+  --hush:#bdac98;     /* edge of a stone you have muted */
+  --seam:transparent; /* thin closed edge of a lit stone: only at night */
+  --haze:#ad3c0a;     /* somewhere in this area */
+  --second:#3a1305; --slab-1:#1b100b; --slab-2:#0c0705; --slab-rim:#6b341a; --lamp:#ff8a45;
+  font-family:'Instrument Sans','Roboto Condensed',sans-serif; font-stretch:75%; font-variant-numeric:tabular-nums lining-nums; color:var(--ivory); background:var(--black);
+}
+/* Night: a sure alert keeps its fill, but the fill is an ember and the number on it carries the light. Hollow stays what it is by day: weak or muted. */
+[data-frame].night{
+  --hot:#ff6826; --core:#320f03; --body-hi:#491705; --body:#6b2509; --body-lo:#ad4412; --edge-hi:#f8ac7b; --shade:#561c06; --halo:#300d02; --ink:#f3965c; --edge-lo:#a04d28;
+  --heat-0:#030101; --heat-1:#090302; --heat-2:#160804; --heat-3:#290d03; --heat-4:#471705; --heat-5:#c07844; --wire-0:#80553c; --wire-1:#3e281c; --wire-2:#4b3224; --wire-4:#8f6246; --wire-3:#8a3d17; --ember:#4c2614;
+  --ivory:#d8a37c; --soft:#c2946f; --where:#e8814a; --ash:#c69775; --bone:#c4a184; --second:#1c0902; --hush:#80604a; --seam:#cf7a48; --haze:#6b2406; --slab-1:#0d0704; --slab-2:#060302; --slab-rim:#4a200c; --lamp:#b8551f; --kit-sb:#8a6a52; --kit-nav:#6b503c;
+}
+.art{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.w{position:absolute;white-space:nowrap;line-height:1;margin:0}
+.what{font-weight:700;font-size:50px;letter-spacing:-.5px}
+.where{font-weight:700;font-size:50px;letter-spacing:-.5px;color:var(--where)}
+.state{font-weight:700;font-size:42px;letter-spacing:-.3px}
+.help{font-weight:600;font-size:27px;color:var(--ash)}
+.unit{font-weight:700;font-size:32px}
+.key{appearance:none;border:0;padding:0;margin:0;background:none;font:600 20px/1 'Instrument Sans',sans-serif;font-stretch:75%;color:var(--ash);display:flex;align-items:center;justify-content:center;gap:8px;position:relative}
+/* the slab: dark glass, lit from above by the body. Its keys are ash in every state: they never compete with the stone or the number */
+.slab{position:absolute;display:flex;border-radius:28px;background:linear-gradient(var(--slab-1),var(--slab-2))}
+.slab:before{content:'';position:absolute;left:22px;right:22px;top:0;height:1.5px;background:linear-gradient(90deg,transparent,var(--slab-rim) 25% 75%,transparent)}
+.slab.lamp:before{background:linear-gradient(90deg,transparent,var(--lamp) 30% 70%,transparent)}
+.slab .key{flex:1;flex-direction:column;gap:7px;border-radius:28px}
+.slab .key+.key{margin-left:12px} .slab .key+.key:before{content:'';position:absolute;left:-6.5px;top:24%;bottom:24%;width:1px;background:linear-gradient(transparent,var(--slab-rim),transparent)}
+.slab.v{flex-direction:column} .slab.v .key+.key{margin:12px 0 0} .slab.v .key+.key:before{left:20%;right:20%;top:-6.5px;bottom:auto;width:auto;height:1px;background:linear-gradient(90deg,transparent,var(--slab-rim),transparent)}
+/* parked: the light stands over the open tab */
+.slab.tabs .key+.key{margin:0} .slab.tabs .key+.key:before{left:0} .slab.tabs .key.sel{color:var(--ivory)}
+.slab.tabs:before{inset:0;left:0;right:0;height:auto;padding:3px;border-radius:28px;background:radial-gradient(62px 54px at var(--at) 0,var(--lamp) 40%,transparent);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+/* the fourth slot: empty in calm, Mute this in an alert. The same glass, but it belongs to the alert: ivory, with a lit edge */
+.mute{position:absolute;border-radius:28px;gap:9px;text-align:left;color:var(--ivory);line-height:1.02;background:linear-gradient(var(--slab-1),var(--slab-2));box-shadow:inset 0 0 0 2px var(--where)}
+.mute.tall{flex-direction:column;gap:4px;text-align:center;line-height:.95}
+.mute.quiet{box-shadow:inset 0 0 0 2.5px var(--ivory)}
+.key.two{line-height:.9;gap:4px!important}
+.key.off{color:var(--ivory);box-shadow:inset 0 0 0 2.5px var(--ivory)}
+.lab{position:absolute;font-weight:700;font-size:20px;letter-spacing:1.5px;line-height:1;padding:5px 9px 5px 10px;border-radius:10px;box-shadow:inset 0 0 0 2px var(--ash)}
+
+/* ---- reading pages (parked): the same face, a little wider and lighter for sentences ---- */
+.h{font-weight:700;font-size:46px;letter-spacing:-.4px}
+.name{font-weight:700;font-size:21px;font-stretch:78%}
+.text{font-weight:450;font-size:16px;font-stretch:88%;color:var(--ash)}
+.para{white-space:normal;line-height:22px;color:var(--soft)}
+.big{font-weight:700;font-size:28px;letter-spacing:-.2px}
+.credit{font-weight:500;font-size:13px;font-stretch:88%;color:var(--soft)}
+.hit{position:absolute;left:0;right:0}
+.line{position:absolute;height:1px;background:linear-gradient(90deg,var(--slab-rim),transparent)}
+.go{position:absolute;border:0;border-radius:28px;background:linear-gradient(var(--body-hi),var(--body-lo));color:var(--ink);display:flex;align-items:center;justify-content:center;font:700 23px/1 'Instrument Sans',sans-serif;font-stretch:80%;letter-spacing:.3px}
+.go:before{content:'';position:absolute;left:26px;right:26px;top:0;height:2.5px;background:linear-gradient(90deg,transparent,var(--edge-hi) 30% 70%,transparent)}
+.soft{position:absolute;border:0;border-radius:24px;background:none;box-shadow:inset 0 0 0 2px var(--ash);color:var(--ivory);display:flex;align-items:center;justify-content:center;gap:10px;font:700 19px/1 'Instrument Sans',sans-serif;font-stretch:80%}
+.views{position:absolute;display:flex;gap:22px} .views button{appearance:none;min-width:48px;border:0;background:none;padding:0;height:48px;position:relative;font:600 19px/48px 'Instrument Sans',sans-serif;font-stretch:80%;color:var(--ash)} .views .sel{color:var(--ivory);font-weight:700}
+.views .sel:after{content:'';position:absolute;left:-10px;right:-10px;bottom:2px;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,var(--lamp) 30% 70%,transparent)}
+.toggle{position:absolute;width:80px;height:56px} .toggle i{position:absolute;left:0;right:0;top:8px;height:40px;border-radius:17px;font:700 16px/40px 'Instrument Sans',sans-serif;font-stretch:80%} .toggle svg{position:absolute;top:4px}
+.toggle.on i{background:var(--second);box-shadow:inset 0 0 0 2px var(--where);color:var(--ivory);padding-left:13px} .toggle.on svg{right:5px;color:var(--body)}
+.toggle.off i{box-shadow:inset 0 0 0 2px var(--ash);color:var(--ash);padding-left:43px} .toggle.off svg{left:5px;color:var(--ash)}
+
+/* the plate of a live alert on the map: the light of the stone, but straight on all sides. It has no front, so it points nowhere */
+.live{position:absolute;border-radius:28px;background:var(--core);box-shadow:inset 0 0 0 3.5px var(--body-lo),inset 0 0 0 8px var(--body),inset 0 0 0 13px var(--body-hi),0 0 0 4px #000}
+.side{position:absolute;border-radius:24px;background:var(--slab-1);box-shadow:0 0 0 3px #000} .side .key{width:60px;height:60px;color:var(--bone)} .side .key+.key:before{content:'';position:absolute;left:16px;right:16px;top:0;height:1px;background:var(--slab-rim)}
+.fact{position:absolute;margin:0} .fact b{display:block;font-weight:700;font-size:24px;line-height:26px;font-stretch:78%;color:var(--ivory)} .fact i{display:block;font-style:normal;font-weight:450;font-size:16px;line-height:22px;font-stretch:88%;color:var(--ash)}
+/* first run: the words come first. The picture takes only what they leave over, down to nothing */
+.first{position:absolute;inset:0;display:flex;flex-direction:column} .first .pict{flex:1 1 0;min-height:0;position:relative;overflow:hidden;-webkit-mask-image:linear-gradient(#000 64%,transparent 97%);mask-image:linear-gradient(#000 64%,transparent 97%)} .first .pict svg{position:absolute;left:0;top:0;width:100%;height:100%}
+.first .read{flex:0 1 auto;min-height:0;overflow:hidden;position:relative;padding:0 24px} .first .foot{flex:none;position:relative;padding:20px 20px 34px;background:#000} .first .foot .go{position:relative;left:auto;right:auto;top:auto;bottom:auto;width:100%;height:68px}
+.first.more .read:after{content:'';position:absolute;left:0;right:0;bottom:0;height:64px;background:linear-gradient(transparent,#000 78%)} .first.more .foot{padding-top:46px} .first.more.flat .foot{padding-top:14px}
+.first .down{position:absolute;right:20px;bottom:114px;z-index:2;padding:9px;border-radius:22px;background:#000;box-shadow:inset 0 0 0 2.5px var(--where);color:var(--where)}
+.first.flat .down{bottom:128px} .first.more .go{background:none;color:var(--ivory);box-shadow:inset 0 0 0 2.5px var(--ash)} .first.more .go:before{display:none}

@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Runway: the moment of waking</title>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;500;600;700;800;900&display=block" rel="stylesheet">
+<link rel="stylesheet" href="runway.css"></head><body>
+<section data-frame="wake-p" data-size="412x915" data-label="Waking" class="rw"><div class="rw-scene" id="scene"></div></section>
+<script src="../../kit/icons.js"></script><script src="runway.js"></script><script src="states.js"></script>
+<script>
+/* A pure function of ms. 0 = calm-p, 3400 and later = alert-p, exactly. window.wakeState lets a test page wake another state. */
+let last = 0;
+window.wake = ms => { last = ms; const a = window.wakeState || 'alert-p'; document.getElementById('scene').innerHTML = RW.drive(ms <= 0 ? RW.STATES['calm-p'] : RW.STATES[a], { t: ms <= 0 ? Infinity : ms }); };
+RW.redraw = () => wake(last); wake(0);
+</script>
+<script src="../../kit/kit.js"></script></body></html>

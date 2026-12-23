@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Beacon, the proof sheets</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
+<link href="beacon.css" rel="stylesheet">
+</head><body>
+<script src="../../kit/icons.js"></script><script src="../../kit/streets.js"></script><script src="beacon.js"></script>
+<script>
+/* What drive.html and rest.html cannot show: the rule at every bearing, two alerts at every pair of bearings, the hard distances, the night, the map at every distance, large text, 112 mph, the small phone. */
+const { C, body, lit, still, hollow, pic, art, w, speed, key, controls, rail, cargo, seatWords, put, pair, mute, f, mapView, P } = BX;
+const frame = (id, label, size, html, attr = '') => document.write(`<section data-frame="${id}" data-label="${label}" data-size="${size}" ${attr}>${html}</section>`), sheetA = 'data-parked data-nobars';
+const K = .56, CW = 412 * K, CH = 470 * K, G = 26;
+const cell = (x, y, b, q, name) => { const S = { x, y, k: K }; return [put(lit(b, { glow: .6 }) + q.svg, S), seatWords(q, S) + w('help', x + CW / 2, y + CH - 8, name, 'font-size:19px;transform:translateX(-50%);color:var(--bone)')]; };
+const sheet = (id, label, cols, list) => { const n = list.length, rows = Math.ceil(n / cols), CC = list.map((d, i) => cell((i % cols) * CW, Math.floor(i / cols) * (CH + G), ...d)); frame(id, label, `${Math.round(cols * CW)}x${Math.round(rows * (CH + G))}`, art(Math.round(cols * CW), Math.round(rows * (CH + G)), CC.map(c => c[0]).join('')) + CC.map(c => c[1]).join(''), sheetA); };
+
+const cam = (n = '410', u = 'ft') => cargo('camera', n, u), rad = (n = '450', u = 'ft') => cargo('patrol', n, u, { say: 'about' });
+sheet('all-round', 'One stone, one seat, 24 exact bearings', 8, Array.from({ length: 24 }, (_, i) => [body('point', i * 15), cam(), `${i * 15}°`]));
+sheet('truth', 'The bearings and distances of round 3', 6, [[0, '40', 'ft'], [38, '1000', 'ft'], [60, '0.8', 'mi'], [90, '40', 'ft'], [135, '1000', 'ft'], [180, '0.8', 'mi'], [225, '40', 'ft'], [270, '1000', 'ft'], [330, '0.8', 'mi']].map(([d, n, u]) => [body('point', d), cam(n, u), `${d}°, ${n} ${u}`])
+  .concat([[body('cut', 0), cargo('patrol', '100', 'ft', { to: '300' }), 'Ahead, 100 to 300 ft'], [body('point', 36), cam('1250'), '36°, 1250 ft'], [body('cut', 45), rad('0.5', 'mi'), 'Ahead, right, about 0.5 mi']]));
+sheet('sectors', 'The answers without a bearing', 6, [[0, 'Ahead'], [45, 'Ahead, right'], [90, 'Beside, right'], [135, 'Behind, right'], [180, 'Behind'], [225, 'Behind, left'], [270, 'Beside, left'], [315, 'Ahead, left']].map(([d, t]) => [body('cut', d), rad(), t]).concat([[body('both'), rad('150'), 'Beside, side unknown'], [body('whole'), rad(), 'Direction unknown'], [body('point', 357), cam(), '357°: no flip'], [body('point', 3), cam(), '3°: no flip']]));
+
+// two alerts: the first at 8 bearings and in the forms without one, down the page; the second at 8 bearings, then direction unknown and beside, across. The big stone never leaves its seat. A red edge marks a pair that finds no
+// place or no room for +3; there is none. A second alert without a bearing stands in the text line, left of its name (the grey bar), never on the rim
+const DUO = BX.DUO, Q = (d, t) => d === 'point' ? cam() : t;
+{ const D = [0, 45, 90, 135, 180, 225, 270, 315], k = .3, w1 = 412 * k + 6, h1 = 486 * k + 6, rows = [...D.map(d => ['point', d]), ['cut', 0], ['cut', 180], ['both', 0], ['whole', 0]], cols = [...D.map(d => ['point', d]), ['whole', 0], ['both', 0]];
+  let s = ''; rows.forEach(([a, d], r) => cols.forEach(([z, e], c) => { const b = BX.duo(a, d), on = z === 'point', t = on ? pair(b, z, e, 'camera') : null, bad = on && (t.off > 60 || !t.more);
+    s += `<g transform="translate(${f(c * w1)} ${f(r * h1 - 20 * k)}) scale(${k})"><rect x="6" y="30" width="400" height="470" rx="30" fill="none" stroke="${bad ? '#f00' : '#2a1a12'}" stroke-width="${bad ? 8 : 3}"/>${put(lit(b, { glow: .5, hair: 0 }) + Q(a, rad()).svg, DUO)}${on ? t.svg : BX.small(z, 0, 'patrol', 52, 466, 27) + '<rect x="92" y="457" width="196" height="18" rx="9" fill="#6b5f54"/>'}</g>`; }));
+  frame('two', 'Two alerts: the first at 0 to 315 down the page, the second at 0 to 315, unknown, beside across', `${Math.round(cols.length * w1)}x${Math.round(rows.length * h1)}`, art(Math.round(cols.length * w1), Math.round(rows.length * h1), s), sheetA); }
+
+// four swaps: the leader changes, the big stone and its number do not. The hairlines are the top and the foot of the number
+const CAM = { form: 'point', dir: 35, kind: 'camera', n: '410', unit: 'ft', what: 'Flock camera', where: 'Ahead, right' }, RAD2 = { form: 'cut', dir: 0, kind: 'patrol', name: 'Radar controller', far: 'about 450 ft', says: 'ahead, about 450 feet' }, BAT = { form: 'cut', dir: 180, kind: 'camera', weak: 1 };
+{ const k = .68, H = 915, w1 = 412 * k + 12, base = DUO.y + BX.BASE * DUO.k, top = base - BX.CAP * DUO.k, T = [{}, { first: CAM, second: RAD2 }, { first: { form: 'both', kind: 'patrol', n: '150', unit: 'ft', say: 'about', what: 'Radar controller', where: 'Beside you' }, second: { form: 'point', dir: 60, kind: 'camera', name: 'Flock camera', far: '300 ft', says: 'ahead right, 300 feet' } },
+    { first: { ...CAM, dir: 180, n: '800', where: 'Behind' }, second: { ...RAD2, form: 'whole', far: '', says: 'direction unknown' } }, { first: { ...CAM, dir: 270, n: '250', where: 'Beside, left' }, second: { ...RAD2, form: 'cut', dir: 45 } }];
+  const W = Math.round(5 * w1 - 12); frame('swaps', 'Four swaps: the number stands still, only the small stone travels', `${W}x${Math.round(H * k)}`, T.map((o, i) => `<div style="position:absolute;left:${f(i * w1)}px;top:0;width:${f(412 * k)}px;height:${Math.round(H * k)}px;overflow:hidden"><div style="position:absolute;left:0;top:0;width:412px;height:${H}px;overflow:hidden;transform:scale(${k});transform-origin:0 0">${BX.several(o)}</div></div>`).join('') + `<svg class="art" width="${W}" height="${Math.round(H * k)}" style="position:absolute;left:0;top:0">${[top, base].map(y => `<path d="M0 ${f(y * k)}H${W}" stroke="#fff0dd" stroke-width="1" opacity=".7"/>`).join('')}</svg>`, sheetA); }
+
+// two alerts, the hard ones: the second without a bearing, the longest pair, a leader with two lines, all sound off
+frame('two-unknown', 'The second: direction unknown', '412x915', BX.several({ first: CAM, second: { form: 'whole', kind: 'patrol', name: 'Radar controller', says: 'direction unknown' } }));
+frame('two-beside', 'The second: beside, side unknown', '412x915', BX.several({ first: CAM, second: { form: 'both', kind: 'patrol', name: 'Radar controller', far: 'about 150 ft', says: 'beside you, about 150 feet' } }));
+frame('two-long', 'The longest pair', '412x915', BX.several({ first: { ...CAM, form: 'cut', dir: 315, kind: 'aircraft', n: '1.4', unit: 'mi', say: 'about', what: 'Police aircraft orbiting', where: 'Ahead, left' }, second: { ...BAT, name: 'Possible Flock battery', far: 'about 800 ft', says: 'behind, about 800 feet' } }));
+frame('two-lines', 'A leader with two lines', '412x915', BX.several({ first: { ...BAT, n: '800', unit: 'ft', say: 'about', what: 'Possible<br>Flock battery', where: 'Behind' }, second: { form: 'whole', kind: 'patrol', name: 'Radar controller', says: 'direction unknown' } }));
+frame('two-mute', 'Several, all sound off', '412x915', BX.several({ snd: 0 }));
+frame('alert-mute', 'One alert, all sound off', '412x915', BX.alert(1e9, { snd: 0 }));
+
+// the night, all of it
+{ const bg = '#320f03', N = (id, label, html) => document.write(`<section data-frame="${id}" data-label="${label}" data-size="412x915" class="night">${html}</section>`);
+  N('n-nodist', 'Night: direction unknown', BX.unknown().replace(/#ffc680/g, bg)); N('n-beside', 'Night: beside', BX.beside({ bg })); N('n-several', 'Night: several', BX.several({ bg })); N('n-faint', 'Night: faint', BX.faint()); N('n-muted', 'Night: muted', BX.alert(1e9, { quiet: 1 })); }
+
+// the map: near, far, off the screen; the car turned; a sector; no direction
+{ const k = .62, T = [['150 ft', { feet: 150 }], ['300 ft', { feet: 300 }], ['410 ft', {}], ['600 ft', { feet: 600 }], ['1,000 ft', { feet: 1000 }], ['0.8 mi, off the map', { feet: 4224 }], ['Heading 150°', { heading: 150, feet: 800 }], ['Ahead, right, about', { form: 'cut', rel: 45, feet: 450, kind: 'patrol' }], ['Beside, side unknown', { form: 'both', feet: 150, kind: 'patrol' }], ['Direction unknown', { form: 'whole', kind: 'car' }]];
+  const w1 = 412 * k + 12, h1 = 438 * k + 44; frame('map-truth', 'The map: the dot is the real place, at every distance', `${Math.round(5 * w1)}x${Math.round(Math.ceil(T.length / 5) * h1)}`, T.map(([t, o], i) => `<div style="position:absolute;left:${f((i % 5) * w1)}px;top:${f(Math.floor(i / 5) * h1)}px;width:${f(412 * k)}px;height:${f(438 * k)}px;overflow:hidden"><div style="position:absolute;left:0;top:${f(-174 * k)}px;width:412px;height:612px;transform:scale(${k});transform-origin:0 0">${mapView({ others: 0, ...o })}</div></div>` + w('help', (i % 5) * w1 + 4, Math.floor(i / 5) * h1 + 438 * k + 6, t, 'font-size:20px;color:var(--bone)')).join(''), sheetA); }
+
+// large text
+frame('big-nodist', 'Text 2.0: direction unknown', '412x915', BX.large.nodist());
+frame('big-several', 'Text 2.0: several', '412x915', BX.large.several());
+frame('double-alert', 'Text doubled, Android 10 to 13', '412x915', BX.large.doubled());
+
+// first run where the words do not fit: the picture goes, the button stays, a light marks the cut
+frame('first-s', 'First run, 360x640', '360x640', BX.first({ title: 38, more: 1, top: 48 }), 'data-parked');
+frame('first-l', 'First run, 640x360', '640x360', BX.first({ title: 34, more: 1, top: 34, W: 640 }), 'data-parked');
+frame('first-big', 'First run, text 2.0', '412x915', BX.first({ title: 56, body: 28, name: 32, more: 1, top: 52 }), 'data-parked');
+
+// 112 mph and the small phone
+frame('fast-calm', '112 mph, calm', '412x915', BX.calm(112));
+frame('fast-alert', '112 mph, alert', '412x915', BX.alert(1e9, { n: 112 }));
+frame('tiny-calm', '360x640: calm', '360x640', BX.tiny.calm());
+frame('tiny-alert', '360x640: alert, 112 mph', '360x640', BX.tiny.alert(112));
+frame('tiny-several', '360x640: several', '360x640', BX.tiny.several());
+</script>
+<script src="../../kit/kit.js"></script>
+</body></html>

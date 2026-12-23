@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Chronometer: driving</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Semi+Condensed:wght@400;500;600;700&display=block">
+<link rel="stylesheet" href="chrono.css"></head><body>
+<script src="../../kit/icons.js"></script><script src="chrono.js"></script>
+<script>
+const flock = { state: 'alert', speed: '63', num: '410', unit: 'ft', pic: 'camera', name: 'Flock camera', side: 'Ahead, right', trend: 'Getting closer', mark: { kind: 'point', b: 38 } };
+const several = { state: 'alert', speed: '47', num: '450', est: true, unit: 'ft', pic: 'patrol', name: 'Radar controller', nameSmall: ['Radar', 'controller'], side: 'Ahead', mark: { kind: 'band', b: 0 }, second: { mark: { kind: 'point', b: 146 }, name: 'Flock camera', dist: '0.2 mi', side: 'behind right' }, more: 3 };
+const deaf = { state: 'deaf', speed: '63', pic: 'bluetoothoff', status: 'Bluetooth is off', help: 'Most signals are not heard' };
+const lab = { state: 'alert', lab: true, save: true, speed: '55', big: 'Ka', pic: 'r8', name: 'R8 detector', side: 'Ahead, 34.712 GHz', mark: { kind: 'band', b: 0 }, second: { mark: { kind: 'band', b: 0 }, name: 'Radar controller', dist: 'about 300 ft', side: 'ahead' } };
+const frames = {
+  'calm-p': ['Calm', { state: 'calm', speed: '63', status: 'Listening' }],
+  'alert-p': ['Alert', flock],
+  'nodist-p': ['Direction unknown', { state: 'alert', speed: '6', pic: 'patrol', name: 'Radar controller', side: 'Direction unknown', mark: { kind: 'ring' } }],
+  'faint-p': ['Faint', { state: 'faint', speed: '58', num: '800', est: true, unit: 'ft', pic: 'camera', name: ['Possible', 'Flock battery'], side: 'Behind', mark: { kind: 'band', b: 180 } }],
+  'beside-p': ['Beside, side unknown', { state: 'alert', speed: '35', num: '150', est: true, unit: 'ft', pic: 'patrol', name: 'Radar controller', side: '<span>Beside you,</span> <span>side unknown</span>', mark: { kind: 'both' } }],
+  'several-p': ['Several', several],
+  'passed-p': ['Passed', { state: 'passed', speed: '63', pic: 'camera', name: 'Passed', side: 'Flock camera,<br>300 ft behind', mark: { kind: 'point', b: 180 } }],
+  'deaf-p': ['Bluetooth is off', deaf],
+  'muted-p': ['This alert muted', { ...flock, muted: 'this' }],
+  'area-p': ['Area only', { state: 'area', speed: '41', name: ['Police activity', 'nearby'], side: 'General area only' }],
+  'idle-p': ['Parked', { state: 'idle', status: 'Not listening', help: 'Bluetooth, Wi-Fi and GPS are on' }, 'data-parked'],
+  'night-p': ['Alert, night setting', { ...flock, night: true }, 'data-night'],
+  'nightcalm-p': ['Calm, night setting', { state: 'calm', speed: '63', status: 'Listening', night: true }, 'data-night'],
+  'lab-p': ['Sentinel R8 (lab)', lab],
+  'calm-l': ['Calm, sideways', { size: 'l', state: 'calm', speed: '63', status: 'Listening', road: 'Highway 9 N' }],
+  'alert-l': ['Alert, sideways', { ...flock, size: 'l' }],
+  'several-l': ['Several, all sound off', { ...several, size: 's', muted: 'all' }],
+  // not in the list of the round, but real, and nobody may guess them
+  'soundoff-p': ['Calm, all sound off', { state: 'calm', speed: '63', status: 'Listening', muted: 'all' }],
+  'start-p': ['Starting, no GPS yet', { state: 'starting', speed: null, status: 'Starting', help: 'Waiting for GPS' }],
+  'nogps-p': ['Alert, GPS lost', { ...flock, name: 'Radar controller', pic: 'patrol', side: 'Direction unknown', num: null, trend: null, mark: { kind: 'ring' }, speed: null }],
+  'idle-l': ['Parked, sideways', { size: 'l', state: 'idle', status: 'Not listening', help: 'Bluetooth, Wi-Fi and GPS are on' }, 'data-parked'],
+  'lab-l': ['Sentinel R8, sideways', { ...lab, size: 'l' }],
+  'heard-p': ['Last heard 12 s ago', { state: 'heard', speed: '58', pic: 'patrol', name: ['Last heard', '12 s ago'], side: 'Radar controller, ahead', mark: { kind: 'band', b: 0 } }],
+  'with-p': ['Moving with you', { state: 'alert', speed: '58', num: '200', est: true, unit: 'ft', pic: 'patrol', name: 'Radar controller', side: 'Moving with you', mark: { kind: 'with' } }],
+  'idledeaf-p': ['Parked, Bluetooth is off', { state: 'idle', deaf: true, status: 'Bluetooth is off', help: 'Most signals are not heard' }, 'data-parked'],
+  'back-p': ['Alert, behind you', { ...flock, side: 'Behind', trend: null, mark: { kind: 'point', b: 180 } }],
+  'sides-p': ['One on each side', { ...flock, num: '1,000', trend: null, second: { mark: { kind: 'point', b: -38 }, name: 'Flock camera', dist: '0.2 mi', side: 'ahead left' } }],
+  'close-p': ['Two in the same place', { ...flock, side: 'Behind', trend: null, mark: { kind: 'point', b: 190 }, second: { mark: { kind: 'point', b: 188 }, name: 'Flock camera', dist: '0.2 mi', side: 'behind' } }],
+  'mutedsec-p': ['First muted, second live', { ...flock, trend: null, muted: 'this', second: { mark: { kind: 'point', b: -38 }, name: 'Flock camera', dist: '300 ft', side: 'ahead left' } }],
+  // font scale 2.0, the tightest cases
+  'f2-beside-p': ['Beside and one more, font 2.0', { state: 'alert', speed: '35', num: '150', est: true, unit: 'ft', pic: 'patrol', name: 'Radar controller', side: '<span>Beside you,</span> <span>side unknown</span>', mark: { kind: 'both' }, second: { mark: { kind: 'point', b: 20 }, name: 'Flock camera', dist: '0.2 mi', side: 'ahead right' }, more: 3, big2: true }],
+  'f2-lab-l': ['Sentinel R8, font 2.0', { ...lab, size: 'l', big2: true }],
+  'f2-lab-s': ['Sentinel R8, 640 x 360, font 2.0', { ...lab, size: 's', big2: true }],
+};
+for (const [id, [label, c, attr = '']] of Object.entries(frames)) document.body.insertAdjacentHTML('beforeend', `<section data-frame="${id}" data-size="${{ l: '915x412', s: '640x360' }[c.size] || '412x915'}" data-label="${label}" ${attr}>${CH.screen(c)}</section>`);
+HK.fill();
+</script>
+<script src="../../kit/kit.js"></script><script src="chrono-check.js"></script></body></html>

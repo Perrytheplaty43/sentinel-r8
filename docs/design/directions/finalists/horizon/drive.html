@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Horizon: drive</title>
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:FLAR,VOLM,wght@100,0,400;100,0,500;100,0,600;100,0,700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="horizon.css"><body>
+<script src="../../kit/icons.js"></script><script src="horizon.js"></script>
+<script>
+const {screen,text,pic,tagged,LIGHT,K0,K1}=HZ,P='412x915',mid={a:'middle'};
+const frame=(id,size,label,html,cls='',extra='')=>document.body.insertAdjacentHTML('beforeend',`<section class="${cls}" data-frame="${id}" data-size="${size}" data-label="${label}" ${extra}>${html}</section>`);
+/* the moments */
+const calm={calm:1,speed:'63',state:'Listening',say:'Listening. 63 miles per hour.'};
+const flock={name:'Flock camera',num:'410',where:'Ahead, right',trend:'Getting closer'},say='Flock camera ahead, right, 410 feet, getting closer.';
+const right={deg:38,kind:'camera'};                                    // a known point: a sun at its bearing
+const ahead={deg:0,sector:1,kind:'patrol'};                            // only the sector: a light behind a hill
+frame('calm-p',P,'Calm',screen(calm));
+frame('alert-p',P,'Alert: a known point, ahead right',screen({say,alert:right,speed:'63',words:flock}));
+frame('nodist-p',P,'Direction and distance unknown',screen({say:'Radar controller, direction unknown.',speed:'6',words:{name:'Radar controller',ring:'patrol',where:'Direction unknown'}}));
+frame('faint-p',P,'Weak match, behind',screen({say:'Possible Flock battery behind, about 800 feet.',sky:{warm:0,cold:.6},alert:{deg:180,sector:1,kind:'camera',lit:'weak'},speed:'58',words:{name:'Possible Flock battery',num:'~800',h:84,set:LIGHT,c:'bone',where:'Behind'}}));
+frame('beside-p',P,'Beside, side unknown',screen({say:'Radar controller beside you, side unknown, about 150 feet.',alert:{side:'unknown'},speed:'35',words:{name:'Radar controller',num:'~150',pic:'patrol',where:'Beside you, side unknown'}}));
+frame('several-p',P,'Several',screen({say:'Radar controller ahead, about 450 feet. Flock camera behind right, 0.2 miles. 3 more.',alert:ahead,second:{deg:140,kind:'camera',text:'Flock camera, behind right, 0.2 mi'},more:'+3 more',speed:'47',words:{name:'Radar controller',num:'~450',where:'Ahead'}}));
+frame('passed-p',P,'Passed',screen({say:'Passed. Flock camera, 300 feet behind.',calm:.55,speed:'63',sc:'bone',keys:K1,over:p=>HZ.sun(p,{x:133,y:680,r:34,up:0,pic:[133,680,46]},{kind:'camera',lit:'gone'})+text('Passed',181,695,42,{al:1})+text('Flock camera, 300 ft behind',206,747,26,{...mid,w:500})}));
+frame('deaf-p',P,'Bluetooth is off',screen({say:'Bluetooth is off. Most signals are not heard.',sky:{warm:0,cold:.35},torn:{},speed:'63',sc:'bone-cold',loss:{icon:'bluetoothoff',title:'Bluetooth is off',text:'Most signals are not heard'}}));
+frame('muted-p',P,'This alert muted',screen({say:'Flock camera ahead, right, 410 feet. Muted for 5 minutes.',alert:{...right,lit:'mute'},speed:'63',words:{...flock,trend:0,c:'mute',silent:'Muted for 5 minutes'},keys:['stop','all','thisoff','menu']}));
+frame('area-p',P,'General area only',screen({say:'Police activity nearby. General area only.',area:1,speed:'41',words:{hero:w=>text('Police activity',206,170,38,{...mid,al:1})+text('nearby',206,212,38,{...mid,al:1}),where:'General area only'}}));
+/* parked */
+const tabs=[['live:off','Drive',1],['map','Map'],['logs','Logs'],['setup','Setup']];
+frame('idle-p',P,'Parked, not listening',screen({say:'Not listening. Bluetooth, Wi-Fi and GPS are on.',sky:{warm:0,cold:1},noline:1,
+ over:p=>HZ.asleep(p)+text('Harkway',24,90,36,{w:700,ls:-.4})+text('Not listening',206,640,26,{...mid,w:500,c:'bone-2'})+text('Bluetooth, Wi-Fi and GPS are on',206,764,19,{...mid,w:500,c:'bone-2'}),keys:tabs,
+ html:`<button class="start" data-touch="Start listening" style="left:46px;top:662px;width:320px;height:72px">${HK.icon('start',{size:34})}<span>Start listening</span></button>`}),'','data-parked');
+frame('night-p',P,'Alert, night',screen({say,alert:right,speed:'63',words:flock}),'night');
+frame('nightcalm-p',P,'Calm, night',screen({...calm,sky:{cold:.5}}),'night');
+frame('lab-p',P,'Sentinel R8: Ka and a patrol radio',screen({say:'R8 detector, Ka, ahead, 34.712 gigahertz. Radar controller ahead, about 300 feet.',alert:{deg:0,sector:1,kind:'r8'},second:{deg:0,sector:1,kind:'patrol',text:'Radar controller, ahead, ~300 ft'},by:668,speed:'55',
+ words:{name:'R8 detector',hero:w=>HZ.band('Ka',46,222,142)+text('34.712',240,184,40,{w:600,c:'sun-text',al:1})+text('GHz',240,222,30,{w:600,c:'sun-text',al:1}),where:'Ahead'},
+ over:p=>text('LAB',24,p.Y+30,20,{w:700,c:'bone-2',ls:2}),
+ html:`<button class="alone" data-touch="Save signals" style="left:101px;top:692px;width:210px;height:66px">${HK.icon('save',{size:38})}<span>Save signals</span></button>`}));
+/* sideways */
+frame('calm-l','915x412','Calm, sideways',screen({...calm,at:'l',say:'Listening. 63 miles per hour. Highway 9 N.',road:'Highway 9 N'}));
+frame('alert-l','915x412','Alert, sideways',screen({say,at:'l',alert:right,speed:'63',words:flock}));
+frame('several-l','640x360','Several, small phone, all sound muted',screen({say:'Radar controller ahead, about 450 feet. Flock camera behind right, 0.2 miles. 3 more. Sound is off.',at:'s',alert:{...ahead,lit:'mute'},second:{deg:140,kind:'camera',lit:'mute',text:'Flock camera, behind right, 0.2 mi'},more:'+3 more',speed:'47',words:{name:'Radar controller',num:'~450',where:'Ahead',c:'mute',silent:'Sound is off'},keys:['stop','alloff','this','menu']}));
+</script>
+<script src="../../kit/kit.js"></script></body></html>

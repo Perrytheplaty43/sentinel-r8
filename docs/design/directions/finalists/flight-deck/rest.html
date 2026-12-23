@@ -1,0 +1,184 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Flight Deck: the rest of the app</title>
+<link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=Roboto:wght@400;500;700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="flight.css"><link rel="stylesheet" href="rest.css">
+<body><script src="../../kit/icons.js"></script><script src="../../kit/streets.js"></script><script src="figures.js"></script><script src="flight.js"></script><script src="facts.js"></script>
+<script>
+/* Every other screen, from the same parts as the driving screen: FD.draw({ scene }) is the world, FD.tabBar the four tabs, FD.plate the sign,
+ * FD.mini the miniature, FD.dist the figures.
+ *   head     sky, ridges and the horizon on top of every page. The page hangs from the horizon: that line is the thread
+ *   tape     the strip on the left is the speed tape again: in Logs it carries the time, in Setup the groups, and the window holds the open one
+ *   amber    only what is heard now. A log row, a remembered camera and a report are never amber
+ *   rows     have a least height, never a fixed one. At font scale 1.5 and more the time stands over the name and words wrap (frames *-200) */
+const { cam, H: NW } = FACTS, v = n => `var(--${n})`, ic = (k, s, c = 'ink', m = 'solid') => `<span class="ic" style="width:${s}px;height:${s}px;color:${v(c)}">${HK.icon(k, { size: s, mode: m })}</span>`, r = n => Math.round(n);
+const at = (x, y, w, h, html, cls = '', st = '') => `<div class="at ${cls}" style="left:${x}px;top:${y}px;${w == null ? '' : `width:${w}px;`}${h == null ? '' : `height:${h}px;`}${st}">${html}</div>`;
+const svg = (w, h, html, vb = `0 0 ${w} ${h}`) => `<svg width="${w}" height="${h}" viewBox="${vb}" aria-hidden="true" style="display:block;overflow:visible">${html}</svg>`;
+const big = `class="fd rest big" style="${[12.5, 16, 17, 17.5, 18, 21, 24, 34, 36].map(q => `--f${String(q).replace('.', '_')}:${FD.grow(q)}px`).join(';')}"`; // the sizes at font scale 2.0, by Android's own curve
+const frame = (id, label, html, { size = '412x915', parked = 1, bars = 1, cls = '', b = 0 } = {}) => document.body.insertAdjacentHTML('beforeend', `<section ${b ? big : `class="fd rest ${cls}"`} data-frame="${id}" data-size="${size}" data-label="${label}"${parked ? ' data-parked' : ''}${bars ? '' : ' data-nobars'}>${html}</section>`);
+const world = (o, heading = NW) => FD.draw({ heading, scene: { W: 412, ...o } });
+const tabs = (active, state = 'off', size) => at(0, 0, 412, 915, svg(412, 915, FD.tabBar({ active, state, size })), 'thru');
+const touch = (html, name, role = 'button', more = '') => html.replace('<div ', `<div data-touch="${name}" role="${role}" ${more}`);
+const HZ = 116; // the horizon of every reading page
+const head = (title, right = '') => at(0, 0, 412, HZ + 1, world({ H: HZ + 1, hz: HZ, yr: 260, cx: 250, slope: .9, hill: .9 })) + `<h1 class="at" data-bg="#0b394f" style="left:18px;top:55px">${title}</h1>` + right + at(0, HZ - 1, 412, 2, '', 'thread');
+// what the shared family does not have, on the same 48 grid with the same line: a wheel for the car, a half lit disc for the display, two arrows apart for sharing, an i for About, a struck camera, a bell with a place
+const line = (d, w = 4.4) => `<g fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</g>`, OWN = {
+  wheel: line('<circle cx="24" cy="24" r="18.500"/><path d="M6.500 21.500C14 18.500 34 18.500 41.500 21.500M24 30V42M19 27.500L8.500 33"/><path d="M29 27.500L39.500 33"/>') + '<circle cx="24" cy="25" r="6" fill="currentColor"/>',
+  half: line('<circle cx="24" cy="24" r="18.500"/>') + '<path d="M24 5.500a18.500 18.500 0 0 1 0 37z" fill="currentColor"/>',
+  share: line('<path d="M14 24L35 12M14 24L35 36"/>') + '<circle cx="36" cy="11" r="7" fill="currentColor"/><circle cx="36" cy="37" r="7" fill="currentColor"/><circle cx="12" cy="24" r="7" fill="currentColor"/>',
+  info: line('<circle cx="24" cy="24" r="18.500"/>') + '<circle cx="24" cy="14.800" r="3.100" fill="currentColor"/><rect x="21.500" y="20.500" width="5" height="14.500" rx="1" fill="currentColor"/>',
+  bt: line('<path d="M12 15L34 33.500L24 43V5L34 14.500L12 33"/>'),
+};
+const own = (k, s, c = 'ink') => `<span class="ic" style="width:${s}px;height:${s}px;color:${v(c)}">${svg(s, s, OWN[k], '0 0 48 48')}</span>`, bell = (s, c = 'ink') => `<span class="ic" style="width:${s}px;height:${s}px">${svg(s, s, FD.bell(0, 0, s, v(c)))}</span>`;
+
+// ------------------------------------------------------------------ Map, while driving. State on top, Sound and "Mute this" as on the driving screen: one stops all sound, the other this alert. A remembered camera has the look "from memory": black plate, white frame, solid white post
+{
+  const k = 1.7, cx = 196, cy = 478, ft = 7.35; // feet per dp at this zoom
+  const P = (d, b) => [cx + Math.sin(b * Math.PI / 180) * d / ft, cy - Math.cos(b * Math.PI / 180) * d / ft], [fx, fy] = P(410, 38).map(r);
+  const map = at(0, 0, 412, 806, `<div style="position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${k})">${HK.streets({ w: 412 / k, h: cy * 2 / k, theme: 'dark', seed: 3 }).replace(/<text(?:(?!<\/text>).)*(Juniper|Old Creek)(?:(?!<\/text>).)*<\/text>/gs, '')}</div>`, 'map');
+  const X = 214, Y = 176, W = 184, H = 190, plate = FD.plate({ x: X, y: Y, w: W, h: H, foot: [fx, fy], post: 11, head: [13, 22] });
+  const n = FD.dist({ num: '410', exact: 1, x: X + 14, y: Y + H - 15, cap: 60, u: 30, c: '#000', bg: '#fba81f', s: 19 });
+  const small = (x, y, kind, w = 58) => FD.plate({ x: x - w / 2, y: y - w - 18, w, h: w - 4, foot: [x, y], tone: 'memory', lw: 3, post: 7, head: [9, 14] }) + FD.icon(kind, x - 21, y - w - 12, 42, v('ink'));
+  const arrow = (s, o = '') => `<path d="M0 ${-25 * s}L${19 * s} ${21 * s}L0 ${11 * s}L${-19 * s} ${21 * s}Z" fill="${v('ink')}" ${o}/>`, halo = 'stroke="#04070a" stroke-width="7" paint-order="stroke" stroke-linejoin="round"';
+  const road = `<path d="M${cx} ${cy - 22}L${fx} ${fy}" stroke="${v('alert')}" stroke-width="6"/>`, dark = (x, y, k2, s) => `<g transform="translate(${x} ${y})"><g stroke="#04070a" stroke-width="6" stroke-linejoin="round" paint-order="stroke">${FD.icon(k2, -s / 2, -s / 2, s, v('ink'))}</g></g>`;
+  const key = (x, y, w, h, name, inner) => `<g data-touch="${name}" role="button" aria-label="${name}"><rect x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="8" fill="#04070a" fill-opacity=".6"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${v('key-low')}" stroke="${v('line')}" stroke-width="1.5"/><path d="M${x + 6} ${y + 1.5}h${w - 12}" stroke="${v('ink-2')}" stroke-opacity=".35"/>${inner}</g>`, w0 = FIG.num('63', { cap: 40, s: 14, gap: 12 });
+  frame('map-p', 'Map, alert', map + at(0, 0, 412, 79, '', 'mapbar') + at(0, 0, 412, 806, svg(412, 806,
+    FD.T('Listening', 14, 67, 25, { w: 700, c: v('on'), bg: '#030506' }) + small(66, 312, 'memory') + dark(88, 598, 'report', 58) + dark(78, 150, 'aircraft', 58) + road + `<g transform="translate(${cx} ${cy})">${arrow(1, halo)}</g>` + plate + FD.T('Flock camera', X + 14, Y + 38, 158 / FD.tw('Flock camera', 1), { w: 700, c: '#000', bg: '#ffc452', alert: 1 }) + FD.icon('camera', X + 14, Y + 51, 50, '#000') + FD.T('Ahead,', X + 78, Y + 73, 23, { w: 700, c: '#000', bg: '#ffc452', alert: 1 }) + FD.T('right', X + 78, Y + 99, 23, { w: 700, c: '#000', bg: '#fbb337', alert: 1 }) + n.svg
+    + key(340, 532, 62, 62, 'Recenter', `<g transform="translate(371 563)"><circle r="20.500" fill="none" stroke="${v('ink')}" stroke-width="3"/><g transform="translate(0 1)">${arrow(.5)}</g></g>`)
+    + key(340, 612, 62, 62, 'Layers', `<g transform="translate(371 643)" fill="none" stroke="${v('ink')}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M0 -17L19 -7L0 3L-19 -7Z"/><path d="M-19 1L0 11L19 1M-19 9L0 19L19 9"/></g>`)
+    + key(204, 694, 76, 80, 'Sound', FD.icon('sound', 223, 700, 38, v('ink-2')) + FD.T('Sound', 242, 760, 19, { a: 'middle', c: v('ink-2'), bg: '#0b0f12' }))
+    + key(302, 694, 100, 80, 'Mute this', FD.bell(333, 700, 38, v('alert')) + FD.T('Mute this', 352, 760, 19, { a: 'middle', c: v('alert'), bg: '#0b0f12' }))
+    + `<g aria-label="63 miles an hour"><rect x="10" y="694" width="84" height="80" rx="2" fill="#000" stroke="#000" stroke-width="8"/><rect x="10" y="694" width="84" height="80" fill="#000" stroke="${v('ink')}" stroke-width="2.5"/><g transform="translate(${52 - w0.w / 2} 703)" color="${v('ink')}">${w0.svg}</g>${FD.T('mph', 52, 766, 19, { a: 'middle', bg: '#000000' })}</g>`), '', 'color:var(--ink)')
+    + at(0, 783, 412, 22, '<span data-credit>© Stadia Maps &nbsp;© OpenMapTiles &nbsp;© OpenStreetMap</span>', 'credit') + tabs(1, 'right', 19), { parked: 0 });
+}
+
+// ------------------------------------------------------------------ Logs
+const views = (on, b) => at(0, HZ + 1, 412, null, ['Sightings', 'Trips', 'Muted places'].map((t, i) => `<div class="view${i === on ? ' on' : ''}" data-touch="${t}" role="tab"><span>${t}</span></div>`).join(''), 'views');
+function logs(id, label, rows, b) {
+  const top = HZ + (b ? 77 : 53); let html = '', first = true;
+  for (const q of rows) {
+    if (q[0] === 'drive') { // the drive is the thread itself: its length is the time, each sign stands where it was heard
+      const L = b ? 20 : 92, R = 394, px = m => L + (R - L) * m / q[4], today = first ? '<b class="today">Today</b>' : ''; first = false;
+      html += `<div class="drive"><div class="dh">${b ? '' : today}<b>${q[1]}</b><span>${q[2]}</span></div>${svg(412, 34, `<path d="M${L} 25H${R}M${R} 20v10" stroke="${v('horizon')}" stroke-width="2"/>` + q[3].map(m => `<path d="M${px(m) - 7} 6h14v9h-5.500v10h-3v-10h-5.500z" fill="${v('ink-2')}"/>`).join('') + `<circle cx="${L}" cy="25" r="3.500" fill="${v('horizon')}"/>`)}</div>`; continue; }
+    const [t, k, name, sub, m, weak] = q; // rows are history: the miniature in white and grey, never amber
+    html += `<div class="row" data-touch="${name}, ${t}" role="button">${b ? '' : `<span class="time">${t}</span>`}${ic(k, b ? 44 : 36, 'ink-2', weak ? 'outline' : 'solid')}<span class="tx">${b ? `<u>${t} PM</u>` : ''}<b>${name}</b><i>${sub}</i></span><span class="mini" style="--alert:${v('ink')};--horizon:${v('ink-2')};--ink-2:var(--line)">${svg(44, 35.2, FD.mini(m), '0 0 40 32')}</span></div>`;
+  }
+  const ex = b ? at(340, 54, 56, 52, ic('save', 30, 'ink'), 'key', 'z-index:2') : at(298, 56, 98, 48, `${ic('save', 26, 'ink')}<span data-bg="#1a2227">Export</span>`, 'key', 'z-index:2');
+  frame(id, label, head('Logs', touch(ex, 'Export')) + (b ? '' : at(0, top, 72, 805 - top, '', 'tape')) + views(0) + at(0, top, 412, 805 - top, html, 'scroll') + tabs(2, 'off', b ? 26 : 16), { b });
+}
+const E = [
+  ['drive', '5:12 to 5:42 PM', '14 mi, 4 alerts', [8, 14, 21, 29], 30],
+  ['5:41', 'camera', 'Flock camera', 'Ahead, right, 410 ft', 'right'],
+  ['5:33', 'patrol', 'Radar controller', 'Direction unknown', 'unknown'],
+  ['5:26', 'patrol', 'Radar controller', 'Beside you, about 150 ft', 'beside'],
+  ['5:20', 'camera', 'Possible Flock battery', 'Behind, about 800 ft', 'behind', 1],
+  ['drive', '8:03 to 8:29 AM', '11 mi, 3 alerts', [6, 12, 22], 26],
+  ['8:25', 'memory', 'Plate camera', 'From memory, ahead, left', 'left'], // known from before, not heard: the pin with the clock, and the words
+  ['8:15', 'patrol', 'Radar controller', 'Ahead, about 450 ft', 'ahead'],
+  ['8:09', 'camera', 'Flock camera', 'Ahead, right, 1,000 ft', 'right'],
+];
+logs('logs-p', 'Logs', E);
+
+// ------------------------------------------------------------------ Setup. One tick for each group, and the window of the tape holds the open one
+const sw = on => `<span class="sw${on ? ' on' : ''}"><b>${on ? 'On' : 'Off'}</b><i></i></span>`;
+function setup(id, label, groups, { lab, b } = {}) {
+  let html = ''; const cell = (g, s, c) => g === 'bell' ? bell(s, c) : OWN[g] ? own(g, s, c) : ic(g, s, c);
+  for (const [name, sum, icon] of groups) {
+    if (name === 'Display') { html += `<div class="grp isopen"><span class="tc"><span class="win">${svg(82, 66, `<path d="M1.250 1.250H71V24L80 33L71 42V64.750H1.250Z" fill="#000" stroke="#000" stroke-width="7"/><path d="M1.250 1.250H71V24L80 33L71 42V64.750H1.250Z" fill="#000" stroke="${v('ink')}" stroke-width="2.500"/><svg x="14" y="11" width="44" height="44" viewBox="0 0 48 48" color="${v('ink')}">${OWN.half}</svg>`)}</span></span><b class="open" data-touch="Display" role="button" aria-expanded="true">Display</b></div>`
+      + [['Night colors', 0], ['Keep screen on', 1], ['Reduce motion', 0]].map(([t, on]) => `<div class="opt" data-touch="${t}" role="switch" aria-checked="${!!on}"><span>${t}</span>${sw(on)}</div>`).join(''); continue; }
+    html += `<div class="grp" data-touch="${name}" role="button" aria-expanded="false"><span class="tc tick">${cell(icon, b ? 40 : 34, 'ink-2')}</span><span class="tx"><b>${name}</b><i>${sum}</i></span>${svg(14, 9, `<path d="M1.500 1.500L7 7L12.500 1.500" fill="none" stroke="${v('ink-2')}" stroke-width="2"/>`)}</div>`; }
+  frame(id, label, head('Setup', lab ? at(336, 64, 60, 30, '<span data-bg="#06141c">LAB</span>', 'lab') : '') + at(0, HZ + 1, 72, 804 - HZ, '', 'tape') + at(0, HZ + 1, 412, 804 - HZ, html, 'scroll groups') + tabs(3, 'off', b ? 26 : 16), { b });
+}
+const G = [['Alerts', 'All but driver reports', 'bell'], ['Voice and sound', 'Voice and tones', 'sound'], ['Detection', 'Bluetooth and Wi-Fi', 'bt'], ['Display', '', 'half'], ['Car', 'Not set', 'wheel'], ['Sharing', 'Aircraft on, driver reports off', 'share'], ['About & Privacy', 'Policy, licenses, delete data', 'info']];
+setup('setup-p', 'Setup', G);
+setup('setup-lab-p', 'Setup, Sentinel R8', [['Alerts', 'All kinds on', 'bell'], ...G.slice(1, 3), ['R8 detector', 'Connected', 'r8'], ['Custom rules', '3 rules', 'custom'], ...G.slice(3, 5), ['Sharing', 'Aircraft and driver reports on', 'share'], G[6]], { lab: 1 });
+
+// ------------------------------------------------------------------ First run, page 1. The words are the app's own (FirstRunScreen.kt), all of them. The picture: a quiet road and the one thing this app does
+const S1 = [['Drive first', 'Set it up while parked. Let it speak, and keep your eyes on the road.'], ['Obey the law', 'Follow every traffic law and speed limit. Rules about driving aids differ from place to place, so check yours. Never use this app to find, follow or get in the way of police officers.'], ['It will be wrong sometimes', 'It misses vehicles that give off no signal, and it can mistake a bus, tow truck or business for a patrol car. No alert does not mean no police.']];
+function sceneSign(o, { x, y, w, h, fx, fy }) { // the amber sign of the driving screen in a reading page: plate, post, point, and the edge of the road lit from the point to you
+  const e = yy => o.cx + o.slope * (yy - o.hz), band = (a, b2, wd) => `M${r(e(a))} ${a}L${e(a) + wd * .3} ${a}L${e(b2) + wd * .5} ${b2}H${e(b2) - wd * .5}Z`; let s = '';
+  for (let n = 5; n > 0; n--) s += `<path d="${band(fy, o.H, 9 + n * 9)}" fill="${v('alert')}" fill-opacity=".07"/>`;
+  return s + `<path d="${band(fy, o.H, 9)}" fill="${v('alert')}"/>` + FD.plate({ x, y, w, h, foot: [fx, fy], post: 11, head: [14, 26], inset: 5 }) + FD.icon('camera', x + w / 2 - h * .36, y + h * .14, r(h * .72), '#000');
+}
+function first(id, label, b) {
+  const H = b ? 262 : 352, o = { H, hz: b ? 176 : 206, yr: H + 60, cx: 176, slope: .74, hill: b ? .8 : 1.2 }, pic = world({ ...o, over: b ? '' : sceneSign(o, { x: 236, y: 106, w: 116, h: 84, fx: 290, fy: 274 }) }, 60);
+  frame(id, label, at(0, 0, 412, H, pic) + `<h1 class="at big" data-bg="#052334" style="left:20px;top:46px;width:372px">Welcome to Harkway</h1>` + at(20, H + 12, 372, 820 - H - 12, `<p>Harkway helps you stay aware of traffic enforcement while you drive. It listens for radio signals given off by patrol-car equipment and license-plate cameras, and can add police aircraft and crowd reports.</p>` + ((b ? S1.slice(0, 1) : S1).map(([a, t]) => `<h2>${a}</h2><p class="s">${t}</p>`).join('')), 'read')
+    + (b ? at(0, 812, 412, 103, '', 'dock') : '') + touch(at(20, b ? 822 : 832, 372, b ? 66 : 56, '<span data-bg="#123546">I UNDERSTAND</span>', 'go'), 'I UNDERSTAND'), { b });
+}
+first('first-p', 'First run');
+
+// ------------------------------------------------------------------ The sheet behind an alert, parked. The horizon is its upper edge: the sign stands on it
+{
+  // the signal as the app keeps it: the strongest value of each slice of time since it was first heard. No bar where nothing was heard. It stands on the same line as the sign and grows to where you are now
+  const n = 25, gap = [2, 3, 6], bars = Array.from({ length: n }, (_, i) => { const u = i / (n - 1), h = r(8 + 96 * u ** 1.55 * (1 - .13 * Math.abs(Math.sin(i * 2.3)) - .1 * Math.abs(Math.sin(i * .83))) + 5 * Math.abs(Math.sin(i * 1.7))); return gap.includes(i) ? '' : `<rect x="${1 + i * 15}" y="${112 - h}" width="10.500" height="${h}"/>`; }).join('');
+  const graph = svg(372, 122, `<defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="112" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${v('alert-top')}"/><stop offset="1" stop-color="${v('alert-low')}"/></linearGradient></defs><g fill="url(#sg)">${bars}</g><path d="M0 113H372" stroke="${v('horizon')}" stroke-width="2"/><path d="M1 113v9" stroke="${v('ink-2')}" stroke-width="2"/>`);
+  const sure = [0, 1, 2].map(i => `<rect x="${i * 30}" y="10" width="26" height="14" fill="${v('alert')}"/>`).join('');
+  const fact = (l, val, pic) => `<div class="fact"><span>${l}</span>${pic ? svg(88, 34, pic) : ''}<b>${val}</b></div>`;
+  const struck = svg(38, 38, `<mask id="nc" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48"><rect width="48" height="48" fill="#fff"/><path d="M2 46L46 2" stroke="#000" stroke-width="11"/></mask><g mask="url(#nc)">${HK.glyph('camera', 'solid24')}</g><path d="M3.500 44.500L44.500 3.500" stroke="currentColor" stroke-width="4.200" stroke-linecap="round"/>`, '0 0 48 48'), pin = svg(38, 38, `<path d="M24 2.500a18 18 0 0 1 18 18c0 11.500-18 25-18 25S6 32 6 20.500a18 18 0 0 1 18-18z" fill="none" stroke="currentColor" stroke-width="3.800" stroke-linejoin="round"/>${FD.bell(12.6, 7.5, 25, v('ink'))}`, '0 0 48 48');
+  const act = (x, g, t) => touch(at(x, 802, 182, 74, `<span class="ic">${g}</span><span data-bg="#1a2227">${t}</span>`, 'key tall'), t);
+  frame('detail-p', 'Alert detail', at(0, 0, 412, 323, FD.draw({ sheet: 1, heading: NW, alert: { ...cam, trend: undefined } })) + at(0, 321, 412, 2, '', 'thread') + at(0, 323, 412, 592, '', 'sheet') + touch(at(182, 324, 48, 48, svg(28, 12, `<path d="M2 2L14 9L26 2" fill="none" stroke="${v('ink')}" stroke-width="3"/>`), 'close'), 'Close', 'button', 'aria-label="Close" ')
+    + at(20, 372, 372, null, '<div class="sig"><span>Signal</span><b>Strong</b></div>' + graph + '<div class="sig low"><span>First heard</span><b>5:41:12 PM</b></div>' + fact('How sure', 'High', sure) + '<p class="what">A license-plate camera. It gives off radio signals that Harkway can hear.</p>') + act(20, pin, 'Mute this place') + act(210, struck, 'Not a camera'));
+}
+
+// ------------------------------------------------------------------ Logs with nothing in it yet
+function empty(id, label, b) {
+  const H = b ? 430 : 560, hz = b ? 300 : 372, x = 312, y = b ? 374 : 456, u = b ? .76 : 1, sign = `<path d="M${x - 78} ${y - 226 * u}H${x + 78}V${y - 112 * u}H${x + 6.5}V${y - 27}H${x + 16}L${x} ${y}L${x - 16} ${y - 27}H${x - 6.5}V${y - 112 * u}H${x - 78}Z" fill="${v('plate')}" fill-opacity=".5" stroke="${v('ink')}" stroke-width="2.500" stroke-dasharray="8 6" stroke-linejoin="round"/>`;
+  frame(id, label, at(0, 0, 412, H, world({ H, hz, yr: H + 60, cx: 176, slope: .62, hill: b ? 1 : 1.5, over: sign }, 95), 'crop') + `<h1 class="at" data-bg="#052334" style="left:18px;top:55px">Logs</h1>` + views(0).replace('at views', 'at views sky').replace(/<span>/g, '<span data-bg="#082c40">') + at(20, H + 14, 372, null, `<h2 class="lead">No sightings logged yet</h2><p class="s">Cameras, patrol radios and reports from your drives are kept here, with time and place.</p>`, 'read') + touch(at(20, b ? 722 : 724, 372, b ? 70 : 62, `${ic('start', 30, 'on')}<span data-bg="#123546">Start</span>`, 'go'), 'Start') + tabs(2, 'off', b ? 26 : 16), { b });
+}
+empty('empty-p', 'Logs, nothing yet');
+
+// ------------------------------------------------------------------ The floating window, over another app. Calm it is small. With an alert: the direction as a picture, the distance, the name, and one key that always mutes this alert
+{
+  /* The words stand in one order: distance, place, name, "From memory". The looks are those of the sign: amber = heard now, white frame = from memory, grey frame = muted, broken grey frame = only possible. Width and height follow the content, never the other way round: no word under 19, no number under 28 (cap height), nothing under the key */
+  const K = 72, k = '#000', PX = 60, box = (w, h, inner) => svg(w, h, `<rect x="-2" y="-2" width="${w + 4}" height="${h + 4}" rx="8" fill="#04070a"/>` + inner), glass = (w, h, c, lw = 2.5, dash) => `<rect x="${lw / 2}" y="${lw / 2}" width="${w - lw}" height="${h - lw}" rx="5" fill="${v('plate')}" stroke="${c}" stroke-width="${lw}"${dash ? ' stroke-dasharray="9 6"' : ''}/>`; let am = 0;
+  const amber = (w, h) => { const id = 'mam' + ++am; return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${v('alert-top')}"/><stop offset="1" stop-color="${v('alert-low')}"/></linearGradient></defs><rect width="${w}" height="${h}" rx="6" fill="url(#${id})"/>`; };
+  const key = (D, W, H, m, c) => { const top = (H - 76) / 2, mid = D + K / 2; return `<g data-touch="${m ? 'Muted' : 'Mute this'}" role="button" aria-label="${m ? 'This alert is muted. Sound it again' : 'Mute this alert'}"><rect x="${D}" width="${K}" height="${H}" fill="transparent"/>` + (m ? `<path d="M${D} 2.500H${W - 6}a3.500 3.500 0 0 1 3.500 3.500V10H${D}Z" fill="${v('ink')}"/><path d="M${D} 10V${H - 3}" stroke="${v('line')}" stroke-width="1.500"/>` + FD.icon('muteone', mid - 17, top + 14, 34, v('ink')) + FD.T('Muted', mid, top + 67, 19, { a: 'middle', c: v('ink'), bg: '#04070a' })
+    : `<path d="M${D} 9V${H - 9}" stroke="${c === k ? v('alert-frame') : v('ink-2')}" stroke-width="1.500"/>` + FD.bell(mid - 15, top, 30, c) + ['Mute', 'this'].map((t, i) => FD.T(t, mid, top + 48 + i * 21, 19, { a: 'middle', c, bg: c === k ? '#fbad28' : '#04070a' })).join('')) + '</g>'; };
+  const win = (a, muted) => { const q = a.b != null ? { ...a, ...FD.place(a.b) } : a, mem = a.kind === 'memory', weak = a.level === 'faint', un = q.where === 'unknown' || !q.whereText, C = muted || mem || weak ? v('ink') : k, bg = C === k ? '#fbad28' : '#04070a', full = [a.name2, a.name].filter(Boolean).join(' '), pw = q.whereText ? FD.tw(q.whereText, 19) : 0, wideN = c => FD.dist({ num: q.num ?? '', unit: q.unit, exact: q.exact, x: 0, y: 0, cap: c, u: 20, s: 18 }).w;
+    let cap = 36; const col = 120; if (!un) while (cap > 28 && wideN(cap) > col) cap -= .5; const D = Math.ceil(PX + 9 + Math.max(col, un ? 0 : wideN(cap)) + 8), W = D + K, inCol = pw <= D - PX - 17, ls = FD.tw(full, 20) <= D - 20 ? [full] : FD.two(full), t = (s, x, y, z, e) => FD.T(s, x, y, z, { c: C, bg, ...e }); let y = 47, o = '';
+    if (un) { o += t('Direction', PX + 9, 30, 20) + t('unknown', PX + 9, 53, 20); y = 60; } else { o += FD.dist({ num: q.num, unit: q.unit, exact: q.exact, x: PX + 9, y, cap, u: 20, c: C, bg, s: 18 }).svg; y += 24; o += t(q.whereText, inCol ? PX + 9 : 11, y, 19); }
+    ls.forEach((s, i) => { y += i ? 22 : 25; o += t(s, 11, y, 20, { w: 700 }); }); if (mem) { y += 23; o += t('From memory', 11, y, 19); } const H = Math.max(96, y + 11);
+    return box(W, H, (C === k ? amber(W, H) : glass(W, H, muted || weak ? v('ink-2') : v('ink'), muted || weak ? 2.5 : 4, weak)) + `<svg x="9" y="12" width="50" height="40" viewBox="0 0 40 32" color="${muted || weak ? v('ink-2') : C}">${FD.mini(FD.stateOf(q), { mono: true })}</svg>` + o + key(D, W, H, muted, C)); };
+  const calm = box(168, 54, glass(168, 54, v('line'), 2) + `<svg x="12" y="13" width="42" height="28" viewBox="0 7 40 25">${FD.mini('calm')}</svg>` + FD.T('Listening', 64, 34, 20, { w: 700, c: v('on'), bg: '#04070a' }));
+  const { patrol, unknown, beside, withYou, memory, air, faint } = FACTS, near = (a, b, e) => ({ ...a, b, exact: true, whereText: undefined, ...e }), alert = win(cam), un = win(unknown), mu = win(cam, 1);
+  const cell = (x, y, seed, f) => at(x, y, 450, 210, `<div style="position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(1.5)" class="map">${HK.streets({ w: 302, h: 142, theme: 'light', seed })}</div>` + at(0, 0, 450, 210, svg(450, 210, `<path d="M330 212V150C330 118 338 96 352 74L398 -6" stroke="#3f7fd6" stroke-width="10" fill="none"/><path d="M330 134L345 170L330 162L315 170Z" fill="#2b63b5" stroke="#fff" stroke-width="4" paint-order="stroke" stroke-linejoin="round"/>`)) + at(24, 28, 280, 130, f, 'float'), 'phone');
+  frame('mini', 'Floating window over another map', cell(0, 0, 3, calm) + cell(450, 0, 4, alert) + cell(0, 210, 5, un) + cell(450, 210, 3, mu), { size: '900x420', bars: 0 });
+  // proof: every direction, the longest numbers, the longest names
+  const all = [cam, near(cam, -38, { num: '1000' }), { ...FACTS.ahead, num: '1000' }, near(cam, 142, { num: '0.2', unit: 'mi' }), beside, withYou, memory, air, { ...faint, whereText: 'Behind' }, near({ ...cam, name: 'Mobile speed camera' }, 90, { num: '200' }), unknown, FACTS.at(patrol, 'ahead', { num: '300–900', dist: 500, exact: true })];
+  frame('mini-all', 'Floating window: directions, long numbers, long names', at(0, 0, 960, 600, '', 'paper') + all.map((a, i) => at(16 + (i % 3) * 312, 20 + (i / 3 | 0) * 146, 310, 130, win(a), 'float')).join(''), { size: '960x600', bars: 0, parked: 0 });
+}
+
+// ------------------------------------------------------------------ Home-screen widget and notification. Roboto only; the miniature is a picture. Their distance goes in steps (1 mi, half a mile, 1,000 ft, 500 ft, 200 ft), so that nothing ticks every second, and the chip and the card say the same step. "Turn sound off" is the Sound key of the driving screen: it stops all sound, not one alert
+let ti = 0; const tile = (m, w, h = r(w * .8)) => { const id = 'ti' + ++ti, side = m === 'right' || m === 'left', hz = { calm: 8.5, off: 8.5, right: 9.5, left: 9.5, ahead: 12 }[m] ?? 14.5; return `<svg class="tile" width="${w}" height="${h}" viewBox="-3 ${side ? -3 : -6} 46 ${46 * h / w}" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${v('sky-top')}"/><stop offset="1" stop-color="${v(m === 'off' ? 'sky-low' : 'sky-air')}"/></linearGradient></defs><rect x="-3" y="-6" width="46" height="52" fill="${v('panel-low')}"/><rect x="-3" y="-6" width="46" height="${hz + 6}" fill="url(#${id})"/><path d="${m === 'left' ? '' : `M-3 ${hz}h4v${side ? 2.8 : 3}h-4z`}${m === 'right' ? '' : `M39 ${hz}h4v${side ? 2.8 : 3}h-4z`}" fill="${v(m === 'off' ? 'ink-2' : 'horizon')}"/>${FD.mini(m)}</svg>`; };
+{
+  const wd = (w, kind, nm = 'Flock camera') => { const al = kind === 'alert', off = kind === 'off', m = { calm: 'calm', alert: 'right', off: 'off' }[kind], c = al ? '#000' : kind === 'calm' ? v('on') : v('ink'), c2 = al ? '#000' : v('ink-2'), bg = al ? ' data-bg="#fba81f"' : ' data-bg="#1a2227"', b = (t, cls = '') => `<b${bg} class="${cls}" style="color:${c}">${t}</b>`, i = t => `<i${bg} style="color:${c2}">${t}</i>`;
+    const btn = off || w === 340 ? `<span class="wb"${al ? ' data-bg="#fba81f"' : ''} data-touch="${off ? 'START' : 'STOP'}">${off ? 'START' : 'STOP'}</span>` : '';
+    if (off && w === 130) return `<div class="wd off w130 whole" style="width:130px" data-touch="START">${i('Not listening')}<b class="st">START</b></div>`;
+    // an alert reads the same at every width: name, distance, place. The picture leaves before a word does: at 130 always, at 180 when the name is long
+    const long = nm.length > 14, pic = al ? w === 340 || w === 180 && !long : w !== 180 || !off, body = al ? b(nm, 'nm' + (long && w === 130 ? ' wrap' : '')) + b('under 500 ft', 'n') + (long && w === 130 ? '' : i('Ahead, right')) : w === 340 ? (off ? b('Not listening') + i('Tap START to listen') : b('Listening') + i('Bluetooth and Wi-Fi')) : w === 180 ? (off ? b('Not<br>listening', 's') : b('Listening')) : b('Listening', 's');
+    return `<div class="wd ${kind} w${w}" style="width:${w}px">${pic ? tile(m, w === 130 ? 44 : w === 180 ? 48 : 52, w === 130 ? 40 : w === 180 ? 43 : 46) : ''}<div class="wt">${body}</div>${btn}</div>`; };
+  frame('widget', 'Home-screen widget', at(0, 0, 900, 420, '', 'wall') + [['calm'], ['alert'], ['alert', 'Mobile speed camera'], ['off']].map(([k, n], i) => at(70, 22 + i * 100, 760, 76, wd(130, k, n) + wd(180, k, n) + wd(340, k, n), 'wrow')).join(''), { size: '900x420', bars: 0 });
+}
+{
+  const g = s => svg(s, s, FD.glyph24(), '0 0 24 24'), sb = chip => `<div class="sb"><span>5:42</span>${chip ? `<span class="chip">${g(16)}&lt;500 ft</span>` : `<span class="sbi">${g(18)}</span>`}<span class="sp"></span>${svg(46, 14, '<path d="M12 0v14H0z" fill="currentColor"/><path d="M20 2h18a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H20a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM41 5h2v4h-2z" fill="currentColor"/>')}</div>`;
+  const nt = (app, title, sub, live, pic) => `<div class="nt${live ? ' live' : ''}"><div class="nh"><span class="ng">${g(17)}</span><span>${app} · now</span></div><div class="nb"><div><b>${title}</b><i>${sub}</i></div><span class="np">${pic}</span></div><div class="na"><span data-touch="Turn sound off">Turn sound off</span><span data-touch="Stop">Stop</span></div></div>`;
+  const calm = ['Listening', 'Bluetooth, Wi-Fi and GPS are on', 0, tile('calm', 62, 56)], alert = ['Flock camera', 'Ahead, right · under 500 ft', 1, tile('right', 62, 56)];
+  const col = (x, html) => at(x, 0, 396, 420, html, 'shade');
+  frame('notif', 'Notification', at(0, 0, 900, 420, '', 'wall') + col(36, sb(0) + nt('Harkway', ...calm) + nt('Harkway', ...alert)) + col(468, sb(1) + nt('Sentinel R8', ...alert) + nt('Sentinel R8', ...calm)), { size: '900x420', bars: 0 });
+}
+
+// ------------------------------------------------------------------ The icon
+{
+  const I = (s, rad, o = {}, bg = '') => `<svg width="${s}" height="${s}" viewBox="18 18 72 72" style="border-radius:${rad};display:block;${bg}">${FD.icon108(o)}</svg>`;
+  const set = (x, y, dark) => at(x, y, 216, 104, [I(48, '50%'), I(48, '13px'), I(48, '50%', { lab: 1 })].join(''), 'lp ' + (dark ? 'd' : 'l'));
+  const themed = (x, y, bg, fg) => at(x, y, 124, 104, I(56, '50%', { mono: 1 }, `background:${bg};color:${fg}`), 'lp', `background:${bg === '#cfe6ef' ? '#f4f6f7' : '#1a1c1e'}`);
+  frame('icon', 'Icon', at(28, 28, 226, 226, I(226, '52px')) + at(272, 28, 226, 226, I(226, '50%')) + at(28, 272, 120, 120, I(120, '28px', { lab: 1 })) + at(172, 290, null, 88, svg(326, 88, `<path d="M0 71H326" stroke="${v('horizon')}" stroke-width="2.500"/><g stroke="#0b1217" stroke-width="9" stroke-linejoin="round" paint-order="stroke">` + FD.T('Harkway', -3, 60, 76, { w: 700, bg: '#0b1217' }) + '</g>'), 'wm')
+    + set(522, 28, 1) + set(522, 150, 0) + themed(748, 28, '#1f3b47', '#bfe6f3') + themed(748, 150, '#cfe6ef', '#0d3442') + at(522, 272, 350, 120, `<span>${svg(24, 24, FD.glyph24())}</span><span>${svg(72, 72, FD.glyph24(), '0 0 24 24')}</span><span class="r">${svg(24, 24, FD.glyph24())}</span><span class="r">${svg(72, 72, FD.glyph24(), '0 0 24 24')}</span>`, 'gl'), { size: '900x420', bars: 0, cls: 'iconpage' });
+}
+
+// ------------------------------------------------------------------ Font scale 2.0: the alert, then the pages people read. They scroll; what does not fit lies below the fold
+document.body.insertAdjacentHTML('beforeend', `<section class="fd" data-frame="f200-p" data-size="412x915" data-label="Alert, font size 200%">${FD.draw({ speed: 63, heading: NW, alert: cam, big: 1 })}</section>`);
+logs('logs200-p', 'Logs, font size 200%', E.slice(0, 4), 1);
+setup('setup200-p', 'Setup, font size 200%', G.slice(2, 6), { b: 1 });
+first('first200-p', 'First run, font size 200%', 1);
+empty('empty200-p', 'Logs, nothing yet, font size 200%', 1);
+</script>
+<script src="../../kit/kit.js"></script></body></html>

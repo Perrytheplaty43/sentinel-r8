@@ -1,0 +1,71 @@
+/* FLIGHT DECK tokens. One table for every page of this finalist (drive, more, truth, pairs*, wake, rest).
+ * The other screens are made of the same parts (rest.html, layout in rest.css):
+ *   the thread    one 2 px line in --horizon: horizon, top edge of the tab bar, line of a drive in Logs, base of the signal graph
+ *   the state     FD.mini('off' | 'calm' | 'ahead' | 'left' | 'right' | 'beside' | 'behind' | 'behindleft' | 'behindright' | 'unknown' | 'deaf', { mono }) in a 40 x 32 viewBox
+ *   the world     FD.draw({ scene: { W, H, hz, yr, cx, slope, hill } }): only sky, ridges, land and road, for the head of a page
+ *   a sign        FD.plate({ x, y, w, h, foot, tone }) and FD.dist({ num, cap }) on the map and in the floating window
+ *   the icon      FD.icon108({ lab, mono }) in a 108 x 108 viewBox, FD.glyph24() in 24 x 24. icon.svg and icon-lab.svg are written from it
+ *   panels        --console for the screen, --key-top to --key-low for a key, --line at 1 px for its edge. No shadows, no blur, no cards
+ *   an alert      amber means "heard now". A remembered camera, a report or a log row is white or grey
+ * Put class "fd" on a frame for the default colors, "fd night" for the night setting. tokens.json lists the same values with their use. */
+.fd {
+  /* the world: sky over ground. Gradients are static, two rectangles */
+  --sky-top: #030d15;      /* top of the screen */
+  --sky-mid: #052334;      /* half way down */
+  --sky-low: #0b394f;      /* shortly above the horizon */
+  --sky-rim: #17546d;      /* close to the horizon */
+  --sky-air: #27708c;      /* on the horizon, behind the hills: the brightest large tone */
+  --ridge-far: #1a526b;  --ridge-mid: #103a4e;  --ridge-near: #0a2734; /* three ridges, far to near */
+  --sky-glow: #7fcbe4;     /* the light at the end of the road, at --sky-glow-a */
+  --sky-glow-a: .31;
+  --ground-top: #4b351f;   /* earth at the horizon */
+  --ground-mid: #302010;
+  --ground-low: #140d07;   /* earth beside you */
+  --mesh: #c79a63;         /* the lines of the land, at 30 percent and less */
+  --road-sheen: #1b3441;   /* the far end of the road takes a little of the sky */
+  --road-top: #0b0f12;     /* road surface */
+  --road-low: #12171b;
+  --lane: #4a565e;         /* lane marks and painted edge, scenery only */
+  --horizon: #b9e4f2;      /* THE THREAD: the 2 px line where sky and ground meet */
+  --light: #e6f3f9;        /* the two edges of the road */
+  --light-off: #6a7982;    /* the edges when the app does not hear everything: broken line */
+
+  /* you */
+  --ink: #f3f8fa;          /* names, speed, own mark */
+  --ink-2: #aebdc6;        /* units, keys, resting cells, tape figures, the second alert */
+  --line: #55646e;         /* hairlines and key edges */
+  --tape: #080e13;         /* the two tapes: opaque, nothing shines through */
+  --tape-top: #04070a;
+  --panel-top: #0b1217;    /* the panel under your own line */
+  --panel-low: #05080a;
+  --dial: #121d24;         /* the heading dial, one tone above the panel */
+  --window: #000000;       /* inside of the speed window */
+  --plate: #04070a;        /* inside of an open sign */
+  --glass: #04070a;
+  --key-top: #1a2227;      /* a key cap, lit from above */
+  --key-low: #0b0f12;
+  --console: #030506;
+
+  /* states */
+  --on: #9edcf0;           /* cyan: the app works, a switch is on, the Start key. Nothing else is cyan */
+  --start-top: #123546; --start-low: #06141c; /* glass of the start key */
+  --alert-top: #ffc452;    /* amber: something is heard. Nothing else is ever amber */
+  --alert-low: #fba81f;
+  --alert-rim: #ffe3a6;    /* one lit hairline on the top edge of the sign */
+  --alert-frame: #c47a0a;  /* the inset line of the sign */
+  --alert-heat: #ffe08c;   /* the first 400 ms: brighter, never paler */
+  --alert: #ffb52e;        /* amber for lines, lights and text on dark */
+  --on-alert: #000000;
+  --lost: #f3f8fa;         /* not hearing: white, broken, hatched. Never amber, never cyan */
+}
+.fd.night {
+  --sky-top: #000000; --sky-mid: #020c12; --sky-low: #061d28; --sky-rim: #0b2f3f; --sky-air: #174556; --ridge-far: #0c2f3f; --ridge-mid: #071e29; --ridge-near: #030f15; --sky-glow: #3c7f95; --sky-glow-a: .22;
+  --ground-top: #21160b; --ground-mid: #120c06; --ground-low: #070402; --mesh: #6d5233; --road-sheen: #0a161c; --road-top: #040506; --road-low: #080a0c; --lane: #242b30;
+  --horizon: #5f8796; --light: #8fa0a8; --light-off: #3a444a;
+  --ink: #bcc6ca; --ink-2: #9aa6ac; --line: #37424a; --tape: #030506; --tape-top: #000000; --panel-top: #04070a; --panel-low: #000000; --dial: #070c10; --plate: #000000; --glass: #000000;
+  --key-top: #0a0d0f; --key-low: #050708; --console: #000000;
+  --on: #7fb0bf; --start-top: #0a1d26; --start-low: #030a0e; --alert-top: #d8912e; --alert-low: #cc8320; --alert-rim: #cc8320; --alert-frame: #8a5a16; --alert-heat: #f0b050; --alert: #d8912e; --lost: #bcc6ca;
+  --kit-sb: #7f8b91; --kit-nav: #5c666b;
+}
+.fd svg text { font-family: B612, sans-serif; }
+.fd > svg { display: block; position: absolute; inset: 0; }

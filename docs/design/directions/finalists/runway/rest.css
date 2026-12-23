@@ -1,0 +1,34 @@
+/* RUNWAY, reading pages: Map, Logs, Setup, first run, sheet, small surfaces. Colours only from runway.css.
+ * One light: the horizon at the top of every page. One thread: the edge row of the road runs down the left margin, a lamp stands at every entry.
+ * Body 16 px, second line 15 px, targets 48 px or more, hairlines instead of cards. */
+.pg { position: absolute; inset: 0; font: 500 16px/22px Overpass, sans-serif; color: var(--rw-text); font-feature-settings: "tnum"; }
+.pg svg { display: block; position: absolute; }
+.pg .full { left: 0; top: 0; }
+.pg .t1 { position: absolute; margin: 0; font-weight: 800; font-size: 34px; line-height: 38px; letter-spacing: -.2px; white-space: nowrap; }
+.pg .a, .pg .b, .pg .c { position: absolute; }
+.pg .a { font-weight: 700; font-size: 18px; line-height: 22px; white-space: nowrap; color: var(--rw-text); }
+.pg .b { font-weight: 500; font-size: 15px; line-height: 20px; white-space: nowrap; color: var(--rw-text-2); }
+.pg .c { font-weight: 500; font-size: 17px; line-height: 22px; white-space: nowrap; }
+.pg .r { text-align: right; }
+.pg .hair { position: absolute; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--rw-hair) 30%, transparent), color-mix(in srgb, var(--rw-hair) 10%, transparent)); }
+.pg .hit { position: absolute; }
+.pg .big { position: absolute; display: flex; align-items: center; justify-content: center; height: 60px; border-radius: 18px; background: var(--rw-start); color: var(--rw-key-on-ink); font-weight: 800; font-size: 20px; letter-spacing: .4px; }
+.pg .line { position: absolute; display: flex; align-items: center; justify-content: center; gap: 10px; height: 56px; border-radius: 16px; box-shadow: inset 0 0 0 2px var(--rw-off); color: var(--rw-text); font-weight: 700; font-size: 17px; }
+/* switch: a lamp in its channel. On = the lamp burns at the right end, the channel is filled, the word On. Off = an open ring at the left end, an empty channel, the word Off */
+.sw { display: inline-flex; align-items: center; gap: 11px; font-weight: 700; font-size: 16px; line-height: 34px; color: var(--rw-text-2); }
+.sw.on { color: var(--rw-text); }
+.sw svg { position: static !important; overflow: visible; }
+.surf { position: absolute; inset: 0; }
+
+/* the map: the picture of the tile server stays as it is */
+.map > svg:first-child { left: 0; top: 0; }
+.map .credit { position: absolute; left: 10px; top: 766px; padding: 3px 8px; border-radius: 8px; background: color-mix(in srgb, var(--rw-ground) 78%, transparent); color: var(--rw-text-2); font: 500 12px/18px Overpass, sans-serif; white-space: nowrap; }
+/* small surfaces over other apps */
+.home { background: linear-gradient(160deg, #46586c 0%, #28333f 46%, #59493f 100%); }
+.wd { position: absolute; background: var(--rw-dash-top); border-radius: 26px; font-family: Roboto, Arial, sans-serif; color: var(--rw-text); overflow: hidden; }
+.wd > *, .nt > *, .mini > * { position: absolute; }
+.wd .w1 { font-weight: 700; white-space: nowrap; } .wd .w2 { font-weight: 500; font-size: 14px; line-height: 18px; color: var(--rw-text-2); white-space: nowrap; }
+.wd .wb { display: flex; align-items: center; justify-content: center; border-radius: 24px; background: var(--rw-key); color: var(--rw-key-on-ink); }
+.wd .wb svg { position: static; }
+.mini { position: absolute; height: 72px; overflow: hidden; border-radius: 22px; background: var(--rw-ground); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--rw-hair) 45%, var(--rw-ground)), 0 6px 18px rgba(0,0,0,.35); font: 700 16px/18px Overpass, sans-serif; color: var(--rw-text); }
+.nt { position: absolute; font-family: Roboto, Arial, sans-serif; }

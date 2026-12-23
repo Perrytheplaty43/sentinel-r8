@@ -1,0 +1,1306 @@
+{
+ "panel": [
+  {
+   "ranking": [
+    {
+     "slug": "runway",
+     "driving": 9,
+     "rest": 7,
+     "identity": 8.5,
+     "overall": 8.4,
+     "best": "The alert reads in one glance. 410 is the largest number of the five (about 122 dp tall) and near-white on black, so it keeps the best distance contrast in the sun render (2.5:1; the others get 1.8 to 2.0). The amber lamp line still says 'right' when blurred. Speed is large, bold and never covered. It is also honest: a closed-runway X for Bluetooth off, a hollow 63 with 'mph, 12 s ago' when GPS is lost, and a ring of lamps for direction unknown.",
+     "worst": "The Map tab shows no speed at all during a live alert. Night calm is still blue light, the wrong hue for dark-adapted eyes, and the filled 410 makes its night alert the brightest of the five (4.8% mean light). The status bar stays white at night. The camera pictogram appears twice and the mirrored 410 is decoration. It is runway lighting, not literally a glass cockpit."
+    },
+    {
+     "slug": "chronometer",
+     "driving": 8,
+     "rest": 7,
+     "identity": 9,
+     "overall": 7.7,
+     "best": "Best night set of the five: warm, no blue, lowest light in calm (1.1%) and in the alert (2.5%), with the lit plate switched off. One dial joins distance, direction and speed, and calm is truly quiet. The icon and the small state glyphs are the strongest set here.",
+     "worst": "Two big numbers, 410 and 63, sit stacked in one dial and can be confused in a fast glance. The lit plate covers about half the dial, so only the red pointer gives direction, and in sun that pointer drops to 1.4:1 on cream. Parked and listening dials look almost the same when blurred. It is a wristwatch, not a cockpit, and Setup is a plain list."
+    },
+    {
+     "slug": "flight-deck",
+     "driving": 7,
+     "rest": 8,
+     "identity": 7.5,
+     "overall": 7.2,
+     "best": "The literal answer to 'glass cockpit', with the deepest set of honest states: dashes instead of a speed with No GPS, white plates for memory, dashed plates for weak matches, a broken horizon when deaf. The amber plate and its arrow put the camera on the correct side of the road. Setup and Logs carry the instrument idea best.",
+     "worst": "Too busy at 70 mph. Calm is only 65% black and has 8 texts: a tape of dim speeds around the real one, plus a compass the brief keeps off the driving screen. Speed and distance are the smallest of the five (about 50 and 74 dp tall). Distance is drawn four times. Night calm keeps a lit teal sky, the brightest night calm here."
+    },
+    {
+     "slug": "horizon",
+     "driving": 6.5,
+     "rest": 7.5,
+     "identity": 8,
+     "overall": 6.7,
+     "best": "The most beautiful calm screen: one line, one large speed, one word. The alert order is right too, with name, a huge distance, side, then a sun on the correct side. The h with the sun in its arch is a real brand mark.",
+     "worst": "The sun touches the 3 of the speed at the moment both are needed. Glow carries the meaning and washes out in daylight: the coral 410 has the weakest distance contrast in sun (1.8:1). Thin speed digits fade as well. Starting, last heard and GPS lost were not drawn, so its honesty is unproven."
+    },
+    {
+     "slug": "beacon",
+     "driving": 6,
+     "rest": 7,
+     "identity": 6.5,
+     "overall": 5.8,
+     "best": "Very large type and a single lit shape whose corner points at the source; 'ahead right' survives blur easily. The hatched, broken shape for Bluetooth off cannot be mistaken for calm.",
+     "worst": "The shapes are a private code: 'beside' and 'direction unknown' are nearly the same rounded lamp. Area activity is an orange blob that looks like a strong alert. It throws the most light by day (12 to 14%) and the night alert still glows as a solid plate. The calm spiral reads as a target or an eye, and the condensed type is slower to read. Nothing about it says aviation."
+    }
+   ],
+   "recommend": "runway",
+   "why": "Runway answers what, where and how far fastest: largest distance, best sun contrast on that number, direction that survives blur, and a big speed nothing covers. It also tells the truth best at a glance, with an X when deaf and a hollow, dated speed when GPS is lost. Runway edge lights keep it in civil aviation, so the owner gets his style without Flight Deck's clutter. Fix the blue night light and the missing map speed first.",
+   "graft": [
+    "From chronometer: the warm, blue-free night palette. Turn Runway's night lamps, sky and text amber-grey, dim the filled 410, and dim the status bar too.",
+    "From flight-deck or beacon: speed always visible on the Map tab, at 44 sp or more. Runway's map has none today.",
+    "From flight-deck: the full honesty set. GPS lost during an alert, white plate 'From memory', dashed plate for weak matches, Bluetooth off together with an alert, and 'Moving with you'.",
+    "From flight-deck: some real cockpit instrument character for the owner, such as a boxed speed window with one crisp frame, but without the tape of extra numbers or the compass.",
+    "From flight-deck: keep a small 'Listening' visible during an alert, so the driver knows the app is still working.",
+    "From chronometer: the family of small state glyphs (listening, alert with direction, off, cannot hear) for mini HUD, notification and tab. Runway's dotted H is weak at 24 dp.",
+    "From horizon: the restraint. Drop the mirrored 410 and the second camera pictogram so each fact appears once.",
+    "From flight-deck: the Setup layout with an icon rail and a marked open group. Runway's string of dots collides with its switches and explains nothing."
+   ]
+  },
+  {
+   "ranking": [
+    {
+     "slug": "runway",
+     "driving": 8.5,
+     "rest": 7.5,
+     "identity": 8.5,
+     "overall": 8.4,
+     "best": "One idea does all the work. Runway lights are the calm screen, the direction sign and the letter H. They form a bar for ahead, a lit edge for one side, both near edges for beside, a closed ring for unknown, and the real closed-runway X when Bluetooth is off. Direction survives the blur test. It is aviation without copying an instrument.",
+     "worst": "The alert says the camera twice (header icon and sign) and adds a mirrored 410 that means nothing, so the top half is crowded. Ka 'ahead' lights both edges and reads too much like 'beside'. In sun the blue studs fade. The dotted trail in Setup runs through the switches."
+    },
+    {
+     "slug": "beacon",
+     "driving": 9,
+     "rest": 8,
+     "identity": 7.5,
+     "overall": 8,
+     "best": "The most original object of the five and the fastest glance. A single glowing body holds kind and distance, and bends its own corner toward the source. It is the strongest alert in both blur and sun. The hatched, broken shape for Bluetooth off is excellent.",
+     "worst": "The calm rings are hypnotic, close to the 'pulsing ring' trap, and say nothing about a road. The icon could be a flame, a guitar pick or a price tag. It has no link to the cockpit style the owner chose, and speed sits low in a corner."
+    },
+    {
+     "slug": "chronometer",
+     "driving": 7.5,
+     "rest": 8,
+     "identity": 7.5,
+     "overall": 7.6,
+     "best": "The finest surface craft: a sunray watch dial whose blades open into a lit face, with one red hand for direction. It covers the most states, has the best mini display, and its map sits inside the same bezel.",
+     "worst": "It reads as a luxury watch, not a driving aid. Distance and speed are stacked in one dial and compete. Speed is thin and small, and in sun the gold calm dial nearly vanishes. Setup is a plain list with none of the idea in it."
+    },
+    {
+     "slug": "horizon",
+     "driving": 6.5,
+     "rest": 7,
+     "identity": 8,
+     "overall": 6.9,
+     "best": "The most beautiful calm screen: 63 standing on a line of last light. The lowercase h with the sun in its arch is the best brand mark here, and the snapped line for Bluetooth off is a lovely idea.",
+     "worst": "The alert is weaker than the calm. The sun floats loose, collides with the 3 of the speed, and sits far from the distance. Thin speed digits suffer in sun, where the whole sky disappears. 'Beside' looks like two lens flares. Sunset gradients are common in app stores."
+    },
+    {
+     "slug": "flight-deck",
+     "driving": 6,
+     "rest": 6.5,
+     "identity": 5,
+     "overall": 5.5,
+     "best": "The literal answer to 'glass cockpit', and very thorough. The amber sign planted at the real spot beside the road, tied to a distance tape, is honest and clear. Hard combinations such as 'from memory' with Bluetooth off are all solved.",
+     "worst": "It is a flight simulator screen with a road in it. Speed tape, compass, wire terrain, distance tape and boxed buttons are all lit while nothing happens, so calm is not calm. The alert is only one more panel. The brown and teal look dated, and the icon is a picture of a sign above a road."
+    }
+   ],
+   "recommend": "runway",
+   "why": "Runway keeps the owner's cockpit wish but turns it into something new: not an instrument copied, but the lights a pilot trusts at night. The same studs mean calm, direction, unknown, deaf and the brand's H. It impresses at first sight and still reads when blurred. Beacon is the bolder object and the quicker glance, but it has no road and no aviation in it. Runway's faults are clutter and sun strength, which can be fixed; its idea needs no fixing.",
+   "graft": [
+    "From beacon: more solid light in the alert. Make the sign bigger and carry black-on-amber mass, so it wins in direct sun as beacon's body does.",
+    "From beacon: say the kind once. Drop the white header icon or the sign's duplicate, remove the mirrored number, and let name, place and distance breathe.",
+    "From beacon: the first frames of the wake, where the lit shape grows out of the calm one while the number is already readable.",
+    "From horizon: warmth and restraint in the calm sky. Soften the electric blue so it feels like dusk and not neon, and let the speed stand on a line.",
+    "From horizon: a mark with a stronger silhouette. The dotted H gets thin at 24 dp and can read as an A; give it horizon's solid, one-piece confidence.",
+    "From chronometer: the mini display and widget set covering every direction, muted and Bluetooth off, plus the 'Turn on Bluetooth' button when parked.",
+    "From flight-deck: the 'From memory' plate in white outline, so a remembered camera never looks like a live signal.",
+    "From flight-deck: the small direction pictograms at the end of each log row, redrawn in studs.",
+    "Fix inside runway: 'ahead' must always be the crossbar, also for Ka without a distance, so lit edges mean only sides. Move the Setup trail clear of the switches."
+   ]
+  },
+  {
+   "ranking": [
+    {
+     "slug": "chronometer",
+     "driving": 8.5,
+     "rest": 7.5,
+     "identity": 9,
+     "overall": 8.6,
+     "best": "The wake. A dark sunburst dial fans open into champagne light in under 300 ms, the digits flip from cream to black, and one orange needle points at the camera. The Ka screen with the orange arc is the one I would photograph for friends. One dial carries every state: faint, muted, passed, deaf, unknown, widget and mini display.",
+     "worst": "For 'ahead, right' the lit fan covers well over half the dial, so only the needle gives the direction. The 63 is thin for a 70 mph glance. The name and 'Ahead, right' sit in smallish text far above the dial. Setup is a plain list, and in calm a stranger could take it for a clock face."
+    },
+    {
+     "slug": "runway",
+     "driving": 8.5,
+     "rest": 8,
+     "identity": 8.5,
+     "overall": 8.2,
+     "best": "It says 'driving at night' at once: blue edge lights run to the horizon, then amber ones lead to a sign standing where the camera is. It has the biggest distance number of the five and a bold speed. The H made of runway lights with an amber crossbar is the best logo idea, and it is honest aviation.",
+     "worst": "The glowing blue balls lean toward a stock neon wallpaper and may wear out by drive 100. The alert header is crammed against the giant number, and the camera icon appears twice. On the R8 screen 'ahead' lights the lane edges, while elsewhere it lights a crossbar. In Setup the dotted rail runs behind the switches."
+    },
+    {
+     "slug": "beacon",
+     "driving": 8,
+     "rest": 7.5,
+     "identity": 7.5,
+     "overall": 7.3,
+     "best": "The loudest and easiest alert to catch: a molten orange shape with a white tip pulled toward the source and huge black digits inside. It is the strongest of the five in the sun and blur pictures. 'Ahead, right' is properly large, and the hatched 'Bluetooth is off' state cannot be mistaken for calm.",
+     "worst": "The calm screen, which I see 95% of the time, is a hypnotic swirl that pulls the eye and says nothing about cars or cockpits. The alert blob reads as a flame or a guitar pick. The trapezoid shapes for ahead and behind have to be learned."
+    },
+    {
+     "slug": "flight-deck",
+     "driving": 6.5,
+     "rest": 7.5,
+     "identity": 7,
+     "overall": 6.7,
+     "best": "The only literal glass cockpit: speed tape with a rolling drum, horizon, heading arc, and a sign planted on the road and tied to a distance scale. The rolling speed box is a detail I would show people. The signal graph in the alert detail is the best parked content of the five.",
+     "worst": "Too much at once. Tape, compass, terrain grid, distance scale and boxed buttons all compete, so 410 and 63 are smaller than in the rivals. The muddy brown ground and grey boxes look like a flight simulator add-on. Calm is not calm, and in the sun the tape, compass and terrain mostly wash out."
+    },
+    {
+     "slug": "horizon",
+     "driving": 6,
+     "rest": 7,
+     "identity": 6.5,
+     "overall": 6.1,
+     "best": "The prettiest calm picture: the speed standing on a thin line of dawn light. The sun rising as the alert is a lovely idea, and the lowercase h with the sun under its arch is a polished icon.",
+     "worst": "The mood dies in daylight: the sky vanishes in the sun picture and leaves thin grey digits on a line. The sun disc collides with the 3 of 63, and 'several' piles sun, arc, speed and a second disc together. It feels like a sleep or meditation app, not something I would pay for beside a radar detector."
+    }
+   ],
+   "recommend": "chronometer",
+   "why": "It looks like an expensive instrument, not an app. The wake is the best moment in all five, the alert is a big lit plate with one orange needle, and the Ka screen is the one I would show friends. One quiet metal color ages better over 100 drives than neon or sunsets. It is a precision dial, not a literal glass cockpit, so it needs a few cockpit details. Runway is a close second.",
+   "graft": [
+    "From runway: the heavy speed digits. The thin 63 in the hub needs more weight for a 70 mph glance.",
+    "From flight-deck: the rolling drum on the last speed digit, set inside the hub. It brings in the glass cockpit feel the owner picked without adding clutter.",
+    "From beacon: 'Ahead, right' at nearly the same size as the name, so what and where read together.",
+    "From beacon: a narrower, clearly directional lit shape. Light only the sector toward the source so the direction survives without the needle.",
+    "From beacon: the bold hatching for 'Bluetooth is off'. Chronometer's broken ring is too faint in the sun.",
+    "From runway: the full-bleed map with a sign pinned on the exact spot and the small direction ring around the car, in place of the cropped porthole map.",
+    "From flight-deck: the signal strength graph in the alert detail, and the icons down the left of Setup, which is the plainest page here.",
+    "From runway: something that says 'road' in the logo or first run, so a stranger does not take the dial for a watch app."
+   ]
+  },
+  {
+   "ranking": [
+    {
+     "slug": "horizon",
+     "driving": 8,
+     "rest": 8.6,
+     "identity": 9,
+     "overall": 8.5,
+     "best": "One line carries every meaning: sun above is ahead, below is behind, both edges is beside, ring is unknown, broken line is not hearing. The calm screen is the most restful of the five, and the lowercase h with the sun in its arch is the best store icon.",
+     "worst": "In the alert the sun sits against the 3 of the speed, in portrait and landscape, and is small beside the distance. The area-activity state rings the whole screen in red-orange, which reads as an emergency when the app knows the least."
+    },
+    {
+     "slug": "beacon",
+     "driving": 8.9,
+     "rest": 8.4,
+     "identity": 8.7,
+     "overall": 8.2,
+     "best": "The strongest alert here: black 410 on a glowing plate whose own shape points at the source. It survives blur and sun almost untouched, and the same shape works at widget, log and status-bar size.",
+     "worst": "Not a cockpit and not calm. The resting screen is a large hypnotic ring pattern that says nothing about driving, the area state is a big burning orange blob, and the icon alone looks like a flame or a guitar pick."
+    },
+    {
+     "slug": "runway",
+     "driving": 8.3,
+     "rest": 7,
+     "identity": 7.9,
+     "overall": 7.8,
+     "best": "Clearest aviation idea that is also plainly a road. Amber lights leading to a signpost show the side even when blurred, and the closed-runway X for Bluetooth off is honest and instantly different from calm.",
+     "worst": "Blue glow, light trails and mirrored digits look like stock neon. The camera symbol appears twice in one alert, and the bead string running through the Setup switches is decoration that confuses."
+    },
+    {
+     "slug": "chronometer",
+     "driving": 7.4,
+     "rest": 7.9,
+     "identity": 7.4,
+     "overall": 7.3,
+     "best": "Finest craft and the most complete set of states. The red pointer on a champagne dial is precise, and wording such as 'about', 'Muted until 5:47' and 'No GPS' is exemplary.",
+     "worst": "It sells a luxury watch, not a driving aid. Speed is thin and shut in a small disc, the lit wedge is far wider than the direction it reports, area activity looks close to calm, and the icon recalls a seashell."
+    },
+    {
+     "slug": "flight-deck",
+     "driving": 6,
+     "rest": 7.2,
+     "identity": 5.2,
+     "overall": 5.8,
+     "best": "The most literal glass cockpit, with an excellent amber road-sign plate and the clearest split between a live signal and one 'From memory'.",
+     "worst": "Busy when nothing happens: speed tape, compass, terrain grid and mountains compete, and the speed is the smallest of the five. It looks like a flight simulator game, and the icon is a generic road-app picture with a road inside a road."
+    }
+   ],
+   "recommend": "horizon",
+   "why": "Horizon is the one I would feature. It is calm at rest, plainly about driving, and rooted in aviation's artificial horizon without playing pilot. Its honesty is visible: unknown, beside and not hearing each change the line itself. Icon, first run, widget and Setup clearly belong to one product. Beacon has the stronger alert at 70 mph, but it feels hot, abstract and outside the owner's chosen style. Horizon's faults are layout fixes; Beacon's are its idea.",
+   "graft": [
+    "From beacon: make the alert sun much larger and brighter, with a solid light face and black symbol, and keep it fully clear of the speed digits in portrait and landscape.",
+    "From beacon: use heavier speed numerals. Horizon's thin 63 is the weakest text on its alert screen in the sun view.",
+    "From beacon: give 'Mute this' its own outlined button near the speed, so Stop, Sound and Menu stay as three well-spaced controls instead of a row of four.",
+    "From runway: show area activity in neutral grey over the whole scene, replacing Horizon's red-orange screen border, and drop 'Mute this' there as runway does.",
+    "From runway: show a stale speed as outlined digits with its age ('mph, 12 s ago') when GPS is lost.",
+    "From runway: make the not-hearing state louder. The broken line is elegant, but the closed-runway X is recognised faster.",
+    "From chronometer: write 'about' instead of a large '~' before estimates, and 'Muted until 5:47' instead of 'Muted for 5 minutes'.",
+    "From chronometer: put a 'Turn on Bluetooth' button on the parked screen when Bluetooth is off, and draw its full list of extra states (starting, last heard, moving with you, one on each side).",
+    "From flight-deck: draw remembered cameras as a white outlined sign labelled 'From memory', so memory never looks like a live signal.",
+    "From chronometer: mark the alert's direction on the edge of the map, so the map also shows beside, behind and unknown."
+   ]
+  },
+  {
+   "ranking": [
+    {
+     "slug": "runway",
+     "driving": 9,
+     "rest": 7,
+     "identity": 8,
+     "overall": 8.5,
+     "best": "The alert is the clearest at a glance. The distance is about 122 dp tall in near-white and the speed is 82 dp with a heavy stroke. A row of amber lamps leads to the sign, so ahead, beside, behind and unknown all still read in the blur and grey views. Blue against amber is also the safest pair for color-blind drivers. Calm is 87% black with 5 text items. The scene is one cached picture, so calm costs one number redraw a second.",
+     "worst": "Muting only dims the filled amber sign, so in greyscale a muted sign looks like a weaker live one. 'All muted' in landscape leaves the lamps at full strength. The camera is drawn twice in one alert, and 'where' is only 29 sp. At font 2.0 the bottom bar loses its icons. Setup and Logs are plain lists with a dotted line beside them. It is aviation, but it has no real instrument in it."
+    },
+    {
+     "slug": "flight-deck",
+     "driving": 7,
+     "rest": 8,
+     "identity": 7,
+     "overall": 7.6,
+     "best": "This is the literal answer to 'glass cockpit'. The amber plate with black figures and an arrow planted beside the road gives what, where and how far in one object, and it holds in the sun view. It has the best set of hard states: from memory, muted as a hollow sign, Bluetooth off as a white bar, and a 'Sound off' plate. The tape idea carries into Setup and Logs, and font 2.0 is proven on several screens.",
+     "worst": "Calm is not calm. It is 65% black, with a speed tape, compass, terrain mesh, mountains and 8 text items for a driver who needs two facts. Speed is only 50 dp and the distance 74 dp, the smallest of the five. The faded tape numbers are clutter and disappear in sun. It costs the most to build and redraws the most each second. The icon is a stock highway scene with a sign that is busy at 48 dp."
+    },
+    {
+     "slug": "horizon",
+     "driving": 6.5,
+     "rest": 8,
+     "identity": 9,
+     "overall": 7.3,
+     "best": "The most beautiful calm screen and the best icon: a lowercase h standing on the horizon with the sun in its arch. The speed standing on the line is one idea, and it carries through the first run, Setup, widget and floating window. Text contrast stays above 11:1 by day.",
+     "worst": "The speed is a thin light figure, dimmed further in an alert, with the sun disc touching the 3. It is the first thing to fade in the sun view. In portrait 'ahead right' sits just right of center, so the words do most of the work, and 'behind' is a hairline arc. Without color the scene goes flat. Large dark gradients will band on OLED unless they are dithered."
+    },
+    {
+     "slug": "beacon",
+     "driving": 8,
+     "rest": 7,
+     "identity": 6,
+     "overall": 6.7,
+     "best": "The strongest single alert object. A glowing shape physically points at the source, with a 112 dp black number inside, and it survives blur, grey and sun. 'Where' is as large as 'what' at 50 sp, the largest direction words of the five. Mute this is a big separate key.",
+     "worst": "Calm is a hypnotic set of twisted rings that says nothing about a road or a cockpit and comes close to the 'pulsing rings' trap in the brief. The alert floods 12 to 14% of the screen with orange. The outline changes on every bearing step, which is the most custom path work here. Ahead and beside look like similar blobs. The icon reads as a guitar pick or a flame."
+    },
+    {
+     "slug": "chronometer",
+     "driving": 6,
+     "rest": 5.5,
+     "identity": 7,
+     "overall": 5.9,
+     "best": "A handsome object. The champagne dial lighting up from the source with one orange dart looks expensive, and black figures on the light face are crisp. Direction, distance and speed share one place in portrait and landscape. The map, floating window and muted states are drawn very thoroughly.",
+     "worst": "It is a wristwatch, not a flight deck. The speed has a hairline stem of about 6% in a small hole, the weakest speed of the five at arm's length. The dense spokes blur into brown fog and will shimmer on a vibrating mount. For red-green color blindness the dart turns olive on champagne, so only its black outline saves it. Setup is a generic black list."
+    }
+   ],
+   "recommend": "runway",
+   "why": "Runway is the only one that is strong on calm, alert and cost together. It has the largest distance, a heavy speed figure, and direction that survives blur, grey and sun. Its blue and amber pair is safe for color-blind drivers, and calm redraws one number a second. It stays in civil aviation without crowding the glass. Flight-deck fits the owner's words more literally but is busiest when nothing happens. Runway needs firmer mute states and one real instrument.",
+   "graft": [
+    "From flight-deck: muted turns the sign into a hollow black sign with a white outline and a hollow post, and the lamps go hollow too. Dimmed amber is not enough in greyscale.",
+    "From flight-deck: a solid white 'Sound off' plate and a full-width white 'Bluetooth is off' bar, so silence and deafness read as words on a plate in sun, in portrait and landscape.",
+    "From flight-deck: the notched speed window with its pointer, without the tape, compass or terrain. It gives the owner one true cockpit instrument around runway's heavy 82 dp speed.",
+    "From flight-deck: a white outlined sign marked 'From memory' for remembered cameras, so memory never looks like a live signal.",
+    "From beacon: raise 'where' from 29 sp towards the size of the headline, and use the room gained by removing the second camera picture when the sign is already on the road.",
+    "From beacon: a large separate 'Mute this' key within thumb reach, instead of a fourth equal item in the bar.",
+    "From horizon: the care in the parked, first-run and icon scenes. Let the lamp-built H stand on the horizon line as one picture, and carry that line through Setup and Logs so they are not plain lists.",
+    "From horizon, flight-deck and chronometer: a small direction pictogram on each Logs row, and a Drive tab glyph that shows the live direction from other tabs.",
+    "From flight-deck and chronometer: keep the control icons at font scale 2.0. Runway drops them and leaves four bare words.",
+    "From chronometer: the wake keeps the number readable in every frame while the light passes, and later beats move something small without ever dimming."
+   ]
+  }
+ ],
+ "finalists": [
+  {
+   "slug": "flight-deck",
+   "redTeamScores": [
+    6,
+    7.4,
+    6.4
+   ],
+   "lastCheck": {
+    "score": 7.6,
+    "verdict": "The strongest cockpit so far: a calm screen people will want, one big sign that says what, where and how far, and honest forms for doubt. Nearly all the old collisions are really gone, at four sizes and at font 2.0. The remaining faults sit where the board does not look: LAB with Bluetooth off prints text over text, the floating window breaks with real numbers, memory looks like a live signal, and \"Moving with you\" lights the road ahead. Fix those, then show the owner.",
+    "problems": [
+     {
+      "frame": "lab-p with Bluetooth off and a second alert (not drawn)",
+      "problem": "\"Most signals are not heard\" prints straight across \"Ahead, ~300 ft\" and the second alert's tile, so neither can be read. It fails the linter in portrait at 412x915 and 360x640, at normal font and at 2.0. At 360x640 with font 2.0 it also covers the name \"Patrol router\", which runs under the speed window, and the Save key has 1 dp around its word. pairs.js never combines LAB with a lost source. Both landscape sizes are clean. Pictures: tmp/lastcritic-fd/y/labdeafmore-p0.png and labdeaf-q1.png.",
+      "weight": 3,
+      "fix": "Give the loss line its own reserved row: move the second alert up and put the line above the Save key, or put it in the strip under the status row. In large type on the small phone, drop \"+3\" and the tile first. Add LAB + lost source + second alert to pairs at all sizes."
+     },
+     {
+      "frame": "mini (floating window)",
+      "problem": "Only \"410 ft\" and \"Direction unknown\" are drawn. With real values the window breaks: \"~450 ft\", \"~150 ft\", \"~800 ft\" and \"1000 ft\" run through the divider into the Mute key. \"Mobile speed camera\" and \"Possible Flock battery\" shrink to about 15 px, under the 19 floor. Nearly every radio alert carries \"~\", so this is the normal case. Picture: tmp/lastcritic-fd/m/minis.png.",
+      "weight": 3,
+      "fix": "Fit the number to the space left of the divider, or widen the window. Set long names in two lines at 19 or more. Draw and lint ~450, 1000, 0.2 mi and the two longest names."
+     },
+     {
+      "frame": "mini, also the notification and widget pictures",
+      "problem": "\"Ahead, right\" is a block with a fat down arrow through a line, which is the common download sign. The words are gone from the floating window, so this 47 dp mark alone must carry the direction over someone else's map. In the blur view left and right differ only by a small shift of the same blob beside the number. The fault removed from the app icon has moved here.",
+      "weight": 3,
+      "fix": "Write the side in the window (\"Right\" or \"Ahead, right\"), or draw the miniature with the road in it and the marker clearly to one side of it. Test left against right in the blur view."
+     },
+     {
+      "frame": "deafalert-p (Bluetooth is off, alert from memory)",
+      "problem": "The board calls this an alert from memory, but the sign is full amber \"Flock camera\" with the live pictogram. tokens.json says amber means \"heard now\", and the map keeps remembered cameras white. With Bluetooth off the driver must think it was just heard. Even with the memory kind, the only difference is a clock of about 20 dp in the pictogram.",
+      "weight": 3,
+      "fix": "Put \"From memory\" on the empty note line, where \"Getting closer\" stands, and use a non-live plate (black with a light frame, or open). Use the same look on the map, in Logs and in the floating window."
+     },
+     {
+      "frame": "Direction \"Moving with you\" (not drawn anywhere)",
+      "problem": "This is one of the app's seven directions (PACING), but it has no form in the tokens, the engine or the miniature. The engine falls through to the \"ahead\" seat: amber horizon and an amber band across the road in front. The car may just as well be behind, so the picture states a false direction. Any unlisted value does the same. Picture: tmp/lastcritic-fd/x/with.png.",
+      "weight": 3,
+      "fix": "Draw a form that says front or rear, for example a bracket around the own-car mark with the road left dark. Make every unlisted direction fall to the closed \"Direction unknown\" disc, never to ahead."
+     },
+     {
+      "frame": "notif (Sentinel R8 status-bar chip)",
+      "problem": "The chip says \"410 ft\" while its own card says \"under 500 ft\". By the tokens the chip changes only once per step (500, then 200 ft), so an exact \"410 ft\" can stand until the car is 200 ft away. That is an old number shown as live.",
+      "weight": 3,
+      "fix": "Use the step in both places: chip \"<500 ft\", card \"under 500 ft\". Exact feet belong only on surfaces that update live."
+     },
+     {
+      "frame": "areaalert-p",
+      "problem": "The notice loses its second half, \"General area only\", although the app's own line carries it and tokens.json says no fact is dropped. Under a sign reading \"Ahead, right 410 ft\", a bare \"Police activity nearby\" reads as if it belonged to that spot. This is the sentence a store reviewer will weigh.",
+      "weight": 3,
+      "fix": "There is room on 412x915: set \"Police activity nearby\" with \"General area only\" under it, as area-p does. On small phones shorten to \"Police in the general area\". Keep both halves in the screen-reader text."
+     },
+     {
+      "frame": "mini against notif (the word \"Mute\")",
+      "problem": "The same word has two scopes. In the floating window \"Mute\" silences this one alert. In the notification \"Mute\" is the master mute for the whole app, and it stands under \"Flock camera\", where it reads as \"this camera\". A driver can silence everything and believe one camera is quiet.",
+      "weight": 2,
+      "fix": "Write \"Mute this\" in the window. In the notification write \"Sound off\" and \"Sound on\", the words the driving screen already uses."
+     },
+     {
+      "frame": "small phone or font 2.0: second alert + area + Bluetooth off (pairs-small, pairs-low)",
+      "problem": "\"Most signals are not heard\" is dropped silently while the vaguer \"Police activity nearby\" stays. With sound off and no GPS as well, 360x640 shrinks \"Bluetooth is off\" to a small symbol and \"off\", so three plates read \"off, off, off\". The most important fact about the app's state is the weakest text on the screen.",
+      "weight": 2,
+      "fix": "Rank the lost source above the area line, and drop the area line first. Never shorten the words \"Bluetooth is off\"; let sound and GPS become symbols."
+     },
+     {
+      "frame": "muted-p, nightmuted-p, bigsmall-muted",
+      "problem": "\"Muted 5 min\" is a fixed text. After four minutes it still says five, so nobody knows when the alert will speak again.",
+      "weight": 2,
+      "fix": "Show the minutes left (\"Muted, 2 min left\"), changed once a minute, or \"Muted until 5:47\"."
+     },
+     {
+      "frame": "nodist-p and second-p at 6 mph",
+      "problem": "Quiet Ride is on by default and keeps most matches silent below 15 mph. The screen shows a full amber disc and an amber \"Mute this\" key, yet nothing sounds and nothing says why. It looks like broken sound, and the key offers to mute what is already silent.",
+      "weight": 2,
+      "fix": "Add a quiet mark in the status row, \"Quiet below 15 mph\", and set the key to its silent state. Otherwise draw this frame at a speed where it sounds."
+     },
+     {
+      "frame": "map-p",
+      "problem": "\"Mute this\" and the state are now on the map, but Sound and Stop are still missing. A driver who navigates by the map must leave it to silence the app.",
+      "weight": 2,
+      "fix": "Give the map the same key row as the driving screen, or at least a Sound key beside \"Mute this\"."
+     },
+     {
+      "frame": "Police aircraft as the leading alert (not drawn)",
+      "problem": "An aircraft 3.2 mi away gets the roadside form: a spear in the ground beside the road, the road edge lit, and a full tape whose scale ends near 1000 ft. It reads as something standing at the kerb just ahead. Picture: tmp/lastcritic-fd/x/aircraft.png.",
+      "weight": 2,
+      "fix": "Give aircraft a form in the sky at their bearing, with no post, no lit road and no tape. The number in miles is enough."
+     },
+     {
+      "frame": "area-p, and the same at night",
+      "problem": "The vaguest notice makes the largest change: the whole land turns into a bright white grid, the dial disappears and the road edges run down past the text. At night this nearly doubles the light (about 3.0 % against 1.6 % calm). It draws the eye longer than a real alert would.",
+      "weight": 2,
+      "fix": "Lift the grid only slightly, keep the dial and the layout still, and let the two lines of text do the work. Halve the grid light at night."
+     },
+     {
+      "frame": "widget (130 and 180 wide, alert)",
+      "problem": "The small widths drop the name. At 130 only \"under 500 ft\" and the download-like mark remain, so it says neither what it is nor clearly where.",
+      "weight": 2,
+      "fix": "Keep the name first at every width (\"Flock camera\", two lines if needed), then the distance. Drop the picture before the name."
+     },
+     {
+      "frame": "Menu key on every driving frame",
+      "problem": "No frame shows what Menu opens at 63 mph, how much of it is locked while moving, or how the driver gets back when an alert arrives. It is one of only three keys on the calm screen, and a store reviewer will press it.",
+      "weight": 2,
+      "fix": "Draw the opened menu while driving: at most three or four targets of 56 dp or more, state and speed still visible, one large way back, and closing by itself when an alert comes."
+     },
+     {
+      "frame": "f200-p, bigsmall-muted",
+      "problem": "At font 2.0 the tail of the \"g\" in \"Listening\" crosses the status line and enters the picture, and \"mph\" stands about 3 dp from the screen edge. That leaves no room for the pixel shift the brief asks for, and curved glass will cut it.",
+      "weight": 2,
+      "fix": "Raise the word by 4 dp or drop the line under it at large type. Move \"mph\" inside an 8 dp margin, for example into the speed window."
+     }
+    ]
+   },
+   "afterLastCheck": {
+    "summary": "All 17 findings are fixed, including every weight 2 one. Second alert, lost source and area now have measured rows, and the lost source is never shortened. The floating window grows with its words and names the side. Memory, \"Moving with you\" and aircraft have their own forms. The three pages are redrawn into docs/design/directions/finalists/flight-deck/out (27 driving frames, 17 other, 11 wake moments) and I looked at them, also in grey, blur and sun. My checker reports 0 failures there, and on 1,024 alert pairs in four sizes and two font scales. It is my own checker, and I looked at only the tightest pairs myself.",
+    "changed": [
+     "Lost source plus second alert: every row is measured before drawing. Area leaves first beside a lost source, then \"+3\", then the picture; \"Bluetooth is off\" and \"Most signals are not heard\" always stay whole",
+     "LAB: the Save key has room round its word. On 360x640 in large type it moves onto the speed scale, so the alert words get the whole panel",
+     "Floating window: width and height follow the words, nothing under 19 px, nothing under the key, long names in two lines, place written beside the picture, key says \"Mute this\". New proof frame mini-all with ~1000, 0.2 mi, ~150, a range and the two longest names",
+     "Miniature redrawn: road on one side, sign on the other. Left and right differ even in blur",
+     "From memory: black plate, white frame, solid white post, no amber, on the driving screen, map and floating window. In Logs a pin with a clock and the words",
+     "Moving with you: bracket in front of and behind your own mark. Any direction the list does not know becomes \"Direction unknown\"",
+     "Notification: chip \"<500 ft\" and card \"under 500 ft\" show the same step. The action is \"Turn sound off\", so \"Mute\" has one meaning",
+     "Area activity keeps both halves at every size. Alone, its words stand in the sky, the land is only slightly lighter, and the night light fell from 3.0 to 2.4 percent",
+     "Muted shows the minutes left, with the short form \"4 min left\" where room is tight",
+     "Quiet Ride: \"Quiet below 15 mph\" in the status row and a white instead of an amber mute key",
+     "Map: Sound key beside \"Mute this\"; the remembered camera no longer looks live",
+     "Aircraft: hangs in the sky with a larger wedge, no post, no lit road, no distance scale",
+     "Widget: name, distance, place in that order at every width; the picture leaves before a word does",
+     "Opened menu while driving drawn at all sizes; one row of four on 360x640 in large type",
+     "Large type: the status word no longer crosses the line, and mph keeps 8 dp from the glass",
+     "Checker: new rules for lost sentences, edge distance and real key size. tokens.json updated to match; hard-case pictures redrawn; three leftover pictures that no page draws any more moved out of the output folder"
+    ],
+    "weakest": "640x360 in large type with a lost source and a second alert: everything is there and readable, but the rows shrink to about 19 to 21 px, so the user's large type is not really honoured, and it is a lot to read at a glance. Second: when the direction is unknown but a distance exists, the disc still does not show the distance.",
+    "brokenRules": [
+     "Keys at least 14 dp apart: the opened menu has 8 to 12 dp between its keys on small phones and sideways (14 on 412x915). My checker measures only the main key row, so it does not flag this",
+     "Three touch targets at most: the opened menu has 7, the map while driving 8, LAB with an alert 5",
+     "At most four lines for the leading alert: a muted alert from memory has five (name, place, From memory, minutes left, distance)",
+     "No key changes its place: the LAB Save key sits on the left only on 360x640 in large type",
+     "Large type: on the two small sizes, second alert and lost source rows stay near 19 to 21 px in the fullest cases",
+     "Area activity uses more light than calm: 5.2 percent by day (calm limit 4) and 2.4 at night (calm limit 2)"
+    ],
+    "newWords": [
+     "From memory",
+     "for 1:35",
+     "Muted, 4 min left",
+     "4 min left",
+     "Quiet below 15 mph",
+     "Quiet",
+     "Turn sound off",
+     "Sound off",
+     "<500 ft",
+     "Back",
+     "Menu",
+     "Not listening",
+     "Direction unknown",
+     "Side unknown",
+     "General area only",
+     "Police activity, general area",
+     "Bluetooth is off",
+     "Most signals are not heard",
+     "Save signals",
+     "How sure",
+     "Mute this place",
+     "Not a camera",
+     "Muted places",
+     "No sightings logged yet"
+    ]
+   },
+   "compose": {
+    "main": "**What is redrawn** (measured with a counter in the render harness, alert state, phone portrait, and removed afterwards)\n\nEach of the 19 instruments has its own display list.\n- **Speed changes:** 1 instrument, the speed tape.\n- **Distance changes:** 4 instruments: road light, horizon line, sign and distance tape.\n- **Heading changes:** 2 instruments: hills and heading dial.\n- **Same state again:** nothing.\n- **First 3.4 s of an alert:** on every frame, road light, horizon line and sign are drawn again without recomposing and without preparing them again. After that nothing animates.\n\n**Number of paths** (counted or estimated from the code)\n- **Static scene** (sky, ground mesh, road, panel, tape background): 5 paths plus rectangles, gradients and a 128 px grain tile. The mesh is 3 of those paths, about 2,000 points, built once per window size and kept as one offscreen layer.\n- **Hills:** 3 filled ridges and 3 thin lines, about 85 points each on the phone and about 170 in landscape, rebuilt when the heading changes.\n- **Road light:** 8 strokes per lit side (7 for the glow, 1 for the line) plus one radial or linear gradient.\n- **Speed tape:** about 45 small rectangles, about 20 stroked digits and the window outline drawn 3 times.\n- **Sign:** about 10 to 15 fills and strokes plus 3 to 5 lines of text.\n\n**The most expensive parts**\n- The one full-window offscreen layer takes about 10 MB at 1080x2400.\n- While the light runs down the road edge, the 8 edge strokes are rebuilt on every frame. After that they are fixed.\n- The static scene is rebuilt only for a new window size, font scale, night setting, or when a source is lost or comes back.\n\nThere is no blur, RenderEffect or shader, so Android 10 is fine in principle. Frame times on a real or old phone have not been measured.",
+    "other": "Read from the code, not measured on a phone.\n\n**Each second**\n- Every instrument is its own node with its own display list.\n- A new speed redraws only the speed scale and its number box.\n- A new heading redraws the three ridges and the heading dial.\n- A new distance redraws the sign, the distance scale and the road light.\n- Status row and keys redraw only when their state changes.\n\n**Paths**\n- The landscape is the largest part: a ground mesh of about 2,000 points in three paths, plus the road and the lane marks, so five paths with gradients. It is recorded once per window size, night setting or lost source, and then kept as one full-size offscreen layer. That layer costs memory, not time.\n- The lit road edge is seven soft steps plus one line, and it adds one light spot at the foot of the post.\n- Sign, pictograms and numerals are a handful of small paths each.\n\n**Expensive things**\n- No blur, no RenderEffect and no shader code; only gradients.\n- The one busy moment is the wake-up of a new alert: for about 3.4 s the horizon, road light and sign redraw every frame, and for about 170 ms of that the eight road-edge paths are rebuilt per frame. After that nothing moves.\n- With an alert showing, the dial's lines are drawn at half strength, which needs one extra layer of that size.\n- On the map page, the real map view will be the main cost; this proof does not show it.",
+    "differencesFromHtml": [
+     "Phone's own bars: the picture harness draws its own clock, signal and battery, lower and with different icons than the HTML frame. This is the most visible difference and is not part of the app.",
+     "Text: letters are smoothed in grey, while the browser uses colored subpixels on small words. Words are up to 1 to 2 px narrower or wider, so right-aligned or centered names can sit 1 px off.",
+     "Glow along the lit road edge: it is stacked strokes in both, but overlapping amber mixes slightly differently. This shows only in the 4x difference picture.",
+     "Small phones (360x640 and 640x360): the HTML assumes a gesture handle, while the test phones have a 48 dp button bar. The status row sits 8 dp higher, the lower panel is shorter, and 640x360 has its own layout table with keys 60 dp high and a plate 70 instead of 74 dp high. These pictures are deliberately not pixel-equal to the HTML.",
+     "Behind on 360x640: the panel is so short that the name would run under the speed window. I moved name and plate to the right of the window, and with a pointed corner the plate is slightly narrower. The HTML does not do this.",
+     "Several alerts with the leading one behind or of unknown direction: the second alert is not drawn in the panel but only counted as '+N more' in the status row, because the two would overlap. This is my decision and the designer should confirm it. No picture shows this case yet.",
+     "A second alert ahead: the HTML also marks its stretch of road in white. Compose does not, because the second alert has no numeric distance in the state model yet.",
+     "Several alerts in landscape: the phone picture was compared with the HTML only by layout, because the HTML has this state only at 640x360.",
+     "Not built, as outside this task: the speed trend arrow, the area band, the parked state, and the LAB variant with the Save key and Ka band and frequency.",
+     "The wake-up is shown as three still frames (80, 200 and 300 ms). Its motion was never watched on a phone.",
+     "The phone's own status bar comes from the test harness: clock and battery sit about 10 dp lower than in the HTML and the battery stands upright. At font scale 2.0 'Listening' comes close under that clock.",
+     "Text: letter edges are smoothed differently, and long lines end up to about 2 dp earlier or later. On setup and first-run, text rows sit up to about 1.5 dp higher or lower, because Compose rounds each line to whole pixels.",
+     "Map: the streets are a still picture made from the design kit, not a map view and not the demo tiles. Marks, sign, line and own arrow are real Compose on top. The Sound and Mute pictures sit about 4 dp lower in their keys than in the HTML, and the gaps in the credit line differ by 1 to 2 dp.",
+     "On purpose: the thin inner frame of the memory plate is left out sideways and at font scale 2.0, where the figures would touch it. The HTML draws it there.",
+     "On purpose: with No GPS the speed box keeps its two-digit width. The HTML makes it three digits wide, so it would jump when the signal is lost.",
+     "Small phones with a 48 dp three-button bar use layout tables of my own, because the HTML has no such bar. There the dial fades out above the phone's buttons. These shots, and those at font scale 2.0, were judged by eye, not laid over an HTML picture.",
+     "The soft light around the lit road edge blends slightly differently. It shows only in the 4x difference picture.",
+     "Not built from the newer pages: moving with you, aircraft in the sky, area activity, the menu while driving, the parked or start state, the LAB label, muted-from-memory, the design's full rules for stacking a second alert plus lost source plus area, logs, the detail sheet, the floating window, the widget and the notification.",
+     "The alert's wake-up animation exists only as still pictures (80, 130 and 260 ms). It has never been watched moving, and nothing has run on a real phone.",
+     "On map and setup, only the tab bar has a callback to connect. The map's own keys (Sound, Mute this, recenter, layers) can be pressed but do nothing yet. The setup page shows one open group with fixed example values."
+    ]
+   }
+  },
+  {
+   "slug": "chronometer",
+   "redTeamScores": [
+    6.4,
+    7.2,
+    6.7
+   ],
+   "lastCheck": {
+    "score": 7.3,
+    "verdict": "The calm dial is desirable, and the alert reads in one glance: number, dart, words. Most earlier faults are truly fixed. What remains is honesty at the edges. A second dart behind you can stand 27 degrees wrong, even on the wrong side, or print over the distance. \"Last heard\" lights the wrong side. Mini, widget, notification and Map cannot say that all sound is off. Map and the parked screen look healthy while Bluetooth is off. Repair these before he sees it; the idea itself holds.",
+    "problems": [
+     {
+      "frame": "Drive, second alert close to the leader, behind you (my renders sec-188, sec-182, sl1 in tmp/chrono-last-critic)",
+      "problem": "The second dart is pushed aside until it no longer touches the first. The code comment and tokens.json say at most 15 degrees, but behind you it is 25 to 27. Leader at 190 with second at 188 draws the second at about 161, on the other side of the car. Leader at 178 with second at 182 draws it at about 205. A sharp dart means exact, so this is a false exact direction. Its black gap also bites a corner off the orange dart.",
+      "weight": 3,
+      "fix": "Never move a bearing. When two darts would touch, draw only the leader and count the other in the text line, or put a short outline mark on its true ray outside the rim. Never let a marker cross 0 or 180. Correct the comment and the token."
+     },
+     {
+      "frame": "Drive, leader on one side and second alert on the other (my renders k2, k5, fs2l, n-point2)",
+      "problem": "The number moves away from the leader's dart only. With 1,000 ft ahead right and a second alert ahead left, the second dart's black gap merges with the first digit. With 100-300 ft and a second alert ahead right, the dart covers part of 'ft'. With 410 it touches the 4. The distance is the first thing a driver reads, and the capture check reports no failure for any of these frames.",
+      "weight": 3,
+      "fix": "Fit the number between both darts: give the setting function both bearings and shrink or lower the number until the gap is clear on each side. If it still does not fit, put the second mark outside the rim. Add number against marker to the capture check."
+     },
+     {
+      "frame": "mini, widget, notif, map-p with all sound off",
+      "problem": "No small surface has a form for 'all sound off'; only the Drive screen says it. The mini shows a plain bell, as if the alert would sound, although nothing will. The app today says 'Armed, muted' in the widget and MUTED in the notification, so this loses a state. The brief asks for it on the mini.",
+      "weight": 3,
+      "fix": "Draw one form for all four: crossed speaker and the words 'Sound off', with the bell key replaced by 'Sound on'. The notification action must read 'Unmute'."
+     },
+     {
+      "frame": "map-p",
+      "problem": "The Map exists only as calm and as one exact camera, only at 412x915. With no alert the code always writes 'Listening', so with Bluetooth off it would claim to work. Unknown direction (the normal case for radio), beside, faint, this alert muted and sound off have no form. A camera disc is fixed at bearing 38.",
+      "weight": 3,
+      "fix": "Draw the Map for Bluetooth off, sound off, muted, unknown direction and faint, using the Drive words and marks. Unknown direction must put no sign on the map. Then draw 360x640, 915x412 and 640x360."
+     },
+     {
+      "frame": "idle-p with Bluetooth off (my render idlebt)",
+      "problem": "The parked screen stays almost the same: an intact dial and the same fully lit Start. The loss is one dim 25 px line, with no way to repair it. The driver starts, drives away and hears nothing. The brief wants problems shown before starting, each with its fix.",
+      "weight": 3,
+      "fix": "Break the rim as in the deaf state, make 'Bluetooth is off' the headline with 'Most signals are not heard' below, and add a lit 'Turn on Bluetooth' key. Start stays available but in outline."
+     },
+     {
+      "frame": "last heard 12 s ago (no frame delivered; my renders lasthband, lasthr)",
+      "problem": "This state must be drawn but is missing. The engine treats it as 'passed' and always lights the plate behind you. An alert last heard ahead therefore shows an arc ahead and light behind: two opposite answers in one picture.",
+      "weight": 3,
+      "fix": "Light the last known side, dimmed, with an outline marker there and 'Last heard 12 s ago'. With no known side, light nothing. Keep the rear light for alerts that were really passed. Deliver the frame."
+     },
+     {
+      "frame": "mini: 'about 800 ft' and 'Possible Flock battery'",
+      "problem": "A faint, unsure alert gets a full lit disc with an orange marker, exactly like a calling alert. The Drive screen shows the same fact as a dark dial in ivory without orange. The tokens keep orange for a calling alert. Over a map the driver gets the full alarm for a 'possible'.",
+      "weight": 3,
+      "fix": "Give the small dial a faint form: dark disc, ivory outline sign and ivory arc or ring. Use it in mini, widget, Logs and notification."
+     },
+     {
+      "frame": "lab and beside with a second alert at font scale 2.0 (my renders fs2slab, fs2llab, fs2both)",
+      "problem": "At 640x360 'Ahead, 34.712 GHz' overlaps '+1', and '+1' overlaps 'Mute this'; the capture check fails twice. At 915x412 the second line sits on the key. Upright, 'Beside you, side unknown' plus a second alert runs into the dial and its dart. The delivered large-text frames leave these cases out.",
+      "weight": 3,
+      "fix": "At scale 2.0 count the second alert instead of naming it, shorten the frequency to 34.7 GHz or drop it, and let the text column end above the key and the dial at every size. Add these three to the frames."
+     },
+     {
+      "frame": "faint-p, rear, lab-p",
+      "problem": "The same doubt has different widths. A sector of plus or minus 50 degrees covers about 142 degrees of rim ahead but only about 58 behind, because bearings are counted from the low seat. In the lab the second band is cut to 62 percent. The design teaches 'narrow means sure', so an unsure signal behind looks sure.",
+      "weight": 2,
+      "fix": "Draw equal doubt with equal visible rim length wherever it lies. Do not shrink the second band; tell the two apart by outline and ring position only."
+     },
+     {
+      "frame": "b180, rear",
+      "problem": "The law of this design is that light goes to the source. For a live source behind, the largest bright field with the number stays ahead, because the core is always lit. In the blur view the light still points forward and only the small marker below says otherwise.",
+      "weight": 2,
+      "fix": "For sources behind, lower the core by at least one tone or set the number in ivory on dark, and give the rear lines the strongest light. Test on the blur view."
+     },
+     {
+      "frame": "beside-p; mini, widget and logs-p against the dial and the Drive tab",
+      "problem": "The two arcs for 'beside' sit at about half past two to five o'clock, so they read as behind on both sides. A source at exactly 90 stands near four o'clock on the dial and the Drive tab, but at three o'clock in mini, widget and Logs, which count from their own centre. The promised single origin does not reach the small dials.",
+      "weight": 2,
+      "fix": "Use one origin on all surfaces. Shorten the 'beside' arcs and centre them level with the seat, so they flank the speed. Show it to three strangers and ask where the car is."
+     },
+     {
+      "frame": "night-p",
+      "problem": "Beside the exact dart runs a thick arc of about 140 degrees. In this design a thick arc means a sector of doubt, so the picture says exact and unsure at once. It also looks like a progress ring.",
+      "weight": 2,
+      "fix": "At night light only single lines near the dart, falling off within about 20 degrees each side, and keep thick arcs for doubt."
+     },
+     {
+      "frame": "setup-p, setup-lab-p, map-p",
+      "problem": "The strip at the right edge of Setup still reads as a scroll bar or a volume slider. It does nothing, its ticks measure nothing, and it stands about 6 dp from the edge where Android's Back gesture starts. The map rim carries 120 ticks of the same kind. FINAL rule 10 forbids decoration that looks like measuring.",
+      "weight": 2,
+      "fix": "Remove the strip; the open group already has its own heading. On the map keep only the lit arc toward the source and drop the ticks."
+     },
+     {
+      "frame": "lab-l, lab at 640x360",
+      "problem": "'Mute this' and 'Save signals' are stacked about 10 dp apart, and 'Save signals' ends about 8 dp above the gesture bar. A hurried thumb mutes when it should save, or leaves the app. The brief asks for 24 dp between driving keys.",
+      "weight": 2,
+      "fix": "Put the two keys side by side with 24 dp between them, or move 'Save signals' into the row with Stop, Sound and Menu, clear of the gesture bar."
+     },
+     {
+      "frame": "muted-p against mini; first alert muted with a live second (proof mutedsec)",
+      "problem": "The key for a muted alert shows a plain bell on Drive and a crossed bell in the mini, so one sign means opposite things. When a live second alert takes the dial, no key can unmute the first; only the line 'muted ahead right' is left, and it does not look tappable.",
+      "weight": 2,
+      "fix": "Choose one rule, for example the sign shows the present state and the word shows the action, and use it on both. Make the muted line a 56 dp key with 'Unmute'."
+     },
+     {
+      "frame": "'Moving with you' (no frame)",
+      "problem": "This is one of the direction answers the app gives today, with dashed arcs front and rear. The engine has no marker for it and no frame shows it. When built, it would fall back to 'unknown' or to a false direction.",
+      "weight": 2,
+      "fix": "Draw it: two short arcs, front and rear, with the words 'Moving with you'. Add the frame and the small-dial version."
+     },
+     {
+      "frame": "icon, 'not listening' sign, themed icon",
+      "problem": "A ring with a smaller ring low inside is an eyeball looking down. That is the brief's own trap (eyes that spy), and it stands in the Drive tab, the widget and the themed icon. The colour launcher icon at 48 px reads as a shiny disc with an orange arrow; its lines vanish.",
+      "weight": 2,
+      "fix": "Open the seat into the lower rim, or show it as a notch, so no closed ring lies inside a ring. For the launcher use fewer, thicker lines and a dart about a third larger. Judge at 48 px and in the themed version."
+     },
+     {
+      "frame": "first-p",
+      "problem": "The first picture anyone sees is nearly the area-alert drawing with every line awake. It hides both the seat and the dart, the two things that make this dial its own. A stranger sees a fan or a sunrise, not something for driving.",
+      "weight": 2,
+      "fix": "Show the real calm dial with its seat, large and cropped only at the outer rim, or the moment one side wakes toward a dart. Keep 'every line awake' for area alerts."
+     },
+     {
+      "frame": "logs-p",
+      "problem": "The drives run newest first, but the alerts inside a drive run oldest first. The alert of a minute ago, the usual reason to open Logs, is therefore the fourth row and nothing explains the order.",
+      "weight": 2,
+      "fix": "Run everything newest first, and let the small time line above each drive follow the same order or state its start and end."
+     }
+    ]
+   },
+   "afterLastCheck": {
+    "summary": "All weight 3 findings and the weight 2 ones are fixed (none was weight 4), and all three pages are redrawn and looked at. Drive (32 frames), rest (25) and 108 dial proofs have no failures. The proofs of the parked pages still report 11, all text cut where a page scrolls (large type, small phones). The rest blur board (out/rest__blur.png) comes from a slower scratch copy of the drawing tool, because the kit takes that picture before Chrome has finished it. In out/proof, 13 pictures from the old design remain (map-calm, map-out, s-none and others); ignore them. Repository untouched.",
+    "changed": [
+     "Second alert: a bearing is never moved. If two darts would touch, only the first is drawn and the text line names the second",
+     "The distance is fitted between both darts, and a new check (chrono-check.js) fails any frame where number, text or key touches a marker",
+     "All sound off: crossed speaker and 'Sound off' on map, mini display, widget and notification; the key says 'Sound on', the notification action 'Unmute'",
+     "Map: calm, Bluetooth off, sound off, muted, unknown, faint and beside you, plus 360x640, 915x412 and 640x360. The camera stands at its real bearing; an unknown direction puts no sign on the map",
+     "Map rim without ticks: only the part toward the source is lit",
+     "Parked with Bluetooth off: broken rim, lit 'Turn on Bluetooth' key, Start in outline",
+     "Last heard 12 s ago: dim light on the last known side with an outline marker; no light if no side was known",
+     "Faint alerts have their own small dial (dark disc, outline) in mini display, widget, Logs and notification",
+     "Font 2.0: the second alert is counted (+1, +4) instead of named, and the frequency is shortened to 34.7 GHz",
+     "Equal doubt has equal length on the rim; 'beside you' arcs are level with the seat on every surface",
+     "Source behind you: light number on black, with the light behind you",
+     "Night: only single lines near the dart",
+     "Moving with you: two short arcs, front and rear",
+     "Lab: sideways, Save signals is a round key far from Mute this; upright, the two keys are 24 dp apart",
+     "Keys: the sign is the state, the word is the action. A muted second alert has its own Unmute key",
+     "Icon, lab icon and small signs: the seat is an open gate, with heavier lines and a larger dart; both svg files are new",
+     "First run shows the whole dial waking toward a dart, with the app's words unchanged",
+     "Logs run newest first inside each drive too; the time strip shows start and end",
+     "Setup: the strip beside the list is gone",
+     "tokens.json matches the new drawings; the drive, rest and wake pictures are new, and the proof pages were redrawn"
+    ],
+    "weakest": "The map page on 360x640. Speed, Mute this, Recenter and Layers share one tight row just above the tabs, the credits need two lines inside the window, and the driver report sits close to the live camera. Also open: the key 'Sound on' directly under the words 'Sound off' could be read as a state instead of an action.",
+    "brokenRules": [
+     "Three keys at most while driving: the four lab alert frames (upright, sideways, two at font 2.0) and the frame with a muted second alert have 5",
+     "The map has 6 or 7 touch targets, 4 of them the tabs",
+     "When two sources lie in the same place, the second has no marker on the dial, only the text line",
+     "Large type (2.0) and 360x640: Logs, Setup and first run scroll, so text is cut at the edge of the page",
+     "At font 2.0 the numbers and words on the dial do not grow, because the dial is drawn at a fixed size"
+    ],
+    "newWords": [
+     "Checked by searching the app source for the literal text; words the app builds from parts may be listed wrongly",
+     "Added in this round: Last heard 12 s ago",
+     "Added in this round: Turn on Bluetooth",
+     "Added in this round: Sound on",
+     "Sound off",
+     "Bluetooth is off",
+     "Most signals are not heard",
+     "Muted until 5:47",
+     "Direction unknown",
+     "Beside you, side unknown",
+     "Not listening",
+     "Bluetooth, Wi-Fi and GPS are on",
+     "Starting",
+     "General area only",
+     "Save signals",
+     "R8 detector",
+     "Menu",
+     "Today",
+     "Muted places (as a tab)",
+     "Nothing heard yet",
+     "After your first drive, your alerts are listed here",
+     "Mute this place",
+     "Not a camera",
+     "How sure",
+     "Quiet below 15 mph",
+     "Voice and tones, 85%",
+     "Night colors",
+     "Keep screen on",
+     "Reduce motion",
+     "No car chosen",
+     "Aircraft alerts on, crowd reports off",
+     "Custom rules",
+     "Policy, licenses, delete my data"
+    ]
+   },
+   "compose": {
+    "main": "Measured with counters in a throwaway copy, over 10 simulated seconds per case.\n\nEACH SECOND\n- Calm: only the speed is redrawn, which is 1 path plus the text 'mph'. If the speed does not change, nothing is redrawn.\n- Alert: the speed and the distance are redrawn, which is 2 paths plus 'mph', 'ft' and sometimes 'about'.\n- Dial, keys and words: 0 redraws while only the numbers change. The words column was not recomposed either.\n\nTHE DIAL is one cached offscreen layer. It is rebuilt only when the state changes or the bearing moves by a whole degree. In a curve that can be every second (10 of 10 in the test).\n\nPATHS IN THE DIAL: calm 53, alert 67 to 70, several 65, band behind plus a second alert 71, beside plus a second alert with Bluetooth off 55, direction unknown 56, Bluetooth off 4. The brushed metal is 360 facets, but they are grouped by brightness into a few dozen paths.\n\nBUILD TIME on this PC's JVM, not on a phone: dial scene about 1 ms calm and 2.5 ms in an alert, brushed metal 2 to 3 ms (once per size), one number about 0.2 ms. Expect a phone to be slower. This still has to be measured on the oldest supported phone, above all the case where the bearing changes every second.\n\nMOST EXPENSIVE\n- The offscreen layer holds roughly 5 MB on a 1080-wide phone (calculated, not measured).\n- The brushed metal is built twice at the first start, because the system bar sizes arrive one step late. That could be avoided by waiting for them.\n- When the words of an alert change, a few text measurements run to find what fits. They are cached.\n\nNo blur, no RenderEffect, no BlurMaskFilter and no custom shader: only gradients, fills and strokes, so nothing in it should need more than Android 10. There is no running animation.",
+    "other": "**Method:** redraws were counted over 10 simulated seconds each. Times are from the PC's Java runtime, not from a phone, so frame times still have to be measured on a device.\n\n**Driving screen, each second**\n- Only the speed number is drawn again, plus the distance number during an alert. Each is one path and one short label.\n- The dial, words and keys are redrawn 0 times. If nothing changes, nothing is drawn.\n- If the bearing changes, the dial is built and drawn once for that second.\n\n**Map, each second**\n- Only the speed well and the alert line are drawn again; the streets and the rim 0 times.\n- A changed bearing also redraws the rim and the signs over the map, but not the streets.\n\n**Paths in the dial (one cached offscreen layer)**\n\n| State | Paths |\n|---|---|\n| Calm | 38 |\n| Alert | 55 to 64 |\n| Night alert | 14 |\n| Muted | 11 |\n| Bluetooth off | 4 |\n\n**Most expensive work, all of it rare**\n- The brushed-metal facets: about 1 to 2 ms, once per dial size.\n- A new alert scene: about 1 ms.\n- Fitting the distance between two darts: about 0.1 to 0.3 ms, only when the distance text or a bearing needs a new fit.\n- On the small upright phone, muting a second alert changes the dial size, so the facets are built once more.\n\n**Memory:** the offscreen dial layer is the largest item, about the size of the dial in pixels.\n\nThere is no blur, RenderEffect, BlurMaskFilter or custom shader; gradients are ordinary Compose brushes, built once per size.",
+    "differencesFromHtml": [
+     "Version: this matches the HTML pictures of 15:50. The designer's rework saved from 16:14 on (bearings counted from the seat, slim dart, new resting light and colors, new 'Bluetooth is off' layout) is not in it.",
+     "Status bar: the test harness draws a 48 dp bar with an upright battery and a brighter gesture handle, while the HTML has a lower bar with a lying battery. This is the easiest way to tell the two apart, and it is not part of the app.",
+     "Text looks very slightly lighter in Compose, because Android and the browser smooth letters differently. Words and key labels sit up to about 1 dp off.",
+     "Font 2.0 upright: the dial keeps practically its full size but stands about 14 dp lower, and the words and keys sit a few dp higher. This leaves room for a two-line name plus a second alert. Side and trend are also a little smaller than in the HTML, because Android enlarges big text less than small text.",
+     "360x640 and 640x360: the dial is smaller than in the HTML (radius about 125 instead of 128 upright, about 122 instead of 140 sideways), because the real three-button bar takes 48 dp that the HTML does not reserve.",
+     "640x360 sideways: 'Radar controller' fits on one line in Compose, while the HTML breaks it into two.",
+     "Sideways with sound on, the words column is 20 dp wider than the Mute key. The HTML has no picture of several alerts together with 'Mute this' sideways, so that layout is mine.",
+     "A mute label that does not fit (for example 'Muted until 10:47 PM' sideways) first loses its bell and then shrinks. The HTML does not show this case.",
+     "On small dials 'mph' sits 1 to 3 dp lower than the HTML rule says, so that it never touches the speed.",
+     "Weak spot at the extremes: 'Beside you, side unknown' with '+4' can break as 'Beside you, side / unknown +4' on small phones or at font 2.0. It is readable but not pretty.",
+     "Weak spot in the design itself: when an alert is beside you and the second one is ahead left (330 degrees), the outlined second marker touches the end of the left band. The designer should decide this one.",
+     "Not built because it was not asked for: wake animation, faint, passed, area only, parked, starting without GPS, and the lab screen with 'Ka'. Muted and beside are built and were checked in the stress set, but are not among the 18 pictures.",
+     "The font is loaded from a file in the scratchpad. The app would need it as a font resource.",
+     "Status bar and gesture handle are drawn by the test harness, not by this design: the clock sits lower, the battery is upright, and the handle has a slightly different color and place.",
+     "Text looks slightly lighter than in the browser and stands about 1 dp off in places, because Android rounds line heights up. On first-run this adds up to about 6 dp, so the last line stands a little closer to the I UNDERSTAND key. Line breaks there are the same as in the HTML.",
+     "Map: the words and the distance stand about 4 dp lower than in the HTML. The HTML has them 2 dp inside a 48 dp status bar; here the letters stay below it.",
+     "Map: the streets are a drawn copy of the designer's invented streets, not live tiles. A real MapView with the demo tiles was tried in one private picture and works under the same frame.",
+     "Map: a pin that would lie under the map credit is not drawn, by the same rule as a pin over the edge. The HTML has no such rule. It shows only on small phones.",
+     "Setup: option rows are 56 dp high instead of 54, for the touch-size rule. Inside the open group things stand up to about 7 dp lower than in the HTML; the lines below it are about 2 dp off.",
+     "Small phones: the harness has a real 48 dp button bar where the HTML has a gesture handle, so the dial and the map window are smaller. The HTML has no small upright page, so that arrangement is mine. It keeps 'Getting closer' upright; sideways it is dropped, as the designer does.",
+     "Small upright phone with a muted second alert: the dial gets smaller to make room for the Unmute key. This is the one case where the speed moves from its seat.",
+     "At 200 % text some lines cannot grow fully: words over the map, words in the map keys and the map credit are fitted to their place. In the map keys the pictogram then makes room for the word.",
+     "With the sound off and Bluetooth off together, both lines are shown; the HTML drops the line about the effect.",
+     "Map, setup and first-run follow the design upright only. Setup and first-run also pass the checks sideways, but the designer's sideways rail and sideways map are not built.",
+     "Not built: logs, detail and the other pages of rest.html, the parked, passed, area and starting states, the wake animation, and the Sentinel-only parts (LAB label, Save signals).",
+     "The font is loaded from a file on this PC. In the app it has to become a font resource."
+    ]
+   }
+  },
+  {
+   "slug": "horizon",
+   "redTeamScores": [
+    6,
+    6.8,
+    6.3
+   ],
+   "lastCheck": {
+    "score": 7.6,
+    "verdict": "Calm is beautiful, and the sun that runs round your number is a real idea: exact bearings, night against muted, 200 % text and the log are fixed. Three gaps remain. A rough \"Ahead, right\" stands where \"Beside you\" stands and lights the speed's last figure. The floating window and small widgets still show the wrong side, and \"unknown\" sits on the \"ahead\" seat. Window words are 14 dp. Fix these before the owner sees it. The driving screen's exact alerts are ready.",
+    "problems": [
+     {
+      "frame": "states.html s-right, s-left, q-secr (sector ahead right or left)",
+      "problem": "The picture says beside, the word says 'Ahead, right'. The rough light has its middle on the line (y 596, line 592) near the screen edge. An exact source at 90 degrees also stands on the line (y 592), while an exact 45 degrees stands at y 469. In the blur view s-right and 'Beside you, right' (68, 90 degrees) are the same spot next to the number. Only the missing lower half differs. Radio alerts can give this answer. The car also stands on a steep black dune, close to the screen edge.",
+      "weight": 3,
+      "fix": "Lift the side sector to the diagonal: centre of the light at about x 330, y 470, the same direction as the exact sun at 45 degrees, with a soft edge and about twice its width. Let the ridge fall away from the number's top corner. Nothing bright within 60 dp of the line. Test in blur beside d45, d68 and d90."
+     },
+     {
+      "frame": "states.html s-right at 112 mph, s-left at 52 mph",
+      "problem": "The light still runs behind the speed. At 112 mph the last 2 stands in coral: speed colour against its ground falls to 2.4 to 3.5:1 at its right edge. At 52 mph it is about 4.7 to 5.5:1 beside the 5. The brief asks 7:1, and ROUND3 says nothing that means something may touch or run through the speed. tokens.json says 'Nothing touches it'.",
+      "weight": 3,
+      "fix": "Moving the light up to the diagonal solves most of it. Also end the gradient at the number's box plus 13 dp, as the sun already does, and measure the ground beside the last figure for 1, 2 and 3 digits."
+     },
+     {
+      "frame": "mini (alert, muted); widget 130 and 180 (alert)",
+      "problem": "The old side error is only half fixed. The scene is centred in the part left of the key, not in the window. In the 212 dp window 'Ahead' stands at 35 % of the width, 'Ahead, right' at 56 %, beside right at 58 %. In mini__blur ahead right is the middle, so it reads as straight ahead, and ahead reads as left. In the 130 dp widget ahead right stands at 35 %, left of the middle, and the 130 and 180 dp widgets have no word for the side to correct it.",
+      "weight": 3,
+      "fix": "Centre the scene on the whole window: ahead at 50 %, ahead right at 75 % or more, ahead left at 25 % or less. Put the key below the line or in its own cell with a visible divider. Mark 'you' on the line with a small fixed notch. In the 130 dp widget print the place instead of leaving it out."
+     },
+     {
+      "frame": "mini (unknown), against states.html m0",
+      "problem": "In the floating window 'direction unknown' stands in the same seat as 'ahead': both have their middle at x 74, over the line, about the same size with the same glow. In blur both are a glowing disc with a dark smudge. The brief says unknown may never look like ahead. The driving screen keeps them apart by height and size. The window does not.",
+      "weight": 3,
+      "fix": "Take unknown off the line here too: no line under it, the ring centred in the full height of the window (about 60 dp), words beside it. Or draw the line itself as the closed ring round the picture."
+     },
+     {
+      "frame": "mini, real size on the right",
+      "problem": "This window is read while driving, over a navigation app. Its words are 13.8 dp ('Ahead, right'), 14.5 dp (name, 'Direction unknown') and 14 dp ('Mute'). The brief's floor for any text is 19, and 25 beside a sign. The window also grew to 212 x 104 dp, 80 % more area than the 170 x 72 in ROUND3, so it covers more map and still cannot be read at arm's length.",
+      "weight": 3,
+      "fix": "Fewer words, larger. Once the sun stands on its true side the place word can go. Keep the picture, the distance at 28 to 30 dp and the name at 19 or more. The bell alone is enough for Mute, with its word only in the spoken label. Then about 200 x 80 dp is enough."
+     },
+     {
+      "frame": "area-p, states.html s-area, night-area",
+      "problem": "'General area only' must have no direction, but the light stands only in the sky above your number, and the design's own rule is 'over the line = ahead'. In blur it is a red band ahead of you, a dimmer brother of the sector ahead in several-p. A stranger reads 'police ahead'. This is the most sensitive state of the store edition.",
+      "weight": 2,
+      "fix": "Give it the same weight ahead and behind: the same dim, even band above and below the number, or a thin even glow round all four edges. No hills on one side only. Check that the blur view has no brighter half."
+     },
+     {
+      "frame": "states.html t38_90 (any second alert beside you)",
+      "problem": "The line runs straight through the second light and its camera, over the gap above the plate. tokens.json says 'The line runs behind it, never through it'. The code draws the second light, then the line, then the leader, so it happens each time the second source is level with you. It looks like a drawing error.",
+      "weight": 2,
+      "fix": "Draw the line first, then the second light, then the leader. Only a light behind a hill needs the line in front of it."
+     },
+     {
+      "frame": "states.html s270 and s-side (640x360)",
+      "problem": "Beside left on the small phone runs into Menu. The disc reaches x 340 and y 266, and the Menu key begins at y 246 and ends at x 362, so the sun covers about 20 x 20 dp of the touch field and its glow lies under the three bars. With side unknown the left light touches the word Menu. tokens.json says every key stays left of the light's box, which starts at 334.",
+      "weight": 2,
+      "fix": "Close up the keys (x 24, 100, 176, 252, width 64) so Menu ends at 316, or move the number to about x 505. The sun then clears the key by 24 dp. Add a check that no light enters a touch field."
+     },
+     {
+      "frame": "logs-p, notif (small glyph)",
+      "problem": "The small direction sign loses the side. The row 'Ahead, right, 410 ft' ends with a disc exactly in the middle over the line, which is this design's sign for straight ahead. 'Behind, right' has it in the middle under the line. The status bar shows the same centred disc for ahead right. The picture contradicts the word beside it.",
+      "weight": 2,
+      "fix": "Add left and right forms: the disc at x 17 or x 7 of 24, over or under the line, and a side form for the sector. Use them in Logs, notification and tile."
+     },
+     {
+      "frame": "setup-p, setup-lab-p; any low or medium alert below 15 mph",
+      "problem": "'Voice on, quieter below 15 mph' sounds like lower volume. The app's switch is 'Quiet Ride Auto-Mute: Suppress low/medium audio', and it is on by default: those alerts are silent. The driving screen has no state for this. A medium alert at 10 mph shows the full sun, a plain bell and a plain speaker, which here mean 'you hear it'. A driver can take the silence for a fault, or trust a sound that will not come.",
+      "weight": 2,
+      "fix": "Setup: 'Voice on, mostly silent below 15 mph'. Driving: draw a silenced alert like a muted one, with 'Quiet below 15 mph' in the helper line, and print the same line under the speed in calm. Add both to states.html."
+     },
+     {
+      "frame": "map-p",
+      "problem": "A live alert sounds and the map has no way to silence it. Layers and Recenter get the two free keys, the bottom row is four tabs. The driver must find Drive, change the screen and then find Mute this. The brief wants speed, mute and stop visible in a strong alert. Speed is missing here too.",
+      "weight": 2,
+      "fix": "While an alert is live, swap Layers for the bell, the same 'Mute this' as on the driving screen, at 64 dp or more, and keep Recenter. Put a small '63 mph' at the right of the name row."
+     },
+     {
+      "frame": "several-l",
+      "problem": "The second line reads 'Flock camera, 0.2 mi' without a place. The engine's own form ('Flock camera, ahead right, 0.2 mi' on two lines, s-two) keeps it. Here it was shortened by hand, and because all sound is off the light is only a thin dashed ring. So 'behind right' hangs on a mark that nearly vanishes in blur, and the board shows something the engine does not do.",
+      "weight": 2,
+      "fix": "Pass the full text and let the engine break it: 'Flock camera,' / 'behind right, 0.2 mi', then '+3 more'. If the height is short, move the ring up beside mph."
+     },
+     {
+      "frame": "icon, first-p, idle-p",
+      "problem": "The icon is well made, but a stranger sees a letter h with a lit doorway: a hotel, a chapel, a fireplace. Nothing says road or driving. The h is also not on the driving screen, so the icon is not a piece of it, as FINAL asks. The picture people would remember, the sun over the line, is missing from the store icon.",
+      "weight": 2,
+      "fix": "Let the light in the arch be the sun of the alert: a sharp disc standing on the line under the arch, with the lit strip below drawn as a road that narrows towards it. The h stays, and the icon, wake and alert become one picture. Compare both at 48 px."
+     }
+    ]
+   },
+   "afterLastCheck": {
+    "summary": "I fixed all five weight 3 points and all eight weight 2 points. All three pages are redrawn: 29 frames, 0 failures, 2 warnings for the number of keys.\n\n- \"Ahead, right\" from radio now stands on the diagonal and no longer looks like \"beside you\" when blurred.\n- General area is an even glow on all four edges.\n- The floating window uses its whole width and has bigger, fewer words. Unknown is a ring with no line.\n- The icon now shows the alert's sun in the arch, over a road.\n\nIn `states.html`, 152 of 155 frames pass. The other three are first-run pages whose text scrolls. That page now stops with an error if an exact sun enters a key or the speed. The repository is untouched.\n\nFiles: docs/design/directions/finalists/horizon",
+    "changed": [
+     "Sector ahead right/left (weight 3): same hill as 'ahead', light behind its shoulder on the 45 degree diagonal, soft edge, about twice the sun's width, nothing bright within 60 dp of the line at 412x915; checked in blur beside 40, 68 and 90 degrees",
+     "Light behind the speed (weight 3): sector right at 112 mph now 7.8:1. The exact sun had the same fault (3.3:1 at 112 mph, 68 degrees); its glow now leans away from the number: 7.3:1 or more at 412x915, 6.9:1 or more on small screens (bearings measured: 38, 68, 90 and 315 degrees)",
+     "Floating window and widget (weight 3): scene centred on the whole window, ahead 50 %, ahead right 77 to 83 %, small notch for 'you', key in the lower right corner; the 130 and 180 dp widgets now print the place",
+     "Floating window, unknown (weight 3): no line, ring in the full height, name beside it",
+     "Floating window text (weight 3): name 19, distance figures 21 dp high, place word and 'Mute' word removed, size 200 x 90 dp instead of 212 x 104",
+     "General area: hills replaced by a dim, even glow along all four edges, day, night and sideways",
+     "Second alert beside you: the line now runs behind it, never through it",
+     "Sideways keys moved left so no exact sun touches them; at 915x412 they are now 76 dp wide with 24 dp between",
+     "Small direction sign has left and right forms, used in Logs and the notification status bar",
+     "Setup says 'Voice on, mostly silent below 15 mph'; states.html shows calm and a silenced alert with 'Quiet below 15 mph'",
+     "Map: during an alert the bell 'Mute this' (96 x 84 dp) replaces Layers, Recenter is 64 dp, and 63 mph stands in the name row",
+     "several-l: second line reads 'Flock camera, behind right, 0.2 mi', then '+3 more'",
+     "Icon, first page, parked screen, Drive tab, themed icon and small sign: the alert's sun stands in the arch of the h, over a road in the icon; icon.svg and icon-lab.svg rewritten",
+     "tokens.json updated to match the pages"
+    ],
+    "weakest": "The floating window with unknown direction. The ring sits at the left because the name needs the space beside it. The missing line and the ring's size set it apart from every known direction, but a very quick glance could still take it as 'something left'. The window is also 90 dp high, not the 80 the critic suggested, because two lines of readable text need it.",
+    "brokenRules": [
+     "Key words on the general area glow at night: 6.3:1, the brief asks 7:1",
+     "Speed against its ground at 90 degrees on 360x640 and 640x360: 6.9:1, the brief asks 7:1",
+     "Keys at 640x360 are 64 dp wide with 12 dp between; the brief aims for 76 dp and 24 dp apart",
+     "Touch targets: 5 on the Sentinel R8 driving screen (accepted in ROUND3), 6 on the map with its four tabs; the brief asks 3 at most",
+     "FINAL rule 2 (say with words what a key does): the floating window and the 130 and 180 dp widgets show the key without a word; the word is in the spoken label",
+     "Floating window is 200 x 90 dp; ROUND3 says about 170 x 72"
+    ],
+    "newWords": [
+     "Voice on, mostly silent below 15 mph (new in this round)",
+     "Quiet below 15 mph (new in this round, states.html only)",
+     "Mute all / Unmute all",
+     "Beside you, side unknown",
+     "Muted for 5 minutes",
+     "Sound is off",
+     "Not listening",
+     "Start listening",
+     "Bluetooth, Wi-Fi and GPS are on",
+     "Save signals",
+     "R8 detector",
+     "Mute this place",
+     "Not a camera",
+     "Nothing heard yet",
+     "Remembered camera",
+     "It gives off radio signals like a license-plate camera.",
+     "Night colors / Keep screen on / Reduce motion"
+    ]
+   },
+   "compose": {
+    "main": "Measured with an instrumented copy of the code (counters for compose, build and draw). Same state again: nothing is composed, built or drawn. New speed: only the speed is composed again, and one path is built and drawn (1 to 3 digits). The still scene, words and keys are redrawn 0 times. New distance: only the distance figures are redrawn, also one path; the scene stays. The scene is rebuilt when the alert, its bearing, its muting, a lost source, night mode or the screen changes, and when the speed gains or loses a digit (99 to 100), because the light must keep clear of the figures.\n\nFirst frame of an alert: the still scene once, at most 3 figure drawings, 4 keys.\n\nThe still scene is one offscreen layer of the full screen size (about 10 MB at 1080x2400, my estimate). Drawn into it once: the ground color, roughly 5 to 13 gradient ellipses, one line path, one disc or one hill (a curve of 40 pieces), the pictogram paths, and a 256 px grain tile repeated over the sky. After that it is only copied to the screen as a finished layer.\n\nNo blur, RenderEffect, BlurMaskFilter or runtime shader. Two of the gradients (the lowest sky layer and the light under the line) use the Lighten blend mode, only while the layer is being made. The most expensive parts are the full-screen layer in memory and the large gradients when a new alert appears; that single frame has not been timed on a phone, and an old Android 10 device should be measured before shipping.",
+    "other": "Not measured on a phone; this is read from the code.\n\nEach second:\n- When only the speed changes, one small layer is redrawn: a single path of 1 to 3 digits.\n- When the distance changes, one more path is redrawn (up to 4 digits), plus any changed words.\n- The still scene stays cached while the light keeps its place and the speed keeps its number of digits.\n\nThe larger cost: the scene also depends on the exact bearing in whole degrees. While you pass a known camera it is rebuilt and redrawn, full screen, each time the bearing changes by a degree, probably about once per GPS fix. Rounding the bearing to 2 or 3 degrees would cut this.\n\nThe still scene is one offscreen layer the size of the screen:\n- up to 5 sky ellipses, a few cloud strips in calm, a grain tile and the light on the road\n- the line as one path of about 40 segments\n- per light, 2 gradient circles and a disc, or one hill\n- one pictogram per source\n\nMap: each move of the map redraws one layer with a few outlined pictograms, the sun (3 circles) and the arrow. The dark shading and the line are separate and stay.\n\nSetup and first-run have a still background layer each and redraw nothing by themselves.\n\nThere is no blur, RenderEffect, BlurMaskFilter or runtime shader, only gradients and strokes, which Android 10 supports. Pictogram and figure outlines are parsed once and reused; brushes and scene paths are rebuilt only when their drawing changes. The most memory goes to the one full-screen offscreen layer, about 10 MB at 1080x2400.",
+    "differencesFromHtml": [
+     "Not built: the wake animation (the sun coming up) and the three breaths of light, the burn-in rule after 30 s of calm, and the states passed, general area, side unknown, moving, weak match, lab and parked. This proof shows still states only.",
+     "Status bar and gesture handle come from the test harness, so they look different and sit in slightly different places than in the HTML.",
+     "No HTML picture exists for nodist, deaf and night at 915x412, for several at 915x412, or for font 1.3. Those Compose pictures were judged on their own. The designer's several-l shows 640x360 with the sound off, which I compared with my own check picture of that case.",
+     "Font 2.0: Android enlarges big text less than small text. 'Ahead, right' is therefore a little smaller than in the HTML, the key words are slightly larger, and the line and keys sit about 3 dp higher.",
+     "360x640 and 640x360: the Compose phone has a real 48 dp three-button bar, which the HTML does not have. The keys therefore stand higher, the text under the line moves closer to it, the keys use one line of text at 640x360, and a sun behind you is smaller (the camera then uses its simpler small drawing).",
+     "Second alert at 640x360: the HTML shows its small sun under mph and leaves the direction out of the text ('Flock camera, 0.2 mi'). In Compose there is no room above the button bar, so the picture stands beside two lines of text that include 'behind right'.",
+     "Sideways and on small phones the font scale is limited to 1.1, because every line has a fixed place there. A driver with very large system text does not get it in those layouts. This is a decision for the lead.",
+     "Tight spots: on 360x640 and 360x780, a sun straight ahead stands only a few dp under 'Getting closer' and its glow reaches the words. A sun behind you at font 2.0 or on 360x640 lets its glow reach the 'Mute all' picture. Both stay readable.",
+     "Direction words follow the app's own table, so 135 and 225 degrees read 'Behind' for the leading alert, while the second alert's text says 'behind right'. That matches the designer's picture, but the two lines use different precision.",
+     "Text rendering: a few words are about 1 % narrower in Compose, and the foot of the 4 is about 1 dp longer. The film grain is a fixed random tile, not the same noise as in the HTML.",
+     "Landscape: only the bottom system bar is taken into account. The camera cutout at the side is not read from the phone; the words start at 48 dp, which happens to clear the test phone's cutout.",
+     "All pictures were drawn on a PC with Robolectric. Nothing was run or timed on a real phone, and nothing was checked on Android 10.",
+     "Status bar and gesture bar come from the test harness: the clock sits lower and the battery is upright. This is the only difference a stranger could spot on the normal phone.",
+     "First-run: lines of text sit up to 1 dp higher or lower than in the HTML, because Android rounds the line height to whole pixels. The page title is about 0.6 % wider.",
+     "Setup: text drifts down by up to 2 dp towards the end of the list, because row heights are rounded to pixels.",
+     "Font 2.0: \"Ahead, right\" and the two-line key words come out larger than in the HTML, because Android has its own curve for large fonts. The second key line sits about 5 dp lower, close above the gesture bar. Nothing is clipped.",
+     "Font growth is capped at 1.1 sideways and on small phones, so a driver who sets 2.0 does not get it there.",
+     "The wake animation is not built; only its end state is drawn.",
+     "Not built: the state for a source known only as somewhere in the area (even light along all four edges), the not-listening screen, and the other pages of rest.html (logs, detail, empty, lab, widget, floating window, notification).",
+     "The helper line \"Quiet below 15 mph\", with an empty third key, is not a state of its own.",
+     "Map: the streets are a still picture of the designer's drawing, not live tiles. Marks are given as fixed screen positions, so on other phone sizes they are not re-centred, and on a small phone the sun can land under \"Mute this\". The real map view must place them.",
+     "Map credit: it is plain text, not tappable links. At font 1.3 and larger, and on a small phone, it breaks into two or three lines and can cover part of a mark. The HTML shows only one size.",
+     "Map, setup and first-run were designed upright only. Sideways and at large fonts I decided the layout myself: the list scrolls, and on the map \"Mute this\" stands beside Recenter. Sideways only a narrow strip of map is left.",
+     "Map, setup and first-run have no designed night colours, so none are shown.",
+     "\"Behind\" in large words does not name a side, while the second alert's line says \"behind right\". This follows the app's own table of words.",
+     "The fine grain in the sky is a fixed tile, not the browser's noise. It cannot be seen without enlarging.",
+     "The camera cutout is not read; the sideways margin is a fixed value.",
+     "Everything was drawn by Robolectric on a computer. Real fonts, screen brightness, frame times and Android 10 have not been checked on a phone."
+    ]
+   }
+  },
+  {
+   "slug": "runway",
+   "redTeamScores": [
+    6.5,
+    6.9,
+    7.2
+   ],
+   "lastCheck": {
+    "score": 7.8,
+    "verdict": "The strongest night picture here, with its own idea. Calm, alert, unknown, idle and the wake are close to award level. I redrew about 400 frames. Nearly all 34 listed faults are gone; the mini window and the sideways second alert are only partly fixed. One serious break remains: a passed sign prints over the words below the speed, including \"Bluetooth is off\". Fix that before the owner looks. After that, polish: small signs behind, night amber, the area ring, and a mark that reads as A.",
+    "problems": [
+     {
+      "frame": "passed-p combined with deaf-p, area-p or a second alert (own run, 412x915, 360x640 and the LAB edition)",
+      "problem": "The back of the passed sign is drawn straight through the two lines of words below the speed. 'Bluetooth is off / Most signals are not heard' has the grey plate behind 'is off' and the white post through 'signals are' (contrast 1.54). 'Police activity nearby' is crossed the same way, and with a second alert the post covers the A of 'Ahead right'. The driver cannot read cleanly that the app is mostly deaf. The kit's checker fails it at 412x915 and in LAB, but proof.html has no passed combination, so nobody saw it. Measured at 412x915: plate y 683 to 751, words from y 737.",
+      "weight": 3,
+      "fix": "When there are words below the speed, end the plate and post 8 px above them (about 46 px at 412x915), or drop the sign and let the headline say Passed. Add the 'back' box to the seats the words must avoid. Add passed + Bluetooth off, passed + area and passed + second to proof.html in all four formats."
+     },
+     {
+      "frame": "several-l (as on the board, 640x360)",
+      "problem": "The second camera is 'behind right', but its sign stands level with the speed, in the seat that means 'beside right'. Measured: behind right at x 441, y 186; beside right at x 419, y 182. That is 22 px sideways and 4 px down, so the two answers look the same. The earlier fault, a second alert at the wrong bearing, survives here in a new form. Only the small words tell the truth.",
+      "weight": 2,
+      "fix": "Keep the lower seat for behind: shorten or shift the line of words and put the sign at its right end on the rim, as the 915x412 version already does. If there is no room, show words only, without a sign."
+     },
+     {
+      "frame": "alert straight behind (own run, exact camera at 180 degrees), worst when muted",
+      "problem": "The sign shrinks to 48 px at 412x915, 36 at 915x412, 34 at 640x360 and 30 at 360x640. The brief's floor is 66 for a sign and 38 for any icon. The camera in it becomes a smudge. When this alert is muted the lamps vanish too, so one tiny brown square under 'mph' is all that says 'behind'. A muted radio alert keeps its dull lamps, so the rule is also inconsistent.",
+      "weight": 2,
+      "fix": "The picture of the kind already stands in the headline, so leave the small sign out here and draw the full bar of lamps. For a muted exact alert keep the lamps in dull amber, as for a muted radio."
+     },
+     {
+      "frame": "night-p against muted-p",
+      "problem": "At night the live sign is #a0620e. By day the muted sign is #a06c1f. Side by side they are the same brown plate, so a driver who has learned 'dull brown = muted' sees every live night alert as muted. FINAL.md also asks for one lit thing at night, the number, and not a plate; night-p still has a filled 91 px plate and eight lamps.",
+      "weight": 2,
+      "fix": "At night draw the live sign as an open board with a bright amber rim and an amber picture on black, like the first frame of the wake. Keep the filled dull plate for muted only."
+     },
+     {
+      "frame": "passed-p",
+      "problem": "The back of the sign is not understood. A grey slab with two dark slots and a pole in front reads as a grille, a server or a shovel. It hangs about 6 px under the p of 'mph', in the middle of the best calm picture. Sideways it stands to the right of the speed (x 596), where a live camera behind right stands (x 608), although the words say only 'behind'.",
+      "weight": 2,
+      "fix": "Use what the driver already knows: the same sign as an open outline, small and dim, or a short row of dim cool lamps behind you. Centre it sideways too, and leave at least 12 px under 'mph'."
+     },
+     {
+      "frame": "area-p",
+      "problem": "It no longer points anywhere, which is right, but it has left the design. Horizon, road and hills are gone, and 16 equal grey balls form a tall oval that reads as a loading ring, a make-up mirror or a giant zero around 41. In grey it is close to the ring of 'Direction unknown', which is a real source. It is the weakest frame on the board, and the store reviewer will study it.",
+      "weight": 2,
+      "fix": "Keep the road and both edge rows. Give every lamp, near and far, the same pale fog halo and let the sky go evenly grey. That says 'somewhere around here' with the design's own means and cannot be taken for the unknown ring."
+     },
+     {
+      "frame": "mini",
+      "problem": "Only half repaired. The 12 px name was not enlarged but removed, so no alert in the window says what it is. In 'Direction unknown' a 30 px car is the only hint of a radar controller. The brief asks for direction, name, distance and mute, and for a word with every silhouette. 'Ahead, right' is 15 px, below the 19 floor for text read while driving.",
+      "weight": 2,
+      "fix": "Today's window is 240 px wide and this one is 218, so use the 22 px. Unknown: 'Radar controller' at 19 px, and let the closed ring say unknown. Exact: number and name at 19 px, and leave out 'Ahead, right', because the picture already shows the side."
+     },
+     {
+      "frame": "icon, idle-p, notif",
+      "problem": "The mark reads as an A. Two legs that close toward the top with a bar across are the letter A in every alphabet book. Beside the name it says 'A Harkway'. In the 48 px icon and the 24 px glyph the open top is too narrow to save the H. A launcher icon with the wrong initial costs recognition every day.",
+      "weight": 2,
+      "fix": "Let the legs converge far less (top gap at least 70 % of the bottom gap), make the upper lamps nearly as large as the lower ones and put the bar exactly in the middle. Test at 48 and 24 px with five strangers and one question: which letter?"
+     },
+     {
+      "frame": "missing states: starting without GPS, GPS lost, last heard (own run of the engine)",
+      "problem": "The brief lists these three as cases to draw. They are on no board and not in states.js. 'Starting' without a speed, fed to the engine, gives the full bright calm picture with every lamp lit, only without a number. So the app looks as if it hears everything before a source has answered. For 'Last heard 12 s ago' the only fitting form is 'passed', which plants a road sign behind you although nobody knows that the source is behind.",
+      "weight": 2,
+      "fix": "Starting: lamps as dark glasses, lit pair by pair only when a source answers, no speed. GPS lost: speed as an outline with its age. Last heard: the last form in dim cool lamps, no sign. Add all three to states.js and the board."
+     },
+     {
+      "frame": "muted-p at 640x360 with font scale 200 % (own run)",
+      "problem": "Whoever asks for double size gets smaller alert words. The name falls from 32 px at normal size to 28, and 'Ahead, right' from 26 to 25, while the keys grow to 34. The muted sign is only 37 px and hangs directly under the number, so it looks like part of '410' and not like a place on the road.",
+      "weight": 2,
+      "fix": "At 200 % sideways never go below the normal size: shorten 'Muted for 5 minutes' to the crossed bell with '5 min', which frees a line, and keep the name at 33 px or more. Put the sign at the edge of the road, clear of the number."
+     },
+     {
+      "frame": "map-p",
+      "problem": "The route look is gone, which is good. But 'Mute this' is now a bare bell in a stack of three identical round keys, directly above recenter and layers. Everywhere else on the driving screen the key carries its word, and FINAL.md asks for words. At a glance a driver can hit the wrong circle. The name is 28 px, under the 32 floor for the alert headline.",
+      "weight": 2,
+      "fix": "Set the mute key apart as a wider pill with bell and 'Mute this', at least 24 px from the map tools. Raise 'Flock camera' to 32 px; reduce the number from 70 to about 62 px if room is needed."
+     }
+    ]
+   },
+   "afterLastCheck": {
+    "summary": "All 11 findings are fixed, and all three pages were redrawn and looked at. The kit reports 0 failures. It still warns about touch targets on lab-p (5) and map-p (7).\n\nI also ran 607 proof frames of hard cases: four screen sizes, three font scales, night, LAB and long names. None has overlapping boxes.\n\nThe passed state no longer collides with the words: the camera's open sign now stands under the speed. Muted, night, area and second-alert frames now differ clearly from their neighbours. Starting, GPS lost and last heard are drawn. The icon reads as an H.\n\ntokens.json matches the pages, and its colours were compared with the CSS. The repository was only read. Files: docs/design/directions/finalists/runway/",
+    "changed": [
+     "passed-p (weight 3): the back-of-sign plate is gone. The open sign of the passed thing stands 12 px under mph and 8 px above any words. Where 38 px do not fit (sideways, or a small phone with words below), a cool row of lamps behind you replaces it",
+     "several-l: a second alert behind you now stands on the rim at its own end of the words, 44 to 48 px, with +3 more at the other end. It never takes the seat beside the speed",
+     "Straight behind: a full bar of lamps without a sign. Straight ahead in a sideways column: the bar alone",
+     "muted-p: same form and place as the live alert, in flat dull amber with its lamps kept and no glow. The sideways column says 5 min, and at 200 % on 640x360 nothing shrinks or overlaps",
+     "night-p: the exact sign is an open board with a slightly brighter rim (new colour rim), so a filled plate at night always means muted",
+     "area-p: the ring of moons is replaced by the real road in even mist, both rows of lamps pale and alike",
+     "New frames start-p, gpslost-p and last-p. In gpslost-p the speed is an outline with its age beside mph",
+     "Mini window: 240 x 72, name at 19 px, unknown kind in two lines",
+     "Icon and mark: upright H of five lamp pairs with the bar exactly in the middle and nothing cut by the round mask. icon.svg and icon-lab.svg regenerated",
+     "map-p: name 32 px, Mute this is a pill with bell and word, set apart from the two round map keys",
+     "tokens.json and the comments in runway.css brought in line with the pages: back removed, rim added, grammar for last heard, starting, GPS lost and night added",
+     "proof.html: new groups for passed, last heard, GPS lost and muted on every side"
+    ],
+    "weakest": "area-p. It is honest (no direction, no distance) but it is the plainest frame: flat grey mist, the only screen that is not mostly black (52 %), and in bright sun the mist almost vanishes, so only the pale lamps and the words carry it. Second weakest is passed: it has two forms, an open sign where there is room and a cool row where there is not, so a driver who turns the phone sees a different picture for the same fact.",
+    "brokenRules": [
+     "Sign size: the open passed sign (38 to 60 px) and the second sign (38 to 54 px) are below the 66 px floor for signs; the words beside them carry the meaning",
+     "Touch targets: map-p has 7 and lab-p has 5, the brief asks for 3 plus a way to the other screens (the 5 on LAB were accepted in round 3)",
+     "One fact, one form: passed is a sign or a cool row, depending on room",
+     "Mini window: the key is drawn 41 px wide, its touch area is 56 x 72"
+    ],
+    "newWords": [
+     "Mute all",
+     "All muted",
+     "Mute this",
+     "Muted for 5 minutes",
+     "5 min (short form of it, sideways)",
+     "Menu",
+     "Starting (as a headline)",
+     "mph, 12 s ago",
+     "Last heard 12 s ago (the app says LAST HEARD 12s)",
+     "Passed, 300 ft behind (the app only speaks: ... passed)",
+     "Direction unknown",
+     "Beside you, side unknown (the app says Beside you)",
+     "Not listening",
+     "Sound is on",
+     "Nothing heard yet",
+     "Save signals",
+     "How sure (the app says Confidence)",
+     "Not a camera",
+     "Mute this place",
+     "Night colors",
+     "Reduce motion",
+     "Keep screen on",
+     "No car chosen",
+     "Quiet below 15 mph"
+    ]
+   },
+   "compose": {
+    "main": "Redrawn each second: only the speed, which is one path of two or three digits in its own layer. Measured with 20 new speeds, in calm and in alert: the night scene was recomposed 0 times and its cached paths and brushes were rebuilt 0 times. I counted those because draw counts mean nothing in this harness: the screenshot renderer also redrew a trivial still layer 10 times out of 20.\n\nTrap for whoever wires it up: the 'wake' lambda must be the same one every time. A lambda that captures a local var made the night recompose on all 20 of 20 speeds and rebuild its caches. This is written at the parameter.\n\nWhile a distance counts down (read from the code, not measured): every new distance makes a new plan, so words, number, sign and the whole night scene are drawn again, at most as often as the distance changes.\n\nSize of the night scene: up to 30 resting lamps with 3 gradient fills each; 24 lit lamps upright when the direction is unknown, more sideways, also 3 fills each; 2 to 4 large sky gradients; about 5 paths for hills, crest and far lights; and the sign. The lamps share about ten brushes, made once per palette.\n\nMost expensive parts:\n1. One full-screen offscreen texture for the night scene, about 10 MB at 1081 x 2401.\n2. The first 3.4 seconds of a live alert, when the lit lamps are redrawn every frame and, for an exact spot at the roadside, the resting lamps too. After that nothing moves.\n\nNo frame times were measured on a phone. Check the 3.4 second waking on the oldest Android 10 phone first.",
+    "other": "**Each second (new speed):** only the speed layer is drawn again: one number path in one fill; 'mph' stays as it is. The screen recomposes, but the layout planner does not rerun unless the speed gains or loses a digit. A test with counters confirms that the night picture is redrawn 0 times.\n\n**New distance (410 to 405 ft):** the planner reruns once. Drawn again are the crest line, the number, its mirror image (clipped around the sign) and the unit. The test confirms that only the crest is drawn again, once, and not the night.\n\n**When the distance passes a half-doubling step (such as 400 to 283 ft), or a new alert comes:** the whole night picture is redrawn once and then kept as one offscreen layer. My estimate for a phone alert, from the code: up to 17 pairs of resting lamps with 3 draws each, 8 waking lamps with 3 draws each, about 8 sky and road gradients, the hills, two thin road lines and one sign. That is roughly 130 to 150 simple draw calls. Direction unknown has about 26 waking lamps instead of 8.\n\n**The expensive moment:** while an alert wakes (400 ms, then slow swells until 3.4 s), the night is redrawn on every frame. From 3.4 s on nothing moves. This is the part to measure on a slow phone first.\n\n**Memory:** one full-screen offscreen layer for the night, two small 48 x 160 masks per palette, and about 10 shared brushes. Paths and brushes are built once per size or scene. There is no blur, RenderEffect, BlurMaskFilter or shader code.\n\n**Map and pages:** each is drawn once and stays still. The Setup page keeps the lamps along the road in one cached drawing, about 60 small circles, some with a soft glow.\n\n**Not measured:** all of this comes from the JVM test harness and from counting. I have no frame times from a real phone.",
+    "differencesFromHtml": [
+     "Status bar: clock position and battery shape differ in every picture. They come from the test harness, not from the design.",
+     "Text is 1 to 3 px narrower or wider than in the HTML, because Android sets Overpass slightly differently from the browser. You only see it when the pictures are overlaid.",
+     "Font scale 2.0: 'mph' sits about 7 dp lower than in the HTML. This is on purpose: in the HTML it touches the feet of the speed digits.",
+     "Small landscape (640x360): the test phone has a 48 dp button bar, the HTML a 24 dp gesture bar. The road is 24 dp shorter, so the lamps sit closer to the number and most of its reflection is hidden. The design itself is the same.",
+     "Weak spot, small landscape, deaf: the closed-runway cross is only about 47 x 32 dp and sits just above the speed. It follows the designer's formula. The words 'Bluetooth is off' carry the message there; the designer should look at it.",
+     "Font scale 2.0 with 'All muted' lit: all four keys lose their pictures, because that label is too wide to stand beside one. The keys therefore change their look when you mute. I have no HTML picture of this case to compare.",
+     "The '+3' moves up beside the name when the distance line is full (small phone, and phone at font scale 1.3 and 2.0). On the normal phone it stands after the distance, as in the HTML.",
+     "The light streaks on the wet road come from one small tinted bitmap, because Android 10 lacks the gradient type the HTML uses. I see no difference at full size.",
+     "The waking of an alert is a function of time and was drawn as still frames. The clock that drives it is not built, and I have not seen it move.",
+     "Not built: the passed, general area, faint, idle and lab states that exist in the HTML. The colours fog, mark and start from tokens.json are left out because this screen does not use them.",
+     "Status bar and navigation bar: the test harness draws its own clock, battery and handle, slightly lower and in another shape. The small phone shows a three-button bar where the HTML shows a gesture handle. This is the only difference a stranger would notice.",
+     "Font scale 1.3 (and slightly at 2.0): Android enlarges large text less than the HTML assumes, so words are smaller than in the HTML. In 'several' at 1.3 the name 'Radar controller' stays on one line in Compose and breaks into two in the HTML. This is the largest mismatch (mean difference up to 15). Nothing is clipped in the large-font pictures I opened.",
+     "Text width: Android sets Overpass a few pixels narrower or wider than Chrome. Centred lines and the sideways second line move by 1 to 3 px.",
+     "Setup: the switch rows are 56 dp high instead of the design's 54, because the contract asks for touch areas of at least 56 dp. The three switches therefore sit 3 to 7 dp lower. Group rows are rounded to whole pixels, so the last group ends up about 4 dp lower than in the HTML.",
+     "First run: body lines are 57 px apart instead of 56.4, so text lies up to about 1 dp lower. Where the words do not fit, they fade out above the button; the design does not show that case.",
+     "Map: the streets are one picture rendered from the designer's own kit and loaded from the scratchpad. It stands in for the real tiles and does not test the tile server's look.",
+     "Map with a large font: name and place shrink to fit beside the number instead of growing. There is no design picture for that. A muted alert on the map still shows 'Mute this', because the design does not show another form.",
+     "The streak of light on the wet road is one small tinted bitmap instead of the HTML's gradient, because Android 10 has no focal gradients. I could not see a difference at full size.",
+     "The mirrored distance lies over the resting lamps instead of under them, so that a new distance does not redraw the night. It is barely visible.",
+     "The waking of an alert is proven only as still frames (1 to 3400 ms). The clock that would play it is not built. My first frame is at 1 ms; the design's 0 ms picture still shows the calm screen.",
+     "Setup and First run were tried at the small phone and at font 2.0 (all words can be reached by scrolling, dash and button stay in place), but only the normal phone is a final picture, as asked. I did not draw them sideways.",
+     "Not built: passed, last heard, police activity in the general area (mist), GPS lost, starting, parked and idle, the lab states, and words such as NEAR in place of a number. 'Possible' alerts are coded but have no picture here."
+    ]
+   }
+  },
+  {
+   "slug": "beacon",
+   "redTeamScores": [
+    7.2,
+    7.2,
+    6.9
+   ],
+   "lastCheck": {
+    "score": 7.1,
+    "verdict": "A real object with one idea: recognisable without its name, direction survives blur, the wake is superb. Most listed faults are fixed: bearings, night fill, ranges, mute on the map, spoken distance. Not ready yet. One Setup line promises something the store edition never does. The second alert breaks with ordinary data: words collide, an unknown direction sits \"ahead\", and the big number jumps. The map draws a near camera a block away. Calm is beautiful but busy. The icon says nothing about driving.",
+    "problems": [
+     {
+      "frame": "setup-p",
+      "problem": "The Car row says 'Starts with the car'. In Harkway this is false. Edition.STARTS_IN_BACKGROUND is off in play, the app's own text says 'A scan never starts by itself', and page 2 of the first run says 'A scan runs only after you start it'. A driver who trusts the line drives off with nothing listening. A store reviewer reads it as background location that was denied elsewhere. The page also contradicts itself: Alerts says 'All kinds on', Sharing says 'crowd reports off'.",
+      "weight": 4,
+      "fix": "Harkway: 'Reminds you to start' or 'No car chosen'. Keep 'Starts with the car' only in setup-lab-p. Change Alerts to a true count or to 'Cameras, patrol cars, aircraft'. Check every summary against the edition's real defaults."
+     },
+     {
+      "frame": "several-p (engine: pair())",
+      "problem": "A second alert without a direction has no picture. pair() needs a bearing. I ran it with 'whole' and with 'both' at the default 0: the small stone docks on top of the big one, exactly where 'ahead' lives, while the words say 'direction unknown' or 'beside you'. This is the most ordinary second alert: all radio below 8 mph, and every radio signal beside you. It breaks 'unknown never looks like ahead'. Neither tokens.json nor the 96 pairs in proof.html covers it.",
+      "weight": 3,
+      "fix": "Give a second alert without a bearing a seat that means no place: the small closed stone in the text line, left of its name, never touching the big one. For beside with the side unknown use the same seat with the two-sided form. Add both to the sheet 'two' and to tokens."
+     },
+     {
+      "frame": "several-p",
+      "problem": "The line for the second alert fits only the drawn example. I rendered ordinary data in the same template: 'Radar controller behind left, about 450 ft', 'Radar controller beside you, about 150 ft' and 'Possible Flock battery behind, about 800 ft' all run through '+3', and the last one nearly reaches the glass edge. The kit's own check reports FAIL overlap for all three. If the first name needs two lines, the second alert has no row left above the speed.",
+      "weight": 3,
+      "fix": "Let the small stone say the kind and the side, as already done at 360x640 and at text 2.0: 'Radar controller, about 450 ft'. Put '+3' beside the small stone in every size. Draw the longest pair, and a two-line leader with a second alert."
+     },
+     {
+      "frame": "several-p, lab-p, two",
+      "problem": "'The seat stands still' is not true once a second alert appears. Over 64 pairs the big number jumps up to 85 dp down (0/0), 70 up (180/180) and 65 sideways (90/90), and shrinks to 0.86. In lab-p 'Ka' already sits 78 dp lower than '410' in alert-p. The order can change four times a second, so the most important number would hop across the screen. The brief says a swap is a cut and nothing slides.",
+      "weight": 3,
+      "fix": "Fix one place and one size for the big stone in all 'several' states, for example 0.9 with a free band all round, and let only the small stone travel round it. Allow one step when the second alert arrives and none after that. Prove it with a strip of four swaps."
+     },
+     {
+      "frame": "map-p, map-truth",
+      "problem": "Near you, the map puts the camera in the wrong place. At 40, 150 and 410 ft the picture is identical: the camera sign always sits 68 dp from the car, which is about 850 ft at this zoom, inside the next block. The dot for the true place is left out below about 425 ft. In the last four seconds at 63 mph nothing moves, then the sign flips to the other side of the car. The plate says 410 ft, the map says a block away.",
+      "weight": 3,
+      "fix": "Below about 700 ft do not draw a separate camera sign on the map. The tip and the plate are enough. Or zoom in as you approach, so the true place stays outside the ring. Always draw the true dot when it lies outside the ring."
+     },
+     {
+      "frame": "map-p",
+      "problem": "The one pointer on the map is visibly broken. At 410 ft the ring has notches where the tip starts, the orange edge breaks off in small steps, and the white tip looks like a folded paper corner. At 700 ft one side still has a kink. The tip is short and blunt here, though this is the frame that must say 'sharp = certain'.",
+      "weight": 2,
+      "fix": "Build the drop from two true tangents to the ring, sampled finely at the joints, and draw the light as its own path. Keep a minimum tip length of about 50 dp. Check it at 4x."
+     },
+     {
+      "frame": "map-p",
+      "problem": "Mute this is back, but Stop and Sound are not on the map at all, and the Drive tab lies where Stop is on the driving screen. The speed drops from 80 to 52 dp and moves to another baseline. The brief wants speed, mute and stop visible during an alert, and FINAL gives speed one seat and one size.",
+      "weight": 2,
+      "fix": "While driving with a live alert, show the same slab on the map as on Drive (Stop, Sound, Menu) and the speed at the same size and place. Show the four tabs when parked."
+     },
+     {
+      "frame": "several-l",
+      "problem": "All sound is off, yet the stone is filled and glowing as in the loudest alert, and Mute this is offered as if there were something to mute. The design's own rule says filled means 'heard for sure and speaking', and a muted alert loses its fill. In portrait I rendered the same state: only a thin ivory ring round one key at the bottom tells the driver that the app will not speak.",
+      "weight": 2,
+      "fix": "Put the crossed speaker into the gap of the stone's edge whenever this alert will not speak, whatever the reason, but keep the fill because the alert is still strong. Leave the fourth slot empty while all sound is off. Correct the fill rule in tokens."
+     },
+     {
+      "frame": "calm-p, calm-l, first-p",
+      "problem": "The screen for 95% of the drive is an optical pattern of 17 twisted rings over almost half the glass. In the blur view it is a four-armed spiral with a bright eye: a hurricane symbol that seems to turn, at the edge of the driver's vision. It is beautiful, but it does not disappear. It is 84% black where the brief asks for about 90, and it burns in the hue of the alert where the brief asks for neutral. On first-p it looks like a hypnosis tunnel, and nothing there says driving.",
+      "weight": 2,
+      "fix": "Calm the lines, not the idea: fewer steps, about half the turn, outer lines at half light, more black between them, and bronze instead of ember in all but the core. Test it in the corner of the eye on a phone in the mount. Give first-p a trace of road."
+     },
+     {
+      "frame": "area-p",
+      "problem": "The evenly striped stone reads as wood grain, zebra or water. No stranger would say 'something is going on in this area'. In grey and in blur it is a striped version of the same outline as deaf-p, so at the edge of vision 'police activity nearby' and 'I cannot hear' are near relatives. It is the only heads-up without any sign of what it is about.",
+      "weight": 2,
+      "fix": "Give it a form of its own: the open stone, evenly warm, with a wide soft edge and no stripes. Keep stripes for 'cannot hear' only. Compare the two frames in grey and blur side by side."
+     },
+     {
+      "frame": "night-p, n-muted",
+      "problem": "At night the muted alert has the stronger outline. The edge of the live stone is 2.85:1 on black at the sides and 1.56:1 at the back, both under the brief's 3:1. The outline of the muted stone is 8.1:1 all round. In grey the live stone melts into the black except for its tip, while the muted one is a clean bright shape. Silent looks more present than live.",
+      "weight": 2,
+      "fix": "Night: lift body-lo to at least 3.5:1 and give the live stone a thin closed edge. Lower the muted outline to about 3.5:1. Live must have the brighter edge and the brighter number in grey."
+     },
+     {
+      "frame": "lab-p",
+      "problem": "The small stone centred on top of the big one makes one new object: a perfume bottle or chemistry flask with its stopper, next to a label that says LAB. In blur it is still one bottle, not two alerts. This is the owner's own build and its main example.",
+      "weight": 2,
+      "fix": "When both are ahead, set the second one clearly apart and smaller: more air, no shared centre line and shape, or only in the text line with its own small stone. Judge it in the blur view."
+     },
+     {
+      "frame": "icon",
+      "problem": "The icon is a black lump with a white tip and two scratches: a mussel, a claw, a piece of coal. Nobody would say 'something for driving'. It is also the negative of the screen, where the stone glows on black. At 48 px in blur the tip is gone and a black hole in an orange square remains, close to a lens or an eye. In the round mask the tip ends at 96% of the radius, outside Android's safe zone (92%).",
+      "weight": 2,
+      "fix": "Show the real thing: the glowing stone on black, one large clear tip, no scratches, about 10% smaller so the tip stays inside the safe zone. Compare at 48 px beside map and music icons, with the name covered."
+     },
+     {
+      "frame": "notif, setup-p (Detection)",
+      "problem": "The Listening glyph, a ring with two turning arcs, is no longer an eye, but it now reads as 'synchronising' or 'refresh'. It would stand in the status bar for the whole drive. The glyph for Behind has a drawing error: the cut line crosses itself and leaves small hooks at both ends, visible at 56 dp in this frame. The glyph for both sides looks like a socket.",
+      "weight": 2,
+      "fix": "Listening: the open edge with one still core shape and no arcs that suggest rotation. Redraw the 18 alert glyphs by hand as simple vectors, with one straight or bent slot and clean ends, and check them at 24 and 96 px."
+     },
+     {
+      "frame": "mini",
+      "problem": "'Radar controller' is shortened to 'Radar'. That is another claim: a patrol car's equipment becomes a speed measurement. In Sentinel R8 a real radar alert (Ka) exists too, so one word would mean two things. In Harkway a small window saying 'Radar ~450 ft' over a navigation app looks like a radar detector, a term on the brief's avoid list.",
+      "weight": 2,
+      "fix": "Use the kind word 'Patrol car' or 'Patrol' for this group in the window, and keep 'Radar' or 'Ka' for the R8 only. Check the width with '~1000 ft'."
+     },
+     {
+      "frame": "nodist-p, setup-p (Car)",
+      "problem": "The same signal has two pictures: a car with waves when a distance is known, a plain car when nothing is known. The plain car is also the sign for your own car in Setup. A stranger reads nodist-p as 'a car', perhaps his own. The most important unknown alert loses the one detail that says 'this car sends a signal'.",
+      "weight": 2,
+      "fix": "Keep the waves in the large picture too, the same to both sides. Use another sign for the group Car in Setup, such as a steering wheel or a phone in a mount."
+     },
+     {
+      "frame": "truth and all-round (165 to 195 degrees)",
+      "problem": "The code says 'no shield', but an exact bearing behind you is one: round shoulders, straight flanks, a V at the foot, with a police-related picture in the middle. The rough 'Behind' is solved, the exact one is not. Shields are on the brief's list of traps.",
+      "weight": 2,
+      "fix": "Keep the back stone wide and nearly square down to its lower edge and let a clearly narrower tip grow out of a flat base, as at 90 degrees. Check 165, 180 and 195 as bare outlines."
+     },
+     {
+      "frame": "tiny-several, several-l, f200-p, double-alert",
+      "problem": "Two sizes break the rules in tokens. With two alerts the distance is about 80 dp high at 360x640 and 85 at 640x360. FINAL asks for at least 96, and tokens say '112 for every distance' and 'over 96'. With large text the speed gets smaller, 80 to 72 dp, and leaves its baseline: whoever asks for larger type gets a smaller speed.",
+      "weight": 2,
+      "fix": "On small screens drop the second stone to the text line and keep the number at 96 or more. At large text keep the speed at 80 dp on 720 and shorten the key labels instead. Correct tokens to what is drawn."
+     },
+     {
+      "frame": "first-l, first-s, first-big",
+      "problem": "The cut is now marked by a fade and a thin line, but that line is the same ornament as on every tab and slab. In landscape neither 'Obey the law' nor 'No alert does not mean no police' is visible, while I UNDERSTAND is fully lit and is the only thing to press. People will confirm safety words they never saw.",
+      "weight": 2,
+      "fix": "Add a clear downward sign at the cut and show the button in outline until the last line has been on screen, then fill it. The words stay unchanged."
+     }
+    ]
+   },
+   "afterLastCheck": {
+    "summary": "All weight 3 and 4 findings and all weight 2 ones are done; one of those only partly: Sound is still missing on the map. Drive, rest, wake and proof are redrawn into out, and I looked at the boards. Drive and rest have 0 check failures. Proof has 3, all first-run text that scrolls below the edge, as before.\n\nWith two alerts, the big stone and its number now stand still at every swap. A second alert without a direction sits in the text line. The map puts a dot on the true place, with no wrong camera sign near you. Harkway no longer claims that it starts with the car. Calm is 90 % black, and the icon is the glowing stone itself. tokens.json matches the drawings.",
+    "changed": [
+     "setup-p: Harkway now says 'No car chosen' and 'Cameras, patrol cars, aircraft'; 'Starts with the car' stays only in setup-lab-p. Your own car is now a steering wheel",
+     "Second alert without a direction: a small closed or two-sided stone stands in the text line, left of the name, never on the rim. Added to sheet 'two' and tokens.json",
+     "Second alert line: only name and distance, with +3 beside the small stone (at the end of the line when the stone stands in the line). Drawn with the longest pair and with a two-line leader",
+     "Two alerts: one fixed place and size for the big stone, number 96 high. Proof strip 'swaps' shows four swaps with hairlines",
+     "map-p: dot on the true place at every distance outside the ring, no camera sign below 700 ft, clean pointer checked at 4x, speed back to 80 dp on its usual line, own Stop key",
+     "All sound off: crossed speaker in a gap of the lit stone, no Mute this",
+     "calm-p, calm-l, first-p: 12 rings instead of 17, less than half the turn, bronze, 2.8 % light; first-p has a road",
+     "area-p: one even warmth with a soft edge instead of stripes",
+     "Night: a sure alert has a thin closed edge, a muted one a darker edge with a gap",
+     "lab-p: the small stone stands off to the upper right, no perfume bottle",
+     "Icon, icon.svg and icon-lab.svg: glowing stone on black, one large tip, no scratches, inside the round mask",
+     "Glyphs: Listening is an edge with one small still square; clean slots for every direction",
+     "Stone for 'behind': square with a narrower tip, no longer a shield",
+     "nodist-p keeps the waves over the patrol car; the floating window says 'Patrol car' instead of 'Radar'",
+     "360x640 and 640x360: distance stays 96 high with two alerts. Text at 2.0: speed stays 80 dp on its line",
+     "First run where the text does not fit: round down arrow, button only an outline until the end is read",
+     "proof.html now has 28 frames; tokens.json corrected throughout"
+    ],
+    "weakest": "Two alerts close together. When both lie in nearly the same direction, the small stone has to move along the rim, by up to 51 degrees (261 of 480 measured pairs stand exactly right). Its own tip still points the true way, but at 66 dp that is hard to see at a glance. After that the icon: clearer than before, but a stranger may still see a flame or a drop, not driving.",
+    "brokenRules": [
+     "Map: Sound is not there, because round 3 fixes the four tabs; it is one tap away on Drive. Stop stands at another place than on Drive",
+     "Map: 8 touch targets, the brief asks for 3 plus a way to the other screens",
+     "Sentinel R8: 5 keys while driving (accepted in round 3)",
+     "Map: the distance is 66 high on the plate, not 96",
+     "Two alerts: the small stone's place can differ from its true bearing by up to 51 degrees",
+     "Text at 2.0 with direction unknown sits exactly at the 14 % light limit",
+     "First run at 640x360 and with text at 2.0: the last safety words are only visible after scrolling",
+     "Folder: out also holds extra grey and blur pictures of the proof frames that were not asked for. I left them there because a safety check blocked my delete command"
+    ],
+    "newWords": [
+     "No car chosen (the app says 'Not set')",
+     "Cameras, patrol cars, aircraft",
+     "Aircraft on, crowd reports off",
+     "Aircraft and crowd reports on",
+     "Starts with the car (Sentinel R8 only)",
+     "All kinds on",
+     "Patrol car (alone; the app says 'Patrol car router')",
+     "Voice and tones",
+     "Bluetooth and Wi-Fi",
+     "Not listening",
+     "Mute this",
+     "Muted to 5:47",
+     "Direction unknown",
+     "Side unknown",
+     "Beside, left (proof only)",
+     "300 ft behind",
+     "Bluetooth, Wi-Fi and GPS are on",
+     "Nothing heard yet",
+     "Start a drive. What Harkway hears is kept here, on your phone.",
+     "Mute this place",
+     "Until you remove it in Logs",
+     "Not a camera",
+     "How sure",
+     "A radio signal given off by a license-plate camera.",
+     "What stays, what is sent",
+     "Muted places",
+     "Night colors",
+     "Keep screen on",
+     "Reduce motion",
+     "Sound on",
+     "Save signals",
+     "R8 detector",
+     "Ka radar",
+     "Voice and sound",
+     "Detection",
+     "Sharing",
+     "Menu"
+    ]
+   },
+   "compose": {
+    "main": "Redrawn each second: only what changed. Counted over 10 seconds each:\n- Speed changes every second: speed drawn 10 times, stone 0, distance 0.\n- Distance changes every second: distance drawn 10 times, stone 0, speed 0.\n- Nothing changes: nothing is drawn.\n\nThe stone is redrawn only when the state, the direction (steps of 2 degrees), the size or the colors change. Stone, distance and speed each have their own layer, and the stone's pixels are kept.\n\nPaths in the stone, by count in the code:\n- calm 28 (14 fills and 14 strokes with gradients)\n- lit 38 (18 halo strokes, 14 steps, shade, 4 lines, lit front), plus 4 and a pictogram for a second alert\n- Bluetooth off 30\n- night and muted 5 to 6\n\nA speed or distance change draws one path per digit plus the unit.\n\nMost expensive parts:\n- The 18 wide halo strokes, drawn once per change of the stone.\n- Cutting a new outline: 1 to 3.4 ms on this PC across the runs. The last 24 are kept.\n- The stone's kept layer: about 6.5 MB on a 1080-pixel phone (calculated, not measured).\n\nA wake animation would redraw the stone on every frame, and that cost has not been tested. No time has been measured on a real phone, Android 10 included.",
+    "other": "**Each second:** only the figures that changed are redrawn. Counted over 10 changes each: a changing speed redraws only the speed (10 times), a changing distance redraws only the distance (10 times), and nothing changing redraws nothing. The stone, layout, words and keys stay untouched. The change from alert to calm costs one new layout and one stone drawing.\n\n**Paths in one stone drawing**, kept in one offscreen layer until the alert, direction or colours change:\n- Calm: 24 fills.\n- Lit alert: 38 paths, 18 of them glow strokes. Night adds one edge line; all sound off adds a gap circle and the crossed speaker.\n- Muted: 1 path plus the gap and speaker.\n- Bluetooth off: 2 paths.\n- Second small stone: 4 paths plus its picture.\n\nThere is no blur, RenderEffect, BlurMaskFilter or shader code; light is gradients and stacked strokes.\n\n**Most expensive:** a new direction computes a new outline once, 0.8 to 4.2 ms across my runs on the JVM. A full layout with two alerts took 3.5 to 5.7 ms on average and 15.2 ms in the worst case. Both run only when the alert or direction changes, not every second. The worst case could cost a frame on a slow phone; precomputed outlines would remove the outline part. The offscreen layer holds the stone in memory.\n\nNone of this was measured on a phone.",
+    "differencesFromHtml": [
+     "Status bar and navigation handle are drawn by two different harnesses: the clock and the battery look different and sit slightly lower in Compose. This is the easiest way to tell the pictures apart.",
+     "Small phone (360x640 and 640x360): our harness has a 48 dp bar with three buttons, while the HTML assumes a thin handle. On 640x360 the stone is therefore clearly smaller than in the designer's several-l.png, everything sits higher, and 'Radar controller' takes one line instead of two. That HTML picture also shows sound off; my proof picture shows sound on.",
+     "Font scale 2.0: same composition, but words, speed and keys differ from f200-p.png by a few dp, and the 'Mute this' key is slightly narrower.",
+     "Contract deviation: the distance, its unit and 'about' inside the stone do not grow with the font scale. They are drawn in dp, start at 30 to 32 dp and scale with the stone, so at 2.0 they are slightly smaller than at 1.0. The HTML does the same. All other text is in sp.",
+     "The halo color is #FF1A00 instead of the token #FF4D10. The browser rounds 18 faint strokes so that they look redder; with the token value the Compose halo looked browner than the HTML.",
+     "The stone for 'somewhere ahead' (several) has smoother shoulders. The HTML has a small kink there, which I did not copy.",
+     "When space is short, the second alert's line gets shorter: at 2.0 it reads 'Camera, behind right' without the distance. With 112 mph and text doubled the Android 10 way, only 'Camera' and '+3' remain; its direction is then shown only by the small stone and spoken by the screen reader.",
+     "Bluetooth off: the Bluetooth sign next to the sentence disappears where the sentence would otherwise wrap (landscape and font scale 2.0). There is no HTML picture for this.",
+     "nodist and deaf in landscape have no HTML picture, and several exists sideways only at 640x360. I derived these from the same rules, so they have not been compared.",
+     "Exact bearings are rounded to 2 degrees so the stone is not cut anew for every wobble of the heading.",
+     "Text edges and hairlines are smoothed slightly differently by the browser and by Android. This is visible only in the difference picture.",
+     "Not built because it was not in the task: the wake animation, and the faint, beside, passed, area, idle and LAB states. The step from calm to alert is therefore an instant change here.",
+     "Status bar and gesture bar come from the test harness, not the design: the clock sits lower, the battery is upright, and the gesture bar is whiter and slightly higher.",
+     "Map plate, setup title and the first-run layout start 8 dp lower or higher than in the HTML, because the harness status bar is 48 dp and the pages assume 40 dp.",
+     "Android rounds line heights up to whole pixels, so some lines of text sit 1 to 3 dp lower (Listening, first-run paragraphs, setup rows).",
+     "At text size 2.0 the headline is slightly larger than in the HTML (about 55 against 52) and a few dp lower, because Android scales large text non-linearly.",
+     "Small phones (360x640, 640x360) have a 48 dp three-button bar in the harness and a gesture bar in the HTML. Their layout is adapted: keys and speed sit higher and are a little smaller, and every second alert stands in the text line with its own small stone.",
+     "The 915x412 screen with two alerts has no HTML picture of its own. I derived it from the 640x360 one, so its picture difference (11.7) is not a like-for-like comparison.",
+     "On the small sideways phone, mph gets very small from 100 mph on, to make room for the fourth key. Below 100 it is normal size.",
+     "On the same phone, 'Muted to 12:47' is set smaller than the other key labels so that it fits.",
+     "The distance figures inside the stone are part of the drawing. They do not grow with the system font size; the words around them do.",
+     "Streets on the map are one flat picture in the slot where the live tiles belong. Real tiles were not tried.",
+     "Exact bearings are rounded to 5 degree steps for the stone outline.",
+     "Edge smoothing differs slightly between the browser and Android, visible only when zoomed in.",
+     "The screen reader gets several short pieces (distance, name with direction, second alert, '3 more', speed) instead of one sentence. The alert is announced once, without the distance, so it does not repeat every second.",
+     "Not built: the wake animation and any motion, weak or possible alerts (hollow stone), the state after passing, area alerts, parked/idle, the LAB screen and Logs.",
+     "Not tried on a real phone. All pictures come from the JVM harness."
+    ]
+   }
+  }
+ ]
+}
