@@ -1,0 +1,227 @@
+# Next feature: every idea, and what happened to it
+
+This is the running record of the search for one new leading-edge feature (started 2026-12-23,
+branch `next-feature`). It lists every idea, not only the finalists, so that ideas which were
+not picked can be built later.
+
+Each entry says what the idea does, where it came from, what happened to it, why (with the
+measured number when there was a test), and what would have to change to bring it back.
+
+No real coordinates, street names or device addresses appear here. The test data are three
+private drive logs (December 20 to 22, 2026; about 480 km; about 181,000 radio sightings), kept
+outside the repository.
+
+**Fates used below:** *finalist*, *killed by a test*, *killed by the physics* (this includes
+limits of Android on an unrooted phone), *ruled out by the brief*, *fails the bar* (it would
+work but is not a new kind of answer), *not tested yet*.
+
+## Facts the tests established
+
+These shaped the fate of many ideas, so they are stated once here.
+
+| Fact | Number |
+|---|---|
+| Wi-Fi is scanned once every 3.3 s (median), and that cannot be made faster | 7,470 scans |
+| While moving at 15 mph or more, the phone gets exactly one look at most routers | 22,811 of 28,305 passes (80%); only 570 passes (2%) have four or more looks |
+| Signature matches are mostly single faint looks | 46 of 68 encounters are one scan |
+| Bluetooth gives more looks, but only at short range | 992 of 7,640 moving passes have four or more looks (logged at most once a second) |
+| More than half of routers announce their own transmit power | 59% of Wi-Fi passes |
+| Signals from ahead are not louder than signals from behind | difference under 1.5 dB at every distance, 146 passes |
+| Android gives the microphone only after the user taps something | a scan started by the car's Bluetooth alone cannot listen |
+
+## Ideas
+
+### 1. Direction from the car's own shadow
+- **What:** The car body blocks radio from some directions more than others. If signals from ahead were clearly louder than from behind, the app could tell ahead from behind even when stopped at a light or when a signal holds steady, where today it shows no direction.
+- **From:** Radio direction finding on foot, where the searcher's own body is used as a shield.
+- **Fate:** Killed by a test.
+- **Why:** On 146 passes of ordinary stationary Bluetooth devices, the level before and after the closest point differed by less than 1.5 dB at every distance. Devices were heard for 138 m before the closest point and 154 m after it (ratio 0.89, 95% range 0.72 to 1.05). Normal fading is 4 to 6 dB, so there is nothing to use.
+- **Bring back:** A different phone position (low on the console, or against a metal pillar) might create a shadow. It would need a new measurement in that position.
+
+### 2. Direction from the difference between two Wi-Fi bands
+- **What:** Many routers send on 2.4 and 5 GHz at once. If the car body weakened one band more than the other from behind, the difference between the bands would show direction without knowing how strong the router is.
+- **From:** Astronomy, where the colour of a star shows how much dust its light crossed.
+- **Fate:** Killed by a test.
+- **Why:** For 105 routers heard on both bands in two or more scans, the band difference changed by +0.5 dB (plus or minus 0.85) between the first and the last look. No effect.
+- **Bring back:** Nothing obvious.
+
+### 3. Turn scan
+- **What:** When the car turns a corner, every signal's direction swings by the same angle within seconds. With an uneven antenna pattern, the change in level during the turn would reveal each signal's direction, even at low speed.
+- **From:** Drift-scan radio telescopes, which let the sky turn past a fixed antenna.
+- **Fate:** Killed by a test (the same one as idea 1: the pattern is flat front to back).
+- **Bring back:** As for idea 1. A left-to-right difference was not measured separately; see idea 4.
+
+### 4. Left or right on a straight road, learned from driving the road both ways
+- **What:** A router on the right on the way out is on the left on the way back. Comparing the two passes labels each router's side, and those labels could train a single-pass left-or-right estimate.
+- **From:** Self-supervised learning.
+- **Fate:** Not tested yet. Unlikely to work, because idea 1 found no usable pattern and most routers get one look per pass.
+- **Bring back:** A recording with several looks per router (Bluetooth at full rate, after the December 22 scan fix).
+
+### 5. Countdown to passing ("looming")
+- **What:** The rate at which a signal grows gives the time until the closest point directly, without knowing the distance or the transmitter's strength. The app would show "you pass it in 9 seconds".
+- **From:** Aviation collision warning, which alerts on time to closest approach, and the way eyes judge an approaching object.
+- **Fate:** Not tested yet for Bluetooth. Killed by the numbers for Wi-Fi: it needs three or more looks, and 96% of moving Wi-Fi passes have fewer.
+- **Bring back:** Bluetooth test on the existing logs (planned). For Wi-Fi it needs more looks per pass (see idea 9).
+
+### 6. Parked or moving, and which way
+- **What:** Says whether the source is standing still, coming towards the car, or travelling the same way. A stationary source's signal depends only on where the car is; a moving one changes even when the car does not.
+- **From:** Sonar target motion analysis, where a listener works out another vessel's course from its own manoeuvres.
+- **Fate:** Not tested yet. Signal strength alone looks too weak with one to three looks; the part that works while the car itself is stopped is the most promising.
+- **Bring back:** True range measurements (idea 9), or Bluetooth at full rate.
+
+### 7. Hearing range ("can I trust the quiet?")
+- **What:** Uses the ordinary routers passed in the last minute to measure how far the phone can hear right now, and shows it as a distance and as seconds of warning at the current speed. It also shows at once when the phone has gone deaf.
+- **From:** Wildlife surveys, which estimate how many animals were missed from the distances at which the others were noticed; and the "fog of war" in strategy games.
+- **Fate:** Not tested yet (planned).
+- **Bring back:** Not applicable yet.
+
+### 8. Range from one look, calibrated on the surroundings
+- **What:** Routers that announce their transmit power are "standard candles". The app would learn from the ordinary ones nearby how fast signals fade on this road today, and use that to turn a single faint look into a tighter distance.
+- **From:** The astronomers' distance ladder.
+- **Fate:** Not tested yet. Expected gain is limited: obstacles change a single reading by 6 to 8 dB, which is a factor of about 1.8 in distance however good the calibration.
+- **Bring back:** A test on the existing logs.
+
+### 9. Echo ranging: true distance by timing radio replies
+- **What:** The phone sends a short frame to a router it has just heard and times the automatic acknowledgement. That gives real distance several times a second, and from it closing speed, time to pass, and parked or moving.
+- **From:** Aircraft distance-measuring equipment. The app already uses this in a small way for closing speed.
+- **Fate:** Not tested yet. It is the only known way to get more than one look at a Wi-Fi source every 3.3 s.
+- **Why open:** Published work on stock Android phones reports about 4 measurements a second and a few metres of noise, with a large constant offset per router model. Nobody reports the greatest distance at which it still works from a moving car; one study used only strong signals (above -60 dBm).
+- **Bring back:** A recording that ranges ordinary house routers while driving. Their true closing speed is known from GPS, so it needs no labelling.
+- **Google Play:** Not available there as things stand, because ranging was removed from the Play edition.
+
+### 10. Something is stopped where nothing usually is
+- **What:** Compares what the phone hears on a road with what it heard on earlier drives there, and flags a new stationary source close to the road.
+- **From:** Astronomy's method for finding new stars: subtract last month's picture from tonight's.
+- **Fate:** Not tested yet (planned). The risk is a flood of false alarms from parked cars and people's phones.
+- **Bring back:** Not applicable yet.
+
+### 11. The scene as a cloud that sharpens
+- **What:** Draws each source as a cloud of likely positions on the driving screen. Every new look, the car's own movement and the shape of the road shrink the cloud.
+- **From:** Robot mapping with occupancy grids.
+- **Fate:** Fails the bar on its own: it is a better drawing of direction and distance, and with one look per pass the cloud would rarely shrink.
+- **Bring back:** More looks per pass (idea 9 or full-rate Bluetooth). It could then be the display for another idea.
+
+### 12. The app trains itself on every router it passes
+- **What:** Each ordinary router passed is a free training example: the past signal is the question and what happened next is the answer. A small on-device model would learn this car, this mount and this phone.
+- **From:** Self-supervised machine learning.
+- **Fate:** Not tested yet. It is a method rather than a feature; it could serve ideas 5, 7 and 8.
+
+### 13. Alert timing by seconds, not by signal strength
+- **What:** Speak when a source is a set number of seconds away, instead of when its signal crosses a level.
+- **From:** Aviation collision warning.
+- **Fate:** Fails the bar on its own (it changes when alerts sound, which needs the owner's approval), and depends on idea 5.
+
+### 14. Line of sight or not
+- **What:** A direct path gives a steady signal and a blocked path gives a rapidly fading one, so the pattern of fading could say whether a source has a clear line to the car.
+- **From:** Mobile-network channel modelling.
+- **Fate:** Killed by the physics. It needs dozens of readings within a second or two; Wi-Fi gives one per 3.3 s, and there is no ground truth in the logs to grade it.
+- **Bring back:** Raw high-rate signal readings, which Android does not offer.
+
+### 15. Range marks from ground reflection
+- **What:** The direct signal and its reflection off the road cancel at exact distances that depend only on the two antenna heights, which would give distance without knowing transmitter strength.
+- **From:** Sonar and radar ranging by surface reflection.
+- **Fate:** Killed by the physics. The cancellation points are 10 to 60 m out and metres wide; catching them needs about ten readings a second.
+
+### 16. Closing speed from frequency shift
+- **What:** Measure the Doppler shift of the signal to get closing speed directly.
+- **From:** Radar.
+- **Fate:** Killed by the physics. Android exposes no carrier-frequency reading for Bluetooth or Wi-Fi.
+
+### 17. Faster or single-channel Wi-Fi scans
+- **What:** Scan only the channels of interest several times a second.
+- **Fate:** Killed by the physics (Android limit). Channel selection is reserved for system apps. Wi-Fi Direct discovery can stay on one channel, but nothing documents that it refreshes ordinary scan results.
+- **Bring back:** A device test of Wi-Fi Direct discovery, or a new public API.
+
+### 18. Router uptime as "fixed or vehicle"
+- **What:** A router in a vehicle restarts every shift; one in a building runs for weeks. The uptime counter in every beacon would separate them in a single look.
+- **From:** Traffic analysis.
+- **Fate:** Killed by the physics (Android limit). The counter is not given to ordinary apps.
+- **Bring back:** A public API for the beacon timestamp.
+
+### 19. More from the beacon's extra fields
+- **What:** Read further optional fields that a router broadcasts, such as how many clients are connected or a venue type.
+- **Fate:** Not tested yet. The drive logs do not store these fields, so nothing can be measured today.
+- **Bring back:** A drive log that stores the extra fields.
+
+### 20. Microphone: sirens and their direction
+- **What:** Hear a siren and say where it is coming from.
+- **Fate:** Killed by the physics (Android limit) and fails the bar. Android refuses the microphone to a scan that the car's Bluetooth started without a tap, and sirens are rare on ordinary drives.
+- **Bring back:** Only for scans started from the app's own screen, a notification or a widget.
+
+### 21. Microphone: hear a radar detector's tones
+- **What:** Recognise the alert tones of any radar detector in the car, so the Play edition could combine them with its own alerts without a Bluetooth link.
+- **Fate:** Fails the bar (another feed), and has the microphone limit of idea 20.
+
+### 22. Light sensor for laser or flashing lights
+- **What:** Use the ambient light sensor, not the camera, to notice laser speed measurement or flashing lights.
+- **Fate:** Killed by the physics. Laser pulses last about 30 billionths of a second; the sensor averages over tens of milliseconds and faces the cabin.
+
+### 23. Magnetometer senses nearby vehicles
+- **Fate:** Killed by the physics. A vehicle 3 m away changes the field by less than the noise inside the car.
+
+### 24. Barometer tells stacked roads apart
+- **What:** Use air pressure to tell whether the car is on the upper or lower road at an interchange, to decide whether a source is on this road.
+- **Fate:** Fails the bar (rarely matters).
+
+### 25. Motion sensors for heading at low speed
+- **What:** Gyroscope heading at 100 times a second, so the existing left-or-right solver works at junctions and below 8 mph.
+- **Fate:** Fails the bar on its own (a better version of direction). Not testable on the logs, which hold no motion data.
+- **Bring back:** A recording with motion sensors.
+
+### 26. Raw satellite measurements
+- **Fate:** Killed by the physics for this purpose: they describe the car's own motion only.
+
+### 27. Bluetooth Channel Sounding, ultra-wideband, Wi-Fi Aware
+- **Fate:** Killed by the physics. All need the other device to take part, and the phone has no ultra-wideband radio.
+
+### 28. Classic Bluetooth discovery as a new source
+- **What:** Search for classic (non-low-energy) Bluetooth devices, which some vehicle equipment uses.
+- **Fate:** Fails the bar (another feed). It also transmits, and it interrupts the low-energy scan for 12 seconds at a time.
+
+### 29. Unknown vehicle routers by novelty
+- **What:** Flag a router never heard before at a place the phone knows well.
+- **Fate:** Fails the bar. Ordinary cars carry hotspots and dash cameras, so "new here" says nothing about what it is.
+
+### 30. Fingerprinting a device by its timing
+- **Fate:** Ruled out by the brief. It would recognise one particular device again, which the feature must not do.
+
+### 31. "The same device has stayed with you"
+- **What:** Notice any device that has travelled with the car across several turns.
+- **Fate:** Fails the bar and close to the brief's limit. It exists elsewhere (tracker alerts on phones, hobby projects), and the app already has pacing detection for signature matches.
+
+### 32. Status fields in equipment broadcasts
+- **Fate:** Ruled out by the brief. The feature is about the road ahead, not about what an officer's equipment is doing, and the logs hold no payloads to test with.
+
+### 33. What the aircraft is doing
+- **What:** Classify a tracked aircraft's path as passing through, circling one spot, or following a road.
+- **Fate:** Fails the bar: aircraft are not on most drives, and circling detection already exists as public bots.
+
+### 34. Will the report still be true when I get there?
+- **What:** Give each crowd report a probability that it still holds, from how such reports usually age.
+- **From:** Weather nowcasting.
+- **Fate:** Fails the bar (statistics on an existing feed).
+
+### 35. Blind crest ahead
+- **What:** Use terrain data to say where, ahead on the route, the phone will be unable to hear.
+- **From:** Map viewshed analysis.
+- **Fate:** Not tested yet. Folded into idea 7 as a possible later addition; needs terrain data and a route.
+
+### 36. Likely spots from road shape
+- **What:** Score places ahead from map features alone.
+- **Fate:** Fails the bar (map heuristics; the app already has spot memory from history).
+
+### 37. Countdown to a radar source from the R8's signal strength
+- **What:** Apply idea 5 to the radar detector's own strength readings.
+- **Fate:** Not tested yet. Lab edition only; radar alerts in the logs are few.
+
+### 38. How many units work this area
+- **From:** Ecology's mark and recapture counts.
+- **Fate:** Fails the bar (a statistic).
+
+### 39. Exposure score
+- **Fate:** Fails the bar (a statistic that combines existing features).
+
+### 40. Steadier fading when travelling together
+- **What:** Two vehicles moving together see a steadier signal between them than a moving car sees from a roadside source, which could separate "travelling with you" from "far away and stationary" faster than waiting.
+- **Fate:** Not tested yet. No ground truth for moving sources in the logs.
+- **Bring back:** A recording with a known second vehicle.
