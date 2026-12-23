@@ -62,6 +62,21 @@ that has just come into range, follow it until it stops answering, at most 20 s)
 the air while an alert's own Wi-Fi tracks are active. Its file is written to `files/probe/` in
 the app's own folder on the phone.
 
+## What the road test has to show
+
+Written on 23 December 2026 before any road data existed. The first half of the drive is for
+tuning; only the second half is graded.
+
+| Question | Passes if |
+|---|---|
+| Do routers answer from a moving car? | At 20 mph or more, routers heard at -80 dBm or stronger answer at least half of the requests, and at least 60% of the routers followed give 5 or more readings |
+| Is the speed reading steady? | With the car stopped, the timed closing speed is within 3 mph of zero in at least 90% of 3-second stretches |
+| Is a parked source called parked? | Ordinary routers do not move. While driving, they are called "oncoming" in at most 10% of 3-second stretches |
+| Seconds until passing | Three seconds or more before the closest point, within 35% of the truth in at least 60% of cases (signal strength scored 27%, guessing 36%) |
+| Is the router's reply delay the same for one maker? | For makers seen 5 times or more, at least 80% of units agree within 15 m |
+
+If the first row fails, idea 9 is killed by its test and nothing reached the bar.
+
 ## Ideas
 
 ### 1. Direction from the car's own shadow
