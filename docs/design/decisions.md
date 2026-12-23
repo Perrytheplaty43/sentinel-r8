@@ -112,7 +112,7 @@ alert, because it has nothing of the style the owner asked for. **Horizon,** the
 
 **The owner's answer (2026-12-22):** none of the five is approved. Runway is "definitly the best". The bottom bar "looks straight out of 2010 iphone". It is hard to get all the information of one alert or of several at a glance, and accurate range, direction and distance are missing. Wanted: as functional as possible first, then an impressive, current look.
 
-### Phase 2d: function first (waiting for the owner's pick)
+### Phase 2d: function first (style being redone)
 
 What went wrong: our own rules caused it. "At most four lines", "the second alert in one line, then +3" and "no scale" made calm posters. They are cancelled.
 
@@ -151,17 +151,27 @@ What the blind test showed, and did not: every printed distance was read in ever
 | synthetic-vision, "Glass cockpit" | PICTURE | 7.69 | 100 / 100 | **Lead's pick.** The only one that is wanted as a thumbnail, and the only calm screen people want to own. It is the cockpit family the owner picked at the start |
 | grand-tourer, "Sports car" | ROAD | 7.65 | 100 / 100 | **Shown beside it.** Best for many alerts: every row grows out of its own spot on the road, all numbers large. Calm screen says less |
 | halo, "Ring of light" | PICTURE | 7.24 | 100 / 100 | Shown as a third. Cleanest finish, but the round scope everybody expects |
-| open, "Road sign" | PICTURE | 6.66 | 100 / 99 | Shown as a fourth. Most trustworthy for a store, too flat to impress |
+| open, "Road sign" | PICTURE | 6.66 | 100 / 100 | Shown as a fourth. Most trustworthy for a store, too flat to impress |
 | headlights | ROAD | 6.63 | 99 / 100 | Out. The painted grass and asphalt drift toward the dated look the owner complained about |
 | runway-lights | ROAD | 6.51 | 100 / 100 | Out. A measured strip leaves no room for the big road that made Runway likeable |
 
-The scores are from before the repair. The best four were then repaired, attacked by a last critic (6.8, 6.8, 6.6, 6.4: strict, before its points were fixed) and polished. The glance test does not separate the looks any more, all are read; so beauty, crowding and trust decided.
+The judges' scores are from before the repair; the glance test of the first four was run again after it. The best four were then repaired, attacked by a last critic (6.8, 6.8, 6.6, 6.4: strict, before its points were fixed) and polished. The glance test does not separate the looks any more, all are read; so beauty, crowding and trust decided.
 
 | # | Choice | Alternatives | Decision | Why |
 |---|---|---|---|---|
 | 2d.8 | How to show the result to the owner | Still pictures; a video; both favourites playing the same invented drive side by side | **Playing side by side**, plus stills by button | A driving screen is about change: a new alert, a new leader, numbers that move. Stills hide that |
 | 2d.9 | What the lead recommends | Glass cockpit; Sports car; a mix | **Glass cockpit** [W] | It wins the first second and the 95% of the time when nothing happens. The Sports car reads better with five or more alerts, but both pass the glance test |
 | 2d.10 | *Turn on* in the "Bluetooth is off" strip | Leave it out; add it | **Out until the owner says yes** | The app has no such action today. It would be a change of behavior |
+
+**The owner's answer (2026-12-23):** he likes where Glass cockpit is going and some elements of Sports car, to be brought over where they fit. He does not like the style: "it looks like a xbox 360 windows 7 style and the random globe or smoke in the background just look stupid", "the whole thing looks like a old mobile game". Wanted: "a sleek cool modern design".
+
+**What this says about our judging.** Six judges and a fresh jury of three had rated that same look modern (8.2 to 8.5). They reward spectacle, and spectacle is what dates it. From here on judges only sort out faults; what is modern is decided by the owner, with early drawings instead of finished ones. A counted check stands in for taste where it can: one Glass cockpit screen with five alerts had 59 gradients, 25 tones and 13 text sizes.
+
+| # | Choice | Alternatives | Decision | Why |
+|---|---|---|---|---|
+| 2d.11 | What to do with the look | Tone Glass cockpit down; restyle it from zero on the same layout; switch to Sports car | **Restyle from zero, layout kept** | Land, glow, gradients and wavy edges are the look itself. Less of them would still be the same look |
+| 2d.12 | How to work | Finish one version; six rough versions, three screens each, shown early | **Six rough versions** | Two rounds were spent polishing things the owner then rejected at first sight |
+| 2d.13 | Limits for every version | Free hand; counted limits | **Counted limits** (`directions/sleek/SLEEK.md`, `lint.mjs`): no background art, glow, shadow or gradient, at most 8 tones, 6 text sizes, one signal color | They remove exactly what he named |
 
 Nothing of Phase 3 starts before the owner says yes to the new driving screen.
 
