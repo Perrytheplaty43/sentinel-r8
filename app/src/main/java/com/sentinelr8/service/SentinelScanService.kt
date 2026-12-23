@@ -1367,6 +1367,7 @@ class SentinelScanService : Service() {
         mainHandler.removeCallbacksAndMessages(null)
         stopAllScanning()
         cancelLocationRestartWarning()
+        com.sentinelr8.engine.diagnostics.DriveProbe.stop()
         if (::rttEngine.isInitialized) rttEngine.release()
         audioEngine.shutdown()
         serviceScope.cancel()
@@ -1408,6 +1409,15 @@ class SentinelScanService : Service() {
 
     private fun syncOptionalEngines() {
         val settings = SentinelServiceController.hudState.value.settings
+        // Development recorder (off unless built with -PdriveProbe=true). It is silent on the air
+        // whenever an alert's own Wi-Fi tracks are active, so alerts behave as without it.
+        if (com.sentinelr8.engine.diagnostics.DriveProbe.enabled) {
+            if (scanningStarted) {
+                com.sentinelr8.engine.diagnostics.DriveProbe.start(this) { SentinelServiceController.fusionEngine.activeWifiTrackMemberMacs().isNotEmpty() }
+            } else {
+                com.sentinelr8.engine.diagnostics.DriveProbe.stop()
+            }
+        }
         if (::rttEngine.isInitialized) {
             if (scanningStarted && settings.wifiRttEnabled) {
                 rttEngine.start(
@@ -2412,6 +2422,7 @@ class SentinelScanService : Service() {
         SentinelServiceController.lastValidHeadingDeg = null
         SentinelServiceController.lastValidHeadingMs = 0L
         stopSabre()
+        com.sentinelr8.engine.diagnostics.DriveProbe.stop()
         if (::rttEngine.isInitialized) rttEngine.stop()
         if (::r8MuteSender.isInitialized) r8MuteSender.stop()
         if (::r8Client.isInitialized) r8Client.stop()

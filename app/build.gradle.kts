@@ -89,6 +89,10 @@ android {
             buildConfigField("String", "APP_NAME", "\"$name\"")
             buildConfigField("String", "APP_SHORT_NAME", "\"$shortName\"")
             buildConfigField("boolean", "PLAY_EDITION", playEdition.toString())
+            // Development recorder for the echo-ranging test (engine/diagnostics/DriveProbe.kt).
+            // Off unless the build is made with -PdriveProbe=true, and never in the Play edition.
+            val driveProbe = !playEdition && providers.gradleProperty("driveProbe").orNull == "true"
+            buildConfigField("boolean", "DRIVE_PROBE", driveProbe.toString())
             // docs/privacy-policy.md, published by GitHub Pages from docs/.
             val policyUrl = if (playEdition) "https://perrytheplaty43.github.io/sentinel-r8/privacy-policy.html" else ""
             buildConfigField("String", "PRIVACY_POLICY_URL", "\"$policyUrl\"")

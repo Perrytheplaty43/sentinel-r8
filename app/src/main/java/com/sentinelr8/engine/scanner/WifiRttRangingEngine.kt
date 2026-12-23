@@ -279,6 +279,7 @@ class WifiRttRangingEngine(
                     }
 
                     override fun onRangingResults(results: List<RangingResult>) {
+                        com.sentinelr8.engine.diagnostics.DriveProbe.onAlertRanging(results)
                         var anySuccess = false
                         try {
                             anySuccess = handleRangingResults(results, onVelocity)

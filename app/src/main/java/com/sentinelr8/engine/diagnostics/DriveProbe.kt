@@ -1,0 +1,465 @@
+package com.sentinelr8.engine.diagnostics
+
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.location.GnssMeasurementsEvent
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.net.wifi.ScanResult
+import android.net.wifi.WifiManager
+import android.net.wifi.rtt.RangingRequest
+import android.net.wifi.rtt.RangingResult
+import android.net.wifi.rtt.RangingResultCallback
+import android.net.wifi.rtt.WifiRttManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import android.util.Log
+import com.sentinelr8.BuildConfig
+import java.io.BufferedWriter
+import java.io.File
+import java.io.FileWriter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.Random
+import java.util.concurrent.Executors
+
+/**
+ * Development-only recorder for the echo-ranging test (docs/next-feature/IDEAS.md, idea 9).
+ *
+ * It is compiled in but does nothing unless the build was made with `-PdriveProbe=true`
+ * ([BuildConfig.DRIVE_PROBE]; never in the Play edition). When on, it rides along with a scan
+ * session and writes one file per session into `files/probe/` in the app's own folder:
+ * GPS, every Wi-Fi scan result the service already receives, motion sensors, raw satellite
+ * measurements, and the round-trip time to ordinary routers.
+ *
+ * What it must never do, because the owner drives with this build:
+ *  - it requests no Wi-Fi scan and starts no Bluetooth scan of its own;
+ *  - it ranges for one short window a minute only, because ranging takes radio time from scanning;
+ *  - it is silent while an alert's own ranging is active ([alertBusy]);
+ *  - every entry point swallows its own failures, so it cannot take the scan service down.
+ *
+ * Nothing leaves the phone.
+ */
+object DriveProbe {
+    private const val TAG = "DriveProbe"
+
+    val enabled: Boolean get() = BuildConfig.DRIVE_PROBE
+
+    @Volatile private var session: Session? = null
+
+    /** Starts recording if this build has the recorder switched on. Safe to call repeatedly. */
+    @Synchronized
+    fun start(context: Context, alertBusy: () -> Boolean) {
+        if (!enabled || session != null) return
+        session = try {
+            Session(context.applicationContext, alertBusy).also { it.start() }
+        } catch (t: Throwable) {
+            Log.w(TAG, "recorder did not start", t)
+            null
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        val s = session ?: return
+        session = null
+        try { s.stop() } catch (t: Throwable) { Log.w(TAG, "recorder stop", t) }
+    }
+
+    /** Raw results of the alert ranging engine, so real alerts land in the same file. */
+    fun onAlertRanging(results: List<RangingResult>) {
+        val s = session ?: return
+        try { s.alertResults(results) } catch (_: Throwable) { }
+    }
+
+    // One ranging window opens every CYCLE_MS. In its first SEARCH_MS a router that has just come
+    // into range is picked; it is then followed until it stops answering or FOLLOW_MAX_MS is over.
+    private const val CYCLE_MS = 60_000L
+    private const val SEARCH_MS = 8_000L
+    private const val FOLLOW_MAX_MS = 20_000L
+    private const val FRESH_MS = 9_000L
+    private const val MIN_LEVEL_DBM = -86
+    private const val LOST_AFTER_FAILS = 6
+    private const val COOLDOWN_MS = 90_000L
+    private const val SENSOR_PERIOD_US = 50_000 // 20 readings a second
+    private const val MIN_FREE_BYTES = 400L * 1024 * 1024
+
+    private class Session(private val ctx: Context, private val alertBusy: () -> Boolean) {
+        private val lock = Any()
+        private var writer: BufferedWriter? = null
+        private var file: File? = null
+        private val work = HandlerThread("drive-probe").apply { start() }
+        private val sensorThread = HandlerThread("drive-probe-sensors").apply { start() }
+        private val handler = Handler(work.looper)
+        private val rttExecutor = Executors.newSingleThreadExecutor()
+        private val gnssExecutor = Executors.newSingleThreadExecutor()
+        @Volatile private var running = false
+        private var errors = 0
+
+        private val wifi = ctx.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        private val rtt = ctx.getSystemService(Context.WIFI_RTT_RANGING_SERVICE) as? WifiRttManager
+        private val locationManager = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        private val sensorManager = ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+
+        // Work-thread state.
+        private val recent = HashMap<String, Pair<ScanResult, Long>>()
+        private val firstSeen = HashMap<String, Long>()
+        private val lastStamp = HashMap<String, Long>()
+        private val fullIeWritten = HashSet<String>()
+        private val cooldownUntil = HashMap<String, Long>()
+        private val rnd = Random(7)
+        private var startedMs = 0L
+        private var requestId = 0
+        private var inFlightSince = 0L
+        private var target: ScanResult? = null
+        private var targetSince = 0L
+        private var targetFails = 0
+        private var targetOks = 0
+        private var wasBusy = false
+        private var lastSpaceCheck = 0L
+
+        fun start() {
+            val dir = File(ctx.getExternalFilesDir(null), "probe").apply { mkdirs() }
+            val f = File(dir, "probe-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".csv")
+            file = f
+            writer = BufferedWriter(FileWriter(f), 1 shl 18)
+            running = true
+            startedMs = SystemClock.elapsedRealtime()
+            line(
+                "HEADER",
+                "wall_ms=${System.currentTimeMillis()},embedded=1,cycle_ms=$CYCLE_MS,search_ms=$SEARCH_MS," +
+                    "follow_max_ms=$FOLLOW_MAX_MS,min_level=$MIN_LEVEL_DBM,sdk=${Build.VERSION.SDK_INT},model=${Build.MODEL}"
+            )
+            handler.post { safe("gps") { startGps() } }
+            handler.post { safe("wifi") { startWifi() } }
+            handler.post { safe("sensors") { startSensors() } }
+            handler.post { safe("gnss") { startGnssRaw() } }
+            handler.post(clockTick)
+            handler.postDelayed(rangingTick, 3_000L)
+        }
+
+        fun stop() {
+            running = false
+            handler.removeCallbacksAndMessages(null)
+            safe("stop") { ctx.unregisterReceiver(scanReceiver) }
+            safe("stop") { locationManager?.removeUpdates(gpsListener) }
+            safe("stop") { locationManager?.unregisterGnssMeasurementsCallback(gnssCallback) }
+            safe("stop") { sensorManager?.unregisterListener(sensorListener) }
+            synchronized(lock) {
+                try { writer?.flush(); writer?.close() } catch (_: Throwable) { }
+                writer = null
+            }
+            work.quitSafely(); sensorThread.quitSafely()
+            rttExecutor.shutdown(); gnssExecutor.shutdown()
+        }
+
+        private inline fun safe(what: String, block: () -> Unit) {
+            try {
+                block()
+            } catch (t: Throwable) {
+                if (errors++ < 40) {
+                    Log.w(TAG, "recorder: $what", t)
+                    line("ERR", "$what:${t.javaClass.simpleName}:${t.message?.take(80)?.replace(',', ';')}")
+                }
+            }
+        }
+
+        private fun line(kind: String, fields: String, tMs: Long = SystemClock.elapsedRealtime()) {
+            synchronized(lock) {
+                val w = writer ?: return
+                try {
+                    w.write(tMs.toString()); w.write(","); w.write(kind); w.write(","); w.write(fields); w.newLine()
+                } catch (t: Throwable) {
+                    // Disk full or file gone: stop writing, keep the app running.
+                    try { w.close() } catch (_: Throwable) { }
+                    writer = null
+                }
+            }
+        }
+
+        private val clockTick = object : Runnable {
+            override fun run() {
+                if (!running) return
+                safe("clock") {
+                    val now = SystemClock.elapsedRealtime()
+                    line("CLOCK", System.currentTimeMillis().toString())
+                    synchronized(lock) { writer?.flush() }
+                    if (now - lastSpaceCheck > 60_000L) {
+                        lastSpaceCheck = now
+                        val free = file?.parentFile?.usableSpace ?: Long.MAX_VALUE
+                        if (free < MIN_FREE_BYTES) {
+                            line("ERR", "space:$free")
+                            synchronized(lock) { try { writer?.flush(); writer?.close() } catch (_: Throwable) { }; writer = null }
+                        }
+                    }
+                }
+                handler.postDelayed(this, 2_000L)
+            }
+        }
+
+        // ---- GPS: a second listener beside the service's own ----
+        private val gpsListener = LocationListener { l: Location ->
+            safe("gps") {
+                line(
+                    "GPS",
+                    String.format(
+                        Locale.US, "%.7f,%.7f,%.2f,%.1f,%.1f,%.2f", l.latitude, l.longitude, l.speed, l.bearing, l.accuracy,
+                        if (l.hasSpeedAccuracy()) l.speedAccuracyMetersPerSecond else -1f
+                    ),
+                    l.elapsedRealtimeNanos / 1_000_000L
+                )
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        private fun startGps() {
+            locationManager?.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, gpsListener, work.looper)
+        }
+
+        // ---- Wi-Fi: listen to the scans the service already makes; never ask for one ----
+        private val scanReceiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) {
+                safe("scan") { onScanResults() }
+            }
+        }
+
+        private fun startWifi() {
+            // The receiver runs on the recorder's own thread, never on the main thread.
+            ctx.registerReceiver(scanReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION), null, handler)
+        }
+
+        @SuppressLint("MissingPermission")
+        private fun onScanResults() {
+            if (!running) return
+            val now = SystemClock.elapsedRealtime()
+            val results = wifi?.scanResults.orEmpty()
+            var fresh = 0
+            if (fullIeWritten.size > 60_000) fullIeWritten.clear()
+            if (lastStamp.size > 60_000) lastStamp.clear()
+            for (sr in results) {
+                val bssid = sr.BSSID ?: continue
+                if (lastStamp[bssid] == sr.timestamp) continue
+                lastStamp[bssid] = sr.timestamp
+                fresh++
+                val prev = recent[bssid]
+                if (prev == null || now - prev.second > 120_000L) firstSeen[bssid] = now
+                recent[bssid] = sr to now
+                val ssid = (sr.wifiSsid?.toString() ?: "").replace(',', ';').replace('\n', ' ')
+                // All beacon fields the first time a router is seen; afterwards only the load field (id 11).
+                val full = fullIeWritten.add(bssid)
+                val ies = StringBuilder()
+                try {
+                    for (ie in sr.informationElements.orEmpty()) {
+                        if (!full && ie.id != 11) continue
+                        if (ie.id == 0) continue
+                        val b = ie.bytes
+                        if (b.remaining() > 300 || ies.length > 1_600) continue
+                        val arr = ByteArray(b.remaining()); b.get(arr)
+                        if (ies.isNotEmpty()) ies.append(' ')
+                        ies.append(ie.id).append('.').append(ie.idExt).append(':').append(hex(arr))
+                    }
+                } catch (_: Throwable) { }
+                line("WIFI", "$bssid,$ssid,${sr.level},${sr.frequency},${sr.channelWidth},${if (sr.is80211mcResponder) 1 else 0},${sr.timestamp / 1000},$ies")
+            }
+            line("SCAN", "${results.size},$fresh")
+            if (recent.size > 400) recent.entries.removeAll { now - it.value.second > 30_000L }
+            if (firstSeen.size > 60_000) firstSeen.clear()
+        }
+
+        // ---- Round-trip ranging to one ordinary router at a time, in one short window a minute ----
+        private val rangingTick = object : Runnable {
+            override fun run() {
+                if (!running) return
+                var sent = false
+                safe("rtt") { sent = rangeOnce() }
+                // Nothing sent: look again shortly. Otherwise the result callback re-arms.
+                if (!sent) handler.postDelayed(this, 250L)
+            }
+        }
+
+        private fun rearm(delayMs: Long) {
+            handler.removeCallbacks(rangingTick)
+            if (running) handler.postDelayed(rangingTick, delayMs)
+        }
+
+        private fun dropTarget(reason: String, now: Long) {
+            val t = target ?: return
+            line("TGT", "-,${t.BSSID},$reason,$targetOks")
+            t.BSSID?.let { cooldownUntil[it] = now + COOLDOWN_MS }
+            target = null
+        }
+
+        @SuppressLint("MissingPermission")
+        private fun rangeOnce(): Boolean {
+            val mgr = rtt ?: return false
+            val now = SystemClock.elapsedRealtime()
+            if (inFlightSince != 0L && now - inFlightSince < 12_000L) return false
+            // An alert's own ranging always goes first: stay off the air while one is active.
+            val busy = try { alertBusy() } catch (_: Throwable) { true }
+            if (busy != wasBusy) { wasBusy = busy; line("BUSY", if (busy) "1" else "0") }
+            if (busy) { dropTarget("alert", now); return false }
+            if (!mgr.isAvailable) return false
+
+            target?.let { t ->
+                when {
+                    targetFails >= LOST_AFTER_FAILS -> dropTarget("lost", now)
+                    now - targetSince > FOLLOW_MAX_MS -> dropTarget("time", now)
+                    else -> recent[t.BSSID]?.let { target = it.first }
+                }
+            }
+            if (target == null) {
+                val inSearch = (now - startedMs) % CYCLE_MS < SEARCH_MS
+                if (!inSearch) return false
+                val cands = recent.values.asSequence()
+                    .filter { now - it.second <= 10_000L }
+                    .map { it.first }
+                    .filter { sr ->
+                        val b = sr.BSSID ?: return@filter false
+                        sr.level >= MIN_LEVEL_DBM && sr.frequency < 5925 && sr.frequency !in 5250..5730 &&
+                            (cooldownUntil[b] ?: 0L) <= now && now - (firstSeen[b] ?: 0L) <= FRESH_MS
+                    }
+                    .toList()
+                if (cands.isEmpty()) return false
+                val pick = cands[rnd.nextInt(cands.size)]
+                target = pick; targetSince = now; targetFails = 0; targetOks = 0
+                line("TGT", "+,${pick.BSSID},${pick.level},${pick.frequency}")
+                if (cooldownUntil.size > 20_000) cooldownUntil.clear()
+            }
+            val sr = target ?: return false
+            val b = RangingRequest.Builder()
+            if (sr.is80211mcResponder) b.addAccessPoint(sr) else b.addNon80211mcCapableAccessPoint(sr)
+            val id = ++requestId
+            val sent = SystemClock.elapsedRealtime()
+            inFlightSince = sent
+            line("RREQ", "$id,1")
+            mgr.startRanging(b.build(), rttExecutor, object : RangingResultCallback() {
+                override fun onRangingFailure(code: Int) {
+                    safe("rttcb") {
+                        line("RFAIL", "$id,$code,${SystemClock.elapsedRealtime() - sent}")
+                        handler.post {
+                            if (id == requestId) { inFlightSince = 0L; targetFails++; rearm(150L) }
+                        }
+                    }
+                }
+
+                override fun onRangingResults(results: MutableList<RangingResult>) {
+                    safe("rttcb") {
+                        val took = SystemClock.elapsedRealtime() - sent
+                        var ok = false
+                        for (r in results) {
+                            val mac = r.macAddress?.toString() ?: "?"
+                            if (r.status == RangingResult.STATUS_SUCCESS) {
+                                ok = true
+                                line("RTT", "$id,$mac,0,${r.distanceMm},${r.distanceStdDevMm},${r.rssi},${r.numAttemptedMeasurements},${r.numSuccessfulMeasurements},${if (r.is80211mcMeasurement) 1 else 0},${r.rangingTimestampMillis},$took")
+                            } else {
+                                line("RTT", "$id,$mac,${r.status},,,,,,,,$took")
+                            }
+                        }
+                        handler.post {
+                            if (id == requestId) {
+                                inFlightSince = 0L
+                                if (ok) { targetOks++; targetFails = 0 } else targetFails++
+                                rearm(10L)
+                            }
+                        }
+                    }
+                }
+            })
+            return true
+        }
+
+        /** What the alert ranging engine measured, written as its own kind of line. */
+        fun alertResults(results: List<RangingResult>) {
+            if (!running) return
+            for (r in results) {
+                val mac = r.macAddress?.toString() ?: "?"
+                if (r.status == RangingResult.STATUS_SUCCESS) {
+                    line("ERTT", "$mac,0,${r.distanceMm},${r.distanceStdDevMm},${r.rssi},${r.numAttemptedMeasurements},${r.numSuccessfulMeasurements},${if (r.is80211mcMeasurement) 1 else 0},${r.rangingTimestampMillis}")
+                } else {
+                    line("ERTT", "$mac,${r.status},,,,,,,")
+                }
+            }
+        }
+
+        // ---- Motion sensors, 20 readings a second ----
+        private val sensorListener = object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) {
+                val kind = when (e.sensor.type) {
+                    Sensor.TYPE_ACCELEROMETER -> "ACC"
+                    Sensor.TYPE_GYROSCOPE -> "GYR"
+                    Sensor.TYPE_MAGNETIC_FIELD -> "MAG"
+                    Sensor.TYPE_PRESSURE -> "BARO"
+                    Sensor.TYPE_ROTATION_VECTOR -> "ROT"
+                    else -> return
+                }
+                val v = e.values
+                val sb = StringBuilder(48)
+                for (i in 0 until minOf(v.size, 4)) {
+                    if (i > 0) sb.append(',')
+                    sb.append(String.format(Locale.US, "%.4f", v[i]))
+                }
+                line(kind, sb.toString(), e.timestamp / 1_000_000L)
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+
+        private fun startSensors() {
+            val sm = sensorManager ?: return
+            val h = Handler(sensorThread.looper)
+            for (type in intArrayOf(
+                Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_GYROSCOPE, Sensor.TYPE_MAGNETIC_FIELD,
+                Sensor.TYPE_PRESSURE, Sensor.TYPE_ROTATION_VECTOR
+            )) {
+                val s = sm.getDefaultSensor(type) ?: continue
+                sm.registerListener(sensorListener, s, if (type == Sensor.TYPE_PRESSURE) 200_000 else SENSOR_PERIOD_US, h)
+            }
+        }
+
+        // ---- Raw satellite measurements (the car's own speed along each line of sight) ----
+        private val gnssCallback = object : GnssMeasurementsEvent.Callback() {
+            override fun onGnssMeasurementsReceived(e: GnssMeasurementsEvent) {
+                safe("gnss") {
+                    val t = SystemClock.elapsedRealtime()
+                    for (m in e.measurements) {
+                        line(
+                            "GNSS",
+                            String.format(
+                                Locale.US, "%d,%d,%.1f,%.3f,%.3f,%d", m.constellationType, m.svid, m.cn0DbHz,
+                                m.pseudorangeRateMetersPerSecond, m.pseudorangeRateUncertaintyMetersPerSecond, m.state
+                            ),
+                            t
+                        )
+                    }
+                }
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        private fun startGnssRaw() {
+            locationManager?.registerGnssMeasurementsCallback(gnssExecutor, gnssCallback)
+        }
+
+        private fun hex(b: ByteArray): String {
+            val sb = StringBuilder(b.size * 2)
+            for (x in b) {
+                val v = x.toInt() and 0xff
+                sb.append(HEX[v ushr 4]).append(HEX[v and 15])
+            }
+            return sb.toString()
+        }
+    }
+
+    private val HEX = "0123456789abcdef".toCharArray()
+}

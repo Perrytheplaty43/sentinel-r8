@@ -24,6 +24,12 @@ class ProbeActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
     private var wantRanging = true
 
+    private companion object {
+        /** What a plain tap on START records: stay on one router at a time, as the feature would on one alert; scan pacing alternates each minute. */
+        const val DRIVE_TRACK = 1
+        const val DRIVE_SCAN_EVERY = -1L
+    }
+
     private val needed = arrayOf(
         Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.NEARBY_WIFI_DEVICES,
         Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.POST_NOTIFICATIONS
@@ -58,7 +64,17 @@ class ProbeActivity : Activity() {
 
     private fun start() {
         ProbeService.counts.clear()
-        startForegroundService(Intent(this, ProbeService::class.java).putExtra(ProbeService.EXTRA_RANGING, wantRanging))
+        val i = Intent(this, ProbeService::class.java).putExtra(ProbeService.EXTRA_RANGING, wantRanging)
+        intent?.let { src ->
+            i.putExtra(ProbeService.EXTRA_PEERS, src.getIntExtra("peers", 3))
+            i.putExtra(ProbeService.EXTRA_SCAN_EVERY_MS, src.getLongExtra("scanEvery", DRIVE_SCAN_EVERY))
+            i.putExtra(ProbeService.EXTRA_LOCK, src.getIntExtra("lock", 0))
+            i.putExtra(ProbeService.EXTRA_24_ONLY, src.getBooleanExtra("only24", false))
+            i.putExtra(ProbeService.EXTRA_BURST, src.getIntExtra("burst", 0))
+            i.putExtra(ProbeService.EXTRA_TRACK, src.getIntExtra("track", DRIVE_TRACK))
+            i.putExtra(ProbeService.EXTRA_MIN_LEVEL, src.getIntExtra("minLevel", -86))
+        }
+        startForegroundService(i)
     }
 
     private val refresh = object : Runnable {

@@ -65,6 +65,15 @@ class ProbeService : Service() {
     private val recent = HashMap<String, Pair<ScanResult, Long>>()
     private val lastStamp = HashMap<String, Long>()
     private var lastScanResultsMs = 0L
+    private var lastScanReqMs = 0L
+    private var locked: List<String> = emptyList()
+    private val firstSeen = HashMap<String, Long>()
+
+    /** A router the recorder stays on, as the real feature would after an alert. */
+    private class Target(val bssid: String, var sr: ScanResult, val sinceMs: Long) { var fails = 0; var oks = 0 }
+    private val tracked = ArrayList<Target>()
+    private val cooldownUntil = HashMap<String, Long>()
+    private val rnd = java.util.Random(7)
     private var requestId = 0
     private var inFlightSince = 0L
     private var rotate = 0
@@ -78,6 +87,13 @@ class ProbeService : Service() {
         }
         if (running) return START_NOT_STICKY
         rangingEnabled = intent?.getBooleanExtra(EXTRA_RANGING, true) ?: true
+        peersPerRequest = (intent?.getIntExtra(EXTRA_PEERS, 3) ?: 3).coerceIn(1, 10)
+        scanEveryMs = intent?.getLongExtra(EXTRA_SCAN_EVERY_MS, 0L) ?: 0L
+        lockCount = (intent?.getIntExtra(EXTRA_LOCK, 0) ?: 0).coerceIn(0, 10)
+        band24Only = intent?.getBooleanExtra(EXTRA_24_ONLY, false) ?: false
+        burstSize = intent?.getIntExtra(EXTRA_BURST, 0) ?: 0
+        trackCount = (intent?.getIntExtra(EXTRA_TRACK, 0) ?: 0).coerceIn(0, 4)
+        minLevel = intent?.getIntExtra(EXTRA_MIN_LEVEL, -84) ?: -84
         startForeground(
             1, notification("Recording"),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
@@ -87,7 +103,7 @@ class ProbeService : Service() {
         val file = File(getExternalFilesDir(null), name)
         fileName = file.absolutePath
         writer = BufferedWriter(FileWriter(file), 1 shl 16)
-        line("HEADER", "wall_ms=${System.currentTimeMillis()},ranging=$rangingEnabled,sdk=${android.os.Build.VERSION.SDK_INT},model=${android.os.Build.MODEL}")
+        line("HEADER", "wall_ms=${System.currentTimeMillis()},ranging=$rangingEnabled,peers=$peersPerRequest,scan_every_ms=$scanEveryMs,lock=$lockCount,only24=$band24Only,burst=$burstSize,track=$trackCount,min_level=$minLevel,sdk=${android.os.Build.VERSION.SDK_INT},model=${android.os.Build.MODEL}")
         wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rfprobe:rec")
         wake.acquire(4 * 60 * 60 * 1000L)
         wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
@@ -128,7 +144,7 @@ class ProbeService : Service() {
         override fun run() {
             line("CLOCK", System.currentTimeMillis().toString())
             synchronized(lock) { runCatching { writer?.flush() } }
-            handler.postDelayed(this, 5_000L)
+            handler.postDelayed(this, 2_000L)
         }
     }
 
@@ -158,8 +174,11 @@ class ProbeService : Service() {
 
     private val scanWatchdog = object : Runnable {
         override fun run() {
-            if (SystemClock.elapsedRealtime() - lastScanResultsMs > 7_000L) requestScan()
-            handler.postDelayed(this, 2_000L)
+            val quiet = SystemClock.elapsedRealtime() - lastScanReqMs
+            val every = effectiveScanEvery()
+            if (every > 0L) { if (quiet >= every) requestScan() }
+            else if (SystemClock.elapsedRealtime() - lastScanResultsMs > 9_000L && quiet > 9_000L) requestScan()
+            handler.postDelayed(this, 500L)
         }
     }
 
@@ -169,8 +188,18 @@ class ProbeService : Service() {
         handler.postDelayed(scanWatchdog, 2_000L)
     }
 
+    /** 0 = back to back. A negative setting alternates each minute: back to back, then one scan per 8 s. */
+    private fun effectiveScanEvery(): Long {
+        if (scanEveryMs >= 0L) return scanEveryMs
+        val slow = (SystemClock.elapsedRealtime() / 60_000L) % 2L == 1L
+        if (slow != lastRegimeSlow) { lastRegimeSlow = slow; line("REGIME", if (slow) "scan8s" else "scan_b2b") }
+        return if (slow) 8_000L else 0L
+    }
+    private var lastRegimeSlow: Boolean? = null
+
     @Suppress("DEPRECATION")
     private fun requestScan() {
+        lastScanReqMs = SystemClock.elapsedRealtime()
         val ok = runCatching { wifi.startScan() }.getOrDefault(false)
         line("SCANREQ", if (ok) "1" else "0")
     }
@@ -186,7 +215,11 @@ class ProbeService : Service() {
             if (lastStamp[bssid] == sr.timestamp) continue
             lastStamp[bssid] = sr.timestamp
             fresh++
-            synchronized(recent) { recent[bssid] = sr to now }
+            synchronized(recent) {
+                val prev = recent[bssid]
+                if (prev == null || now - prev.second > 120_000L) firstSeen[bssid] = now
+                recent[bssid] = sr to now
+            }
             val ssid = (sr.wifiSsid?.toString() ?: "").replace(',', ';').replace('\n', ' ')
             val ies = StringBuilder()
             runCatching {
@@ -200,44 +233,59 @@ class ProbeService : Service() {
             line("WIFI", "$bssid,$ssid,${sr.level},${sr.frequency},${sr.channelWidth},${if (sr.is80211mcResponder) 1 else 0},${sr.timestamp / 1000},$ies")
         }
         line("SCAN", "${results.size},$fresh")
-        requestScan()
+        if (effectiveScanEvery() == 0L) requestScan()
     }
 
-    // ---- Round-trip ranging to the routers just heard ----
+    // ---- Round-trip ranging to the routers just heard: one request at a time ----
     private val rangingTick = object : Runnable {
         override fun run() {
-            runCatching { rangeOnce() }.onFailure { line("ERR", "rtt:${it.javaClass.simpleName}:${it.message?.take(60)}") }
-            handler.postDelayed(this, RANGING_PERIOD_MS)
+            val sent = runCatching { rangeOnce() }.onFailure { line("ERR", "rtt:${it.javaClass.simpleName}:${it.message?.take(60)}") }.getOrDefault(false)
+            // Nothing sent (no routers yet, or one still in flight): look again shortly. Otherwise the callback re-arms.
+            if (!sent) handler.postDelayed(this, 200L)
         }
+    }
+
+    private fun rearm(delayMs: Long) {
+        handler.removeCallbacks(rangingTick)
+        handler.postDelayed(rangingTick, delayMs)
     }
 
     @SuppressLint("MissingPermission")
-    private fun rangeOnce() {
-        val mgr = rtt ?: return
+    private fun rangeOnce(): Boolean {
+        val mgr = rtt ?: return false
         val now = SystemClock.elapsedRealtime()
-        if (inFlightSince != 0L && now - inFlightSince < 4_000L) return
-        if (!mgr.isAvailable) { line("RUNAVAIL", ""); return }
+        if (inFlightSince != 0L && now - inFlightSince < 12_000L) return false
+        if (!mgr.isAvailable) { line("RUNAVAIL", ""); return false }
         val pool = synchronized(recent) {
-            recent.entries.removeAll { now - it.value.second > 12_000L }
-            recent.values.map { it.first }.sortedByDescending { it.level }
+            recent.entries.removeAll { now - it.value.second > maxOf(15_000L, scanEveryMs + 10_000L) }
+            recent.values.map { it.first }
+                .filter { !band24Only || it.frequency < 3000 }
+                .sortedByDescending { it.level }
         }
-        if (pool.isEmpty()) return
-        // Up to 10 per request: the 4 strongest every time, the rest taken in turn so weak ones get sampled too.
-        val max = RangingRequest.getMaxPeers().coerceAtMost(10)
-        val targets = ArrayList<ScanResult>(pool.take(4))
-        val rest = pool.drop(4)
-        if (rest.isNotEmpty()) {
-            repeat(minOf(max - targets.size, rest.size)) { targets += rest[(rotate++) % rest.size] }
+        if (pool.isEmpty()) return false
+        val targets: List<ScanResult> = if (trackCount > 0) {
+            pickTracked(pool, now)
+        } else if (lockCount > 0) {
+            // Stay on the same few routers (the strongest when first seen) to measure the best rate.
+            if (locked.isEmpty()) locked = pool.take(lockCount).mapNotNull { it.BSSID }
+            pool.filter { it.BSSID in locked }.take(peersPerRequest).ifEmpty { pool.take(peersPerRequest) }
+        } else {
+            // Everyone gets a turn, so weak routers are sampled as often as strong ones.
+            List(minOf(peersPerRequest, pool.size)) { pool[(rotate++) % pool.size] }.distinctBy { it.BSSID }
         }
+        if (targets.isEmpty()) return false
         val b = RangingRequest.Builder()
+        if (burstSize > 0) {
+            runCatching { b.setRttBurstSize(burstSize.coerceIn(RangingRequest.getMinRttBurstSize(), RangingRequest.getMaxRttBurstSize())) }
+        }
         var added = 0
-        for (sr in targets.distinctBy { it.BSSID }) {
+        for (sr in targets) {
             runCatching {
                 if (sr.is80211mcResponder) b.addAccessPoint(sr) else b.addNon80211mcCapableAccessPoint(sr)
                 added++
             }
         }
-        if (added == 0) return
+        if (added == 0) return false
         val id = ++requestId
         val sent = SystemClock.elapsedRealtime()
         inFlightSince = sent
@@ -245,7 +293,7 @@ class ProbeService : Service() {
         mgr.startRanging(b.build(), rttExecutor, object : RangingResultCallback() {
             override fun onRangingFailure(code: Int) {
                 line("RFAIL", "$id,$code,${SystemClock.elapsedRealtime() - sent}")
-                if (id == requestId) inFlightSince = 0L
+                if (id == requestId) { inFlightSince = 0L; rearm(150L) }
             }
 
             override fun onRangingResults(results: MutableList<RangingResult>) {
@@ -257,10 +305,50 @@ class ProbeService : Service() {
                     } else {
                         line("RTT", "$id,$mac,${r.status},,,,,,,,$took")
                     }
+                    if (trackCount > 0) synchronized(tracked) {
+                        tracked.firstOrNull { it.bssid.equals(mac, ignoreCase = true) }?.let {
+                            if (r.status == RangingResult.STATUS_SUCCESS) { it.oks++; it.fails = 0 } else it.fails++
+                        }
+                    }
                 }
-                if (id == requestId) inFlightSince = 0L
+                if (id == requestId) { inFlightSince = 0L; rearm(10L) }
             }
         })
+        return true
+    }
+
+    /**
+     * Track mode: stay on up to [trackCount] routers until each stops answering, like the real
+     * feature would after an alert. New targets are routers that have just come into range.
+     */
+    private fun pickTracked(pool: List<ScanResult>, now: Long): List<ScanResult> = synchronized(tracked) {
+        val it = tracked.iterator()
+        while (it.hasNext()) {
+            val t = it.next()
+            val reason = when {
+                t.fails >= 6 -> "lost"
+                now - t.sinceMs > 30_000L -> "time"
+                else -> null
+            } ?: continue
+            line("TGT", "-,${t.bssid},$reason,${t.oks}")
+            cooldownUntil[t.bssid] = now + 90_000L
+            it.remove()
+        }
+        for (t in tracked) pool.firstOrNull { p -> p.BSSID == t.bssid }?.let { fresh -> t.sr = fresh }
+        if (tracked.size < trackCount) {
+            val have = tracked.map { t -> t.bssid }.toSet()
+            val cands = pool.filter { sr ->
+                val b = sr.BSSID ?: return@filter false
+                b !in have && sr.level >= minLevel && sr.frequency < 5925 && sr.frequency !in 5250..5730 &&
+                    (cooldownUntil[b] ?: 0L) <= now && now - (firstSeen[b] ?: 0L) <= 9_000L
+            }
+            val picks = cands.shuffled(rnd).take(trackCount - tracked.size)
+            for (sr in picks) {
+                tracked += Target(sr.BSSID, sr, now)
+                line("TGT", "+,${sr.BSSID},${sr.level},${sr.frequency}")
+            }
+        }
+        tracked.map { t -> t.sr }
     }
 
     // ---- Bluetooth LE at full rate, restarted every 4 minutes (Android slows a long scan after 5) ----
@@ -357,7 +445,20 @@ class ProbeService : Service() {
     companion object {
         const val ACTION_STOP = "com.sentinelr8.rfprobe.STOP"
         const val EXTRA_RANGING = "ranging"
-        const val RANGING_PERIOD_MS = 250L
+        const val EXTRA_PEERS = "peers"
+        const val EXTRA_SCAN_EVERY_MS = "scanEvery"
+        const val EXTRA_LOCK = "lock"
+        const val EXTRA_24_ONLY = "only24"
+        const val EXTRA_BURST = "burst"
+        const val EXTRA_TRACK = "track"
+        const val EXTRA_MIN_LEVEL = "minLevel"
+        @Volatile var trackCount = 0
+        @Volatile var minLevel = -84
+        @Volatile var burstSize = 0
+        @Volatile var peersPerRequest = 3
+        @Volatile var scanEveryMs = 0L
+        @Volatile var lockCount = 0
+        @Volatile var band24Only = false
         @Volatile var running = false
         @Volatile var rangingEnabled = true
         @Volatile var fileName = ""
