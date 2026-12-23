@@ -188,6 +188,14 @@ The judges' scores are from before the repair; the glance test of the first four
 |---|---|---|---|---|
 | 2d.14 | Next step while the owner looks | Wait; polish One line; mix the two best | **Three mixes of Fine line's round picture and One line's flowing shape** | All three judges asked for it on their own, and it is what he asked for: Glass cockpit with parts of Sports car |
 
+**The owner's answer to the sleek versions (2026-12-23, 2:50 AM):** a mix of One line and Fine line; directional information has to come across, "one of the coolest features"; alerts shown like in One line, because that is "easier to decode at a glance"; and "make sure the design maximizes the sense of situational awareness". Full words and what they mean for the drawing: `directions/sleek/OWNER.md`.
+
+| # | Choice | Alternatives | Decision | Why |
+|---|---|---|---|---|
+| 2d.15 | How an alert's facts are arranged | Fine line: name first, small signs in front, number at the far right; One line: number first at the left edge, name, one quiet line, trend alone at the right, each on its own plate | **One line's block, everywhere** | The owner reads it faster, and the reason is sound: all numbers start on one line, so the eye runs down one column |
+| 2d.16 | How direction is told | Words and arrows in each row; position on a round picture; position of the block on the screen; one pointer sign, large in the picture and small in each block | **Three mixes, one for each of the last three ideas**, tested blind with blurred pictures | Words alone do not survive a glance, so the picture has to carry it |
+| 2d.17 | The first try at a mix, started before his answer | Let it finish; stop it | **Stopped after 11 minutes** | One of its three ideas (road as a tube) made direction weaker, which is the opposite of what he asked for |
+
 Nothing of Phase 3 starts before the owner says yes to the new driving screen.
 
 ## Open: nothing below has been decided
