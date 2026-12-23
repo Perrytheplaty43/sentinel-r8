@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Runway Lights: live</title>
+</head><body>
+<!-- fn/sim.js through the same engine, once a second. at(t) jumps to second t; ?still stands still, ?t=12 starts there. The Mute key and Undo work. -->
+<section data-frame="live" data-size="412x915" data-label="Live"><div class="hud"></div></section>
+<script src="../../../kit/icons.js"></script><script src="../../sim.js"></script><script src="light.js"></script><script src="theme.js"></script><script src="hud.js"></script>
+<script>
+  const el = document.querySelector('.hud'), Q = new URLSearchParams(location.search), LOOP = 54, muted = new Set(); let now = +(Q.get('t') ?? 0), tick = 0, timer;
+  const clock = () => now + Math.min(.99, (performance.now() - tick) / 1000); // the scene moves once a second, a thumb is quicker
+  const opt = (t, slide) => ({ w: 412, h: 915, key: 'live', now: t, slide });
+  // The app's part: it knows which alerts are muted.
+  const scene = t => { const s = SIM(t); s.alerts = s.alerts.map(a => muted.has(a.id) ? { ...a, muted: '5 min' } : a); if (muted.has(s.leader)) s.leader = s.alerts.find(a => !a.muted && !a.passed)?.id; return s; };
+  /* An alert that wakes up, or takes the lead. On its first frame the words, the gate and the plate are there. Then the light settles, once, in 400 ms:
+     the gate strikes a little too bright, its light runs down the groove, and the slab fills. Only the canvas and the link are drawn again. */
+  const DUR = 400, ease = v => 1 - (1 - Math.min(1, Math.max(0, v))) ** 3, AT = { pool: ms => 1 + .7 * (1 - ease(ms / 300)), stretch: ms => .35 + .65 * ease(ms / 220) + .3 * Math.sin(Math.PI * Math.min(1, ms / DUR)), slab: ms => ease((ms - 70) / 260) + .22 * Math.sin(Math.PI * Math.min(1, Math.max(0, (ms - 70) / 330))) };
+  let woke = [], known = new Set(), led = null, run = 0;
+  const glow = ms => l => woke.includes(l.id) && AT[l.type] ? AT[l.type](ms) : 1;
+  const settle = ms => { const H = el._hud; LIGHT.paint(el.firstElementChild, H.C, glow(ms)); el.querySelectorAll('[data-link]').forEach(p => { if (woke.includes(p.dataset.link) && ms < 150) { p.style.strokeDasharray = 1; p.style.strokeDashoffset = 1 - ease(ms / 150); } else p.style.strokeDasharray = ''; }); };
+  const paint = (t = now, slide = true, wake = slide) => {
+    const s = scene(t), ids = s.alerts.map(a => a.id), m = HUD.track(s, opt(t)); woke = wake ? ids.filter(id => !known.has(id) || (id === m.lead && led !== id)) : []; known = new Set(ids); led = m.lead;
+    const h = HUD.draw(el, s, { ...opt(t, slide), amount: glow(0) }); cancelAnimationFrame(run);
+    if (woke.length && slide) { const t0 = performance.now(), step = () => { const ms = performance.now() - t0; settle(Math.min(DUR, ms)); if (ms < DUR) run = requestAnimationFrame(step); }; step(); }
+    return h;
+  };
+  // wake(ms) stands still in the middle of it: the second alert of the loop, ms after it was first heard. For the picture strip.
+  window.wake = ms => { clearInterval(timer); now = 8; HUD.reset('live'); for (let k = 0; k < 8; k++) HUD.track(scene(k), opt(k)); known = new Set(['flock']); led = 'flock'; cancelAnimationFrame(run); paint(8, false, true); settle(ms); };
+  // Jump: second by second from the start of the loop, so that order, leader and seats are the ones a driver would have seen.
+  window.at = t => { now = ((Math.floor(t) % LOOP) + LOOP) % LOOP; tick = performance.now(); HUD.reset('live'); for (let k = 0; k < now; k++) HUD.track(scene(k), opt(k)); return paint(now, false).order.join(' '); };
+  const act = r => { if (r?.mute) muted.add(r.mute); if (r?.undo) muted.delete(r.undo); paint(); };
+  el.addEventListener('pointerdown', e => { if (e.target.dataset.touch === 'Mute') HUD.press('live', clock()); });
+  addEventListener('pointerup', e => { if (e.target.dataset?.touch === 'Mute') act(HUD.release('live', clock())); });
+  el.addEventListener('click', e => { const row = e.target.closest('[data-row]')?.dataset.row; if (muted.has(row)) act({ undo: row }); }); // a muted row is one large Undo
+  at(now); document.fonts.load("600 20px 'Saira'").then(() => { HUD.forget(); at(now); });
+  if (!Q.has('still')) timer = setInterval(() => { now++; tick = performance.now(); if (now % LOOP === 0) { now = 0; HUD.reset('live'); muted.clear(); } paint(); }, 1000);
+</script>
+<script src="../../../kit/kit.js"></script></body></html>

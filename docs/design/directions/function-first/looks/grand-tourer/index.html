@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Grand tourer</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=block" rel="stylesheet"></head><body>
+<!-- All scenes of fn/scenes.js, drawn by hud.js with the look of theme.js. Nothing is placed by hand. -->
+<script src="../../../kit/icons.js"></script><script src="../../scenes.js"></script><script src="theme.js"></script><script src="land.js"></script><script src="signs.js"></script><script src="hud.js"></script>
+<script>
+  for (const s of SCENES) document.body.insertAdjacentHTML('beforeend', `<section data-frame="${s.id}" data-size="${s.size}" data-label="${s.label}"${s.parked ? ' data-parked' : ''}><div class="hud"></div></section>`);
+  const paint = () => SCENES.forEach(s => { const [w, h] = s.size.split('x').map(Number); HUD.draw(document.querySelector(`[data-frame="${s.id}"] .hud`), s, { w, h, key: s.id, now: 0 }); });
+  document.fonts.load('600 20px Archivo').then(() => { HUD.forget(); paint(); }); paint();
+</script>
+<script src="../../../kit/kit.js"></script></body></html>

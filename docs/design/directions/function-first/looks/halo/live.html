@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HALO, live</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wdth,wght@6..144,25..151,1..1000&display=block">
+<style>html,body{margin:0;background:#0c0f10}body{display:grid;place-items:center;min-height:100vh}.live{width:412px;height:915px;overflow:hidden;background:#000}</style>
+</head>
+<body>
+<div class="live" id="live"></div>
+<script src="../../../kit/icons.js"></script>
+<script src="../../sim.js"></script>
+<script src="theme.js"></script>
+<script src="hud.js"></script>
+<script src="crystal.js"></script><script src="forms.js"></script>
+<script>
+/* One frame that plays SIM(t) once a second. window.at(t) jumps to second t: the memory (order, leader, seats) is replayed from the
+ * start, so a jump shows exactly what a driver would have seen at t. ?still = no clock. ?t=20 = start there. ?night = night tones.
+ * Tap: the Mute key mutes its target, a row mutes itself or takes that back, Mute all silences everything and back. */
+const el = document.getElementById('live'), q = new URLSearchParams(location.search), KEY = 'live', LOOP = 54, muted = new Set();
+let now = -1, last = null, soundOff = false;
+const scene = t => { const s = SIM(t % LOOP); return { ...s, soundOff, alerts: s.alerts.map(a => muted.has(a.id) ? { ...a, muted: '5 min' } : a) }; };
+const paint = (t, motion) => last = HUD.draw(el, scene(t), { w: 412, h: 915, key: KEY, now: t, motion, night: q.has('night') });
+window.at = t => { now = Math.floor(t); HUD.forget(KEY); for (let i = now - now % LOOP; i < now; i++) HUD.step(scene(i), KEY, i); return paint(now, false); };
+el.addEventListener('pointerdown', () => HUD.finger(KEY, true));             // the mute key keeps its target while a finger is down
+addEventListener('pointerup', e => {
+  HUD.finger(KEY, false); const hit = document.elementFromPoint(e.clientX, e.clientY), name = hit?.closest('[data-touch]')?.dataset.touch ?? '', id = hit?.closest('[data-row]')?.dataset.row ?? (name.startsWith('Mute ') && name !== 'Mute all' ? last.target : null);
+  if (name === 'Mute all' || name.startsWith('All muted')) soundOff = !soundOff; else if (id) muted.has(id) ? muted.delete(id) : muted.add(id); else return;
+  paint(now, true);
+});
+HUD.ready().then(() => {
+  window.at(+(q.get('t') ?? 0));
+  if (!q.has('still')) setInterval(() => { now++; if (now % LOOP === 0) { HUD.forget(KEY); muted.clear(); } paint(now, true); }, 1000);
+  document.body.dataset.ready = 1;
+});
+</script>
+</body>
+</html>

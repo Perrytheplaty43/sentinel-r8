@@ -112,7 +112,7 @@ alert, because it has nothing of the style the owner asked for. **Horizon,** the
 
 **The owner's answer (2026-12-22):** none of the five is approved. Runway is "definitly the best". The bottom bar "looks straight out of 2010 iphone". It is hard to get all the information of one alert or of several at a glance, and accurate range, direction and distance are missing. Wanted: as functional as possible first, then an impressive, current look.
 
-### Phase 2d: function first (in progress)
+### Phase 2d: function first (waiting for the owner's pick)
 
 What went wrong: our own rules caused it. "At most four lines", "the second alert in one line, then +3" and "no scale" made calm posters. They are cancelled.
 
@@ -143,6 +143,25 @@ What the blind test showed, and did not: every printed distance was read in ever
 | 2d.5 | Which skeleton | One of the eight as it is; one merged; two merged | **Two merged: ROAD and PICTURE** | The judges split on them. They differ in kind (each alert once, or a true picture plus rows), so the owner should see both with a real look |
 | 2d.6 | What replaces the bottom bar | Hub around the speed, Deck, mute in the row, words, rail, island, touch anywhere (`controls.webp`) | **Deck** [W]: one wide *Mute* key that names its target, then *Mute all*, *Menu*, *Stop* | The hub was the study's favourite, but it takes the speed away from the car's place on the road, and three of four judges said no to it |
 | 2d.7 | A tap on an alert while driving | Opens details, as today; mutes it | **Mutes it** [W, needs the owner's yes: a change of behavior] | One large target instead of a small button. Details stay for when the car stands |
+
+**Six looks on the two skeletons** (`directions/function-first/looks/`, five pictures each; the engine of each skeleton in `skeletons/`). Six judges, weighted (the owner's view counts double), 0 to 10:
+
+| Look | Skeleton | Score | Blind glance test, blurred / sharp | Verdict |
+|---|---|---|---|---|
+| synthetic-vision, "Glass cockpit" | PICTURE | 7.69 | 100 / 100 | **Lead's pick.** The only one that is wanted as a thumbnail, and the only calm screen people want to own. It is the cockpit family the owner picked at the start |
+| grand-tourer, "Sports car" | ROAD | 7.65 | 100 / 100 | **Shown beside it.** Best for many alerts: every row grows out of its own spot on the road, all numbers large. Calm screen says less |
+| halo, "Ring of light" | PICTURE | 7.24 | 100 / 100 | Shown as a third. Cleanest finish, but the round scope everybody expects |
+| open, "Road sign" | PICTURE | 6.66 | 100 / 99 | Shown as a fourth. Most trustworthy for a store, too flat to impress |
+| headlights | ROAD | 6.63 | 99 / 100 | Out. The painted grass and asphalt drift toward the dated look the owner complained about |
+| runway-lights | ROAD | 6.51 | 100 / 100 | Out. A measured strip leaves no room for the big road that made Runway likeable |
+
+The scores are from before the repair. The best four were then repaired, attacked by a last critic (6.8, 6.8, 6.6, 6.4: strict, before its points were fixed) and polished. The glance test does not separate the looks any more, all are read; so beauty, crowding and trust decided.
+
+| # | Choice | Alternatives | Decision | Why |
+|---|---|---|---|---|
+| 2d.8 | How to show the result to the owner | Still pictures; a video; both favourites playing the same invented drive side by side | **Playing side by side**, plus stills by button | A driving screen is about change: a new alert, a new leader, numbers that move. Stills hide that |
+| 2d.9 | What the lead recommends | Glass cockpit; Sports car; a mix | **Glass cockpit** [W] | It wins the first second and the 95% of the time when nothing happens. The Sports car reads better with five or more alerts, but both pass the glance test |
+| 2d.10 | *Turn on* in the "Bluetooth is off" strip | Leave it out; add it | **Out until the owner says yes** | The app has no such action today. It would be a change of behavior |
 
 Nothing of Phase 3 starts before the owner says yes to the new driving screen.
 

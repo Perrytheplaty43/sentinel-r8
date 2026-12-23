@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>HALO: an alert wakes up</title>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wdth,wght@6..144,25..151,1..1000&display=block" rel="stylesheet"></head><body>
+<section data-frame="wake" data-size="412x915"><div class="hud"></div></section>
+<script src="../../../kit/icons.js"></script><script src="../../scenes.js"></script><script src="theme.js"></script><script src="hud.js"></script><script src="crystal.js"></script><script src="forms.js"></script>
+<script>
+  // frames.mjs --wake: from calm to one alert ahead, stopped at any millisecond. ?live = plays when clicked
+  const night = new URLSearchParams(location.search).has('night'); const S = id => SCENES.find(s => s.id === id), el = document.querySelector('.hud'), o = { w: 412, h: 915, key: 'w', night };
+  const start = () => { HUD.forget('w'); el.lead = null; HUD.draw(el, { ...S('calm-p'), mph: 47 }, { ...o, now: 0 }); HUD.draw(el, S('five-p'), { ...o, now: 1, motion: true }); };
+  window.wake = async ms => { await HUD.ready(); start(); document.getAnimations().forEach(a => { a.pause(); a.currentTime = Math.min(ms, a.effect.getTiming().duration - .01); }); };
+  HUD.ready().then(start); addEventListener('click', start);
+</script><script src="../../../kit/kit.js"></script></body></html>

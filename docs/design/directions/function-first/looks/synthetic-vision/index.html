@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Synthetic Vision: all scenes</title>
+<link href="type.css" rel="stylesheet">
+</head><body>
+<!-- One engine (hud.js) draws every frame out of fn/scenes.js on the land of land.js. Nothing here is drawn by hand. -->
+<script src="../../../kit/icons.js"></script><script src="../../scenes.js"></script>
+<script src="land.js"></script><script src="theme.js"></script><script src="hud.js"></script><script src="forms.js"></script>
+<script>
+  const only = new URLSearchParams(location.search).get('only')?.split(',');
+  for (const s of SCENES) if (!only || only.includes(s.id)) document.write(`<section data-frame="${s.id}" data-size="${s.size}" data-label="${s.label}"${s.parked ? ' data-parked' : ''}${s.night ? ' style="--kit-sb:#a38763;--kit-nav:#6b563b"' : ''}><div class="hud"></div></section>`);
+  const all = () => { for (const s of SCENES) { const el = document.querySelector(`[data-frame="${s.id}"] > .hud`); if (!el) continue; const [w, h] = s.size.split('x').map(Number); HUD.forget(s.id); HUD.draw(el, s, { w, h, key: s.id }); } };
+  // the pictures of the land must be there before anybody takes a screenshot
+  const fonts = document.fonts.ready, drawn = HUD.ready().then(all).then(() => Promise.all([...document.querySelectorAll('svg image')].map(i => i.decode?.().catch(() => {}) ?? new Promise(r => { i.addEventListener('load', r); setTimeout(r, 1500); })))).then(() => new Promise(r => setTimeout(r, 300)));
+  Object.defineProperty(document.fonts, 'ready', { get: () => drawn.then(() => fonts) });
+</script>
+<script src="../../../kit/kit.js"></script></body></html>

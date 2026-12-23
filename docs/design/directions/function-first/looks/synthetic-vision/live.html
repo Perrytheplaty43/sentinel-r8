@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synthetic Vision, live</title>
+<link rel="stylesheet" href="type.css">
+<style>html,body{margin:0;background:#10161a}body{display:grid;place-items:center;min-height:100vh}.live{width:412px;height:915px;overflow:hidden;background:#051a1f;border-radius:28px;position:relative}.asleep{position:absolute;inset:0;pointer-events:none}</style>
+</head>
+<body>
+<div class="live" id="live"></div>
+<script src="../../../kit/icons.js"></script>
+<script src="../../sim.js"></script>
+<script src="land.js"></script>
+<script src="theme.js"></script>
+<script src="hud.js"></script>
+<script src="forms.js"></script>
+<script>
+/* One frame that plays SIM(t) once a second. window.at(t) jumps to second t: the memory (order, leader, seats) is replayed from the
+ * start, so a jump shows exactly what a driver would have seen at t. ?still = no clock. ?t=20 = start there. ?night = night tones. ?parked = begin with the Start dial.
+ * Tap: the Mute key mutes its target, a row mutes itself or takes that back, Mute all silences everything and back, Stop shows the Start dial, Start wakes the land. */
+const el = document.getElementById('live'), q = new URLSearchParams(location.search), KEY = 'live', LOOP = 54, muted = new Set();
+const PARKED = { parked: true, listening: false, mph: 0, text: 'Bluetooth, Wi-Fi and GPS are on', alerts: [] };
+let now = -1, last = null, soundOff = false, parked = q.has('parked');
+const scene = t => { const s = SIM(t % LOOP); return { ...s, soundOff, alerts: s.alerts.map(a => muted.has(a.id) ? { ...a, muted: '5 min' } : a) }; };
+const paint = (t, motion) => last = HUD.draw(el, parked ? PARKED : scene(t), { w: 412, h: 915, key: KEY, now: t, motion, night: q.has('night') });
+window.at = t => { now = Math.floor(t); HUD.forget(KEY); for (let i = now - now % LOOP; i < now; i++) HUD.step(scene(i), KEY, i); return paint(now, false); };
+/* Start: listening begins with the tap. The dark picture stays on top for a moment: light runs once round the rim of the dial (450 ms) while the dark is wiped away from the horizon down to the driver (150 to 750 ms) */
+const start = () => {
+  const veil = document.createElement('div'); veil.className = 'asleep'; veil.innerHTML = el.innerHTML.replace(/(id="|url\(#|href="#)/g, '$1asleep-');
+  parked = false; HUD.forget(KEY); now = 0; paint(0, false); el.append(veil);
+  const rim = veil.querySelector('[data-start]'); rim.animate([{ opacity: 1, strokeDashoffset: .22 }, { opacity: 1, strokeDashoffset: -.78, offset: .9 }, { opacity: 0, strokeDashoffset: -.86 }], { duration: 500, easing: 'cubic-bezier(.4,.1,.4,1)' });
+  [...veil.querySelectorAll('text')].filter(t => !t.closest('[data-touch]:not([data-touch^=Start])')).forEach(t => t.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'both' }));   // old and new words never cross
+  const wipe = y => { const m = `linear-gradient(transparent ${y}%, #000 ${y + 26}%)`; return { maskImage: m }; }, steps = Array.from({ length: 25 }, (_, i) => wipe(-12 + 114 * (i / 24) ** 1.6));
+  veil.animate(steps, { duration: 600, delay: 150, fill: 'both' }).finished.then(() => veil.remove(), () => {});
+};
+window.start = ms => { parked = true; HUD.forget(KEY); paint(0, false); start(); el.getAnimations({ subtree: true }).forEach(a => { a.pause(); a.currentTime = ms; }); };
+el.addEventListener('pointerdown', () => HUD.finger(KEY, true));             // the mute key keeps its target while a finger is down
+addEventListener('pointerup', e => {
+  HUD.finger(KEY, false); const hit = document.elementFromPoint(e.clientX, e.clientY), name = hit?.closest('[data-touch]')?.dataset.touch ?? '', id = hit?.closest('[data-row]')?.dataset.row ?? (name.startsWith('Mute ') && name !== 'Mute all' ? last.target : null);
+  if (parked) { if (name === 'Start listening') start(); return; }
+  if (name === 'Stop') { parked = true; soundOff = false; muted.clear(); HUD.forget(KEY); return paint(0, false); }
+  if (name === 'Mute all' || name.startsWith('All muted')) soundOff = !soundOff; else if (id) muted.has(id) ? muted.delete(id) : muted.add(id); else return;
+  paint(now, true);
+});
+HUD.ready().then(() => {
+  window.at(+(q.get('t') ?? 0));
+  if (!q.has('still')) setInterval(() => { if (parked) return; now++; if (now % LOOP === 0) { HUD.forget(KEY); muted.clear(); } paint(now, true); }, 1000);
+  document.body.dataset.ready = 1;
+  // wake(ms, t = 8): the moment an alert wakes, stopped ms after it came
+  window.wake = (ms, t = 8) => { window.at(t - 1); paint(now = t, true); el.getAnimations({ subtree: true }).forEach(a => { a.pause(); a.currentTime = Math.min(ms, a.effect.getComputedTiming().endTime - .1); }); };
+});
+</script>
+</body>
+</html>

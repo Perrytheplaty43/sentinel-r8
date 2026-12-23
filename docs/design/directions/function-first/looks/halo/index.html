@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>HALO: all scenes</title>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wdth,wght@6..144,25..151,1..1000&display=block" rel="stylesheet">
+</head><body>
+<!-- One engine (hud.js) draws every frame out of fn/scenes.js, with every tone and size from theme.js. Nothing here is drawn by hand. -->
+<script src="../../../kit/icons.js"></script><script src="../../scenes.js"></script>
+<script src="theme.js"></script><script src="hud.js"></script><script src="crystal.js"></script><script src="forms.js"></script>
+<script>
+  for (const s of SCENES) document.write(`<section data-frame="${s.id}" data-size="${s.size}" data-label="${s.label}"${s.parked ? ' data-parked' : ''}${s.night ? ' style="--kit-sb:#a98a68;--kit-nav:#6b5036"' : ''}><div class="hud"></div></section>`);
+  const all = () => { for (const s of SCENES) { const [w, h] = s.size.split('x').map(Number); HUD.forget(s.id); HUD.draw(document.querySelector(`[data-frame="${s.id}"] > .hud`), s, { w, h, key: s.id }); } };
+  HUD.ready().then(all);
+</script>
+<script src="../../../kit/kit.js"></script></body></html>

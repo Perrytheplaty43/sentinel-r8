@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Road: live</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,400..800&display=block" rel="stylesheet"></head><body>
+<!-- fn/sim.js through the same engine, once a second. at(t) jumps to second t; ?still stands still, ?t=12 starts there. The Mute key and Undo work. -->
+<section data-frame="live" data-size="412x915" data-label="Live"><div class="hud"></div></section>
+<script src="../../../kit/icons.js"></script><script src="../../sim.js"></script><script src="theme.js"></script><script src="hud.js"></script>
+<script>
+  const el = document.querySelector('.hud'), Q = new URLSearchParams(location.search), LOOP = 54, muted = new Set(); let now = +(Q.get('t') ?? 0), tick = 0;
+  const clock = () => now + Math.min(.99, (performance.now() - tick) / 1000); // the scene moves once a second, a thumb is quicker
+  const opt = (t, slide) => ({ w: 412, h: 915, key: 'live', now: t, slide });
+  // The app's part: it knows which alerts are muted.
+  const scene = t => { const s = SIM(t); s.alerts = s.alerts.map(a => muted.has(a.id) ? { ...a, muted: '5 min' } : a); if (muted.has(s.leader)) s.leader = s.alerts.find(a => !a.muted && !a.passed)?.id; return s; };
+  const paint = (t = now, slide = true) => HUD.draw(el, scene(t), opt(t, slide));
+  // Jump: second by second from the start of the loop, so that order, leader and seats are the ones a driver would have seen.
+  window.at = t => { now = ((Math.floor(t) % LOOP) + LOOP) % LOOP; tick = performance.now(); HUD.reset('live'); for (let k = 0; k < now; k++) HUD.track(scene(k), opt(k)); return paint(now, false).order.join(' '); };
+  const act = r => { if (r?.mute) muted.add(r.mute); if (r?.undo) muted.delete(r.undo); paint(); };
+  el.addEventListener('pointerdown', e => { if (e.target.dataset.touch === 'Mute') HUD.press('live', clock()); });
+  addEventListener('pointerup', e => { if (e.target.dataset?.touch === 'Mute') act(HUD.release('live', clock())); });
+  el.addEventListener('click', e => { const row = e.target.closest('[data-row]')?.dataset.row; if (muted.has(row)) act({ undo: row }); }); // a muted row is one large Undo
+  at(now); document.fonts.load("600 20px 'Roboto Flex'").then(() => { HUD.forget(); at(now); });
+  if (!Q.has('still')) setInterval(() => { now++; tick = performance.now(); if (now % LOOP === 0) { now = 0; HUD.reset('live'); muted.clear(); } paint(); }, 1000);
+</script>
+<script src="../../../kit/kit.js"></script></body></html>

@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Skeleton PICTURE: moments of the live scene</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,100..1000&display=block" rel="stylesheet">
+</head><body>
+<!-- The live scene stopped at 20 moments, side by side. Each frame replays the drive from second 0, so order, leader and seats are what a driver would see. -->
+<script src="../../../kit/icons.js"></script><script src="../../scenes.js"></script><script src="../../sim.js"></script>
+<script src="theme.js"></script><script src="hud.js"></script><script src="forms.js"></script>
+<script>
+  const MOMENTS = [0, 4, 8, 12, 15, 17, 18, 19, 20, 21, 23, 25, 27, 28, 30, 31, 36, 39, 49, 50];
+  for (const t of MOMENTS) document.write(`<section data-frame="t${String(t).padStart(2, '0')}" data-size="412x915" data-label="${t} s"><div class="hud"></div></section>`);
+  HUD.ready().then(() => { for (const t of MOMENTS) { const key = 't' + String(t).padStart(2, '0'), el = document.querySelector(`[data-frame="${key}"] > .hud`); HUD.forget(key); for (let i = 0; i <= t; i++) HUD.draw(el, SIM(i), { w: 412, h: 915, key, now: i }); } });
+</script>
+<script src="../../../kit/kit.js"></script></body></html>
