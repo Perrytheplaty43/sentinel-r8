@@ -1,0 +1,8 @@
+**One line.** The line is your road: one flat lane, wide at the car and narrow at six miles, with a white bar for every second you drive. An alert leaves it at its true place in one flat shape and opens into its row.
+**What takes the screen:** calm belongs to the speed, 264 px high, standing on the foot of the road. When an alert comes, the speed goes to the car and the alert takes that place; its plate grows as it gets nearer (200 px at 1,000 ft, 430 px at 410 ft).
+**Reading it:** a dot is the likeliest place, on the road, left or right of it. A shape starts as thick as the alert is unsure (225 to 900 ft, or 80 ft either way). Feet have a plate, miles only a 2 px line, a silent one is hollow. Either side: the row stands on both sides of a round clearing of 100 ft.
+**The bars:** what is white between you and the orange is free road in seconds. They come from the speed, so faster stretches them up the road. The tenth is named.
+**From Sports car:** one straight scale with aligned labels, alert and place in one piece, solid signal color with black figures, the ten-second lane, every number large.
+**Tones (6):** black #000000, road and plates #2a2c30, scale #7f8286, second words #b9bcc0, white #f4f4f2, signal #ff6b1c. No gradient. **Font:** Google Sans Flex 500 and 600; the larger a figure, the narrower its cut (82, 75, 62.5), so it stands taller in the same column.
+**Six alerts:** same rules, radius 8 instead of 26, ribbons nest like tracks (jam-p). Harder scenes: `test.html`, `out-test/`.
+**Thrown out:** the disc, the floating necks, pictograms in small rows, *+2 muted* on its own, the lower scale when nothing is behind, all filled pictograms.

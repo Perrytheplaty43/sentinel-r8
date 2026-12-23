@@ -173,6 +173,21 @@ The judges' scores are from before the repair; the glance test of the first four
 | 2d.12 | How to work | Finish one version; six rough versions, three screens each, shown early | **Six rough versions** | Two rounds were spent polishing things the owner then rejected at first sight |
 | 2d.13 | Limits for every version | Free hand; counted limits | **Counted limits** (`directions/sleek/SLEEK.md`, `lint.mjs`): no background art, glow, shadow or gradient, at most 8 tones, 6 text sizes, one signal color | They remove exactly what he named |
 
+**First look at six sleek versions (2026-12-23, 2:45 AM).** Drawn, attacked by a critic for anything dated or untrue, reworked, compared by three judges, then sorted by the design lead. Folder: `directions/sleek/<version>/`.
+
+| Version | Sleek (3 judges) | Risk of looking dated | Shown? | Why |
+|---|---|---|---|---|
+| One line | 8.5, 8.7, 8.6 | 1.5 | **Yes, the lead's favorite** | The alert grows out of its place on the road as one shape. But it has the skeleton of Sports car, not of Glass cockpit |
+| Fine line | 8.5, 7.6, 7.8 | 2.0 to 2.5 | **Yes** | Glass cockpit without everything he disliked. The thin stick from place to field is weak |
+| Clean plates | 8.0, 7.7, 7.1 | 1.5 to 2.5 | **Yes** | The best screen of all for one alert: the road fills up to it. Five alerts fall back to a table |
+| Day and night | 7.5, 6.3, 6.3 | 1.8 to 2.5 | **As a question:** white by day? | The best answer to sun, but no road and no car feeling |
+| Black road | 5.5, 6.4, 6.7 | 4.5 to 5.5 | No | The drawn car looks like a train and brings the old game back |
+| Color block | 7.0, 5.3, 5.6 | 2.4 to 3.0 | No | Orange covers everything beyond the alert, so it says danger where there is none |
+
+| # | Choice | Alternatives | Decision | Why |
+|---|---|---|---|---|
+| 2d.14 | Next step while the owner looks | Wait; polish One line; mix the two best | **Three mixes of Fine line's round picture and One line's flowing shape** | All three judges asked for it on their own, and it is what he asked for: Glass cockpit with parts of Sports car |
+
 Nothing of Phase 3 starts before the owner says yes to the new driving screen.
 
 ## Open: nothing below has been decided

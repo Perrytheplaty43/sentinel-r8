@@ -1,0 +1,8 @@
+**Idea.** Three blocks on one scale: white is you, orange is the alert, black is the room between. The orange field comes in from the side the thing is on (from above when it is ahead, from below behind, from left and right beside you) and its straight edge stands at the distance. More orange is nearer.
+**The road.** The white bars on the speed are your next ten seconds, two seconds each. The logarithmic scale makes the far ones thin by itself, as a real road does. Bars still below the orange are the time left: one-p has two, the words say *in 4 s*. At rest the bars and the speed are the whole picture.
+**Reading it.** Height alone is distance, sideways alone is bearing. Exact place: one crisp bar, as wide as the doubt in its bearing. Rough: a grey area. Estimate that leads: orange begins at the smallest value, a black line stands at the largest, the span is written between them.
+**From Sports car.** The ten-second lane, one straight scale with aligned labels, the alert in one piece with its place, large numbers in every row, solid color with black figures, keys as one cut group with Stop apart.
+**Tones (5).** Black, white, #a3a3a3, #1f1f1f (keys), hot #ff6420. **Font.** Geist 400 and 600; giant, 76, 40, 36, 32, 20.
+**Straight is the road, round is what you press.** No other shape language.
+**Thrown out.** The dome, half rings, light orange, triangles, spine, arrows, third camera sign. A white box with *10 s* in it was tried: it read as "10 s away". A white tile round the speed was tried: it looks like a US speed limit sign.
+**Other scenes.** `check.html` draws eight more with the same function, also a leader behind, beside, and without any distance; picture in `out/more.png`.
