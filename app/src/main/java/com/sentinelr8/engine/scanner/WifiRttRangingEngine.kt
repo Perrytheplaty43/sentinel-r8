@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.scanner
 
+import com.sentinelr8.engine.diagnostics.DriveProbe
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -61,6 +62,8 @@ class WifiRttRangingEngine(
     private var nextAttemptElapsedMs = 0L
     /** Target BSSIDs of the last request; a new set resets the backoff. Loop thread only. */
     private var lastTargetKey: Set<String> = emptySet()
+    /** Level of the strongest router in the newest attempt (ranging loop thread only). */
+    private var lastAttemptBestLevel = Int.MIN_VALUE
 
     fun hasRequiredPermissions(): Boolean {
         val fineLocation = ContextCompat.checkSelfPermission(
@@ -126,8 +129,22 @@ class WifiRttRangingEngine(
                                         nextAttemptElapsedMs = 0L
                                     }
                                 }
+                                val best = targets[0].level
+                                if (DriveProbe.enabled) {
+                                    // Experimental, development build only: a router that did not answer
+                                    // while faint gets another try as soon as it is clearly stronger,
+                                    // instead of waiting out a backoff of up to 16 s.
+                                    synchronized(requestLock) {
+                                        if (nextAttemptElapsedMs != 0L && best >= lastAttemptBestLevel + BACKOFF_RESET_GAIN_DB) {
+                                            consecutiveFailures = 0
+                                            nextAttemptElapsedMs = 0L
+                                        }
+                                    }
+                                }
                                 val requestId = claimRequestSlot(nowElapsedMs)
                                 if (requestId != null) {
+                                    lastAttemptBestLevel = best
+                                    DriveProbe.onAlertRequest(targets)
                                     requestRanging(manager, targets, requestId, onVelocity)
                                 }
                             }
@@ -274,12 +291,13 @@ class WifiRttRangingEngine(
                 callbackExecutor,
                 object : RangingResultCallback() {
                     override fun onRangingFailure(code: Int) {
+                        DriveProbe.onAlertRangingFailure(code)
                         Log.d(TAG, "Wi-Fi RTT ranging failed (code=$code)")
                         finishRequest(requestId, success = false)
                     }
 
                     override fun onRangingResults(results: List<RangingResult>) {
-                        com.sentinelr8.engine.diagnostics.DriveProbe.onAlertRanging(results)
+                        DriveProbe.onAlertRanging(results)
                         var anySuccess = false
                         try {
                             anySuccess = handleRangingResults(results, onVelocity)
@@ -361,6 +379,8 @@ class WifiRttRangingEngine(
     companion object {
         private const val TAG = "WifiRttRangingEngine"
         private const val RANGING_INTERVAL_MS = 2_000L
+        /** Development build only: this much stronger than at the last attempt ends a backoff early. */
+        private const val BACKOFF_RESET_GAIN_DB = 4
         private const val MAX_TARGETS_PER_REQUEST = 4
         private const val MAX_VALID_DISTANCE_MM = 500_000
         private const val MAX_DISTANCE_STDDEV_MM = 8_000

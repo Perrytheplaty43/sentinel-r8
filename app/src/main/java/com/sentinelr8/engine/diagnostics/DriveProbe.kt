@@ -24,6 +24,7 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import com.sentinelr8.BuildConfig
+import com.sentinelr8.domain.model.DetectedThreat
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileWriter
@@ -59,10 +60,10 @@ object DriveProbe {
 
     /** Starts recording if this build has the recorder switched on. Safe to call repeatedly. */
     @Synchronized
-    fun start(context: Context, alertBusy: () -> Boolean) {
+    fun start(context: Context, alertBusy: () -> Boolean, shown: () -> List<DetectedThreat> = { emptyList() }) {
         if (!enabled || session != null) return
         session = try {
-            Session(context.applicationContext, alertBusy).also { it.start() }
+            Session(context.applicationContext, alertBusy, shown).also { it.start() }
         } catch (t: Throwable) {
             Log.w(TAG, "recorder did not start", t)
             null
@@ -82,6 +83,17 @@ object DriveProbe {
         try { s.alertResults(results) } catch (_: Throwable) { }
     }
 
+    /** Every attempt of the alert ranging engine, answered or not: which routers, how strong. */
+    fun onAlertRequest(targets: List<ScanResult>) {
+        val s = session ?: return
+        try { s.alertRequest(targets) } catch (_: Throwable) { }
+    }
+
+    fun onAlertRangingFailure(code: Int) {
+        val s = session ?: return
+        try { s.alertFailure(code) } catch (_: Throwable) { }
+    }
+
     // One ranging window opens every CYCLE_MS. In its first SEARCH_MS a router that has just come
     // into range is picked; it is then followed until it stops answering or FOLLOW_MAX_MS is over.
     private const val CYCLE_MS = 60_000L
@@ -94,7 +106,11 @@ object DriveProbe {
     private const val SENSOR_PERIOD_US = 50_000 // 20 readings a second
     private const val MIN_FREE_BYTES = 400L * 1024 * 1024
 
-    private class Session(private val ctx: Context, private val alertBusy: () -> Boolean) {
+    private class Session(
+        private val ctx: Context,
+        private val alertBusy: () -> Boolean,
+        private val shown: () -> List<DetectedThreat>
+    ) {
         private val lock = Any()
         private var writer: BufferedWriter? = null
         private var file: File? = null
@@ -143,6 +159,7 @@ object DriveProbe {
             handler.post { safe("wifi") { startWifi() } }
             handler.post { safe("sensors") { startSensors() } }
             handler.post(clockTick)
+            handler.postDelayed(shownTick, 1_000L)
             handler.postDelayed(rangingTick, 3_000L)
         }
 
@@ -201,6 +218,29 @@ object DriveProbe {
                     }
                 }
                 handler.postDelayed(this, 2_000L)
+            }
+        }
+
+        // ---- What the app shows for each radio alert, once a second, to grade it later ----
+        private val shownTick = object : Runnable {
+            override fun run() {
+                if (!running) return
+                safe("shown") {
+                    val list = shown()
+                    var n = 0
+                    for (t in list) {
+                        if (n++ >= 12) break
+                        fun clean(x: Any?) = x?.toString()?.replace(',', ';')?.replace('\n', ' ') ?: ""
+                        line(
+                            "HUD",
+                            "${clean(t.id)},${t.source},${clean(t.macOrId)},${clean(t.ruleId)},${t.category},${t.confidence}," +
+                                "${t.rawRssi},${String.format(Locale.US, "%.1f", t.smoothedRssi)},${t.trend}," +
+                                "${t.distanceMeters ?: ""},${t.bearingDegrees ?: ""},${t.silentForMs},${t.passed},${t.hudOnly}," +
+                                "${t.isLockedOut},${t.isMuted},${clean(t.direction)},${clean(t.distanceEstimate)}"
+                        )
+                    }
+                }
+                handler.postDelayed(this, 1_000L)
             }
         }
 
@@ -393,6 +433,20 @@ object DriveProbe {
                 }
             })
             return true
+        }
+
+        fun alertRequest(targets: List<ScanResult>) {
+            if (!running) return
+            val sb = StringBuilder()
+            for (sr in targets) {
+                if (sb.isNotEmpty()) sb.append(' ')
+                sb.append(sr.BSSID).append('/').append(sr.level).append('/').append(sr.frequency)
+            }
+            line("EREQ", "${targets.size},$sb")
+        }
+
+        fun alertFailure(code: Int) {
+            if (running) line("EFAIL", code.toString())
         }
 
         /** What the alert ranging engine measured, written as its own kind of line. */

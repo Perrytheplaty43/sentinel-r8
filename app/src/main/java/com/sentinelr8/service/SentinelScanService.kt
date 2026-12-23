@@ -1413,7 +1413,11 @@ class SentinelScanService : Service() {
         // whenever an alert's own Wi-Fi tracks are active, so alerts behave as without it.
         if (com.sentinelr8.engine.diagnostics.DriveProbe.enabled) {
             if (scanningStarted) {
-                com.sentinelr8.engine.diagnostics.DriveProbe.start(this) { SentinelServiceController.fusionEngine.activeWifiTrackMemberMacs().isNotEmpty() }
+                com.sentinelr8.engine.diagnostics.DriveProbe.start(
+                    this,
+                    alertBusy = { SentinelServiceController.fusionEngine.activeWifiTrackMemberMacs().isNotEmpty() },
+                    shown = { SentinelServiceController.hudState.value.activeThreats }
+                )
             } else {
                 com.sentinelr8.engine.diagnostics.DriveProbe.stop()
             }
