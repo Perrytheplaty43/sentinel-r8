@@ -28,6 +28,24 @@ These shaped the fate of many ideas, so they are stated once here.
 | More than half of routers announce their own transmit power | 59% of Wi-Fi passes |
 | Signals from ahead are not louder than signals from behind | difference under 1.5 dB at every distance, 146 passes |
 | Android gives the microphone only after the user taps something | a scan started by the car's Bluetooth alone cannot listen |
+| Seconds-to-pass cannot be read from how fast a signal grows | within 35% of the truth in 27% of cases; guessing scores 36% |
+
+**What the tests add up to.** Every idea that tries to get more out of signal *strength* fails on
+the same two facts: 4 to 6 dB of fading, and one look per router every 3.3 s. The direction
+feature already sits at the edge of what strength can tell. The one measurement the phone can make
+that fading does not disturb is *time* (idea 9).
+
+## The recording that settles idea 9
+
+`tools/rfprobe/` is a small separate app (its own package, so it installs beside the main builds
+and replaces nothing). With one tap it records GPS, Wi-Fi scans with every beacon field, ranging
+to the routers just heard, Bluetooth at full rate, motion sensors and raw satellite measurements
+into one file in its own folder on the phone. Nothing leaves the phone. Ordinary house routers
+grade the ranging without any labelling: they do not move, so their true closing speed at every
+moment follows from the car's own GPS track. The same file also supplies the motion-sensor and
+beacon-field data that ideas 19 and 25 are waiting for.
+
+Build: `./gradlew -p tools/rfprobe :app:assembleDebug`
 
 ## Ideas
 
@@ -60,8 +78,10 @@ These shaped the fate of many ideas, so they are stated once here.
 ### 5. Countdown to passing ("looming")
 - **What:** The rate at which a signal grows gives the time until the closest point directly, without knowing the distance or the transmitter's strength. The app would show "you pass it in 9 seconds".
 - **From:** Aviation collision warning, which alerts on time to closest approach, and the way eyes judge an approaching object.
-- **Fate:** Not tested yet for Bluetooth. Killed by the numbers for Wi-Fi: it needs three or more looks, and 96% of moving Wi-Fi passes have fewer.
-- **Bring back:** Bluetooth test on the existing logs (planned). For Wi-Fi it needs more looks per pass (see idea 9).
+- **Fate:** Killed by a test for Bluetooth. Killed by the numbers for Wi-Fi: it needs three or more looks, and 96% of moving Wi-Fi passes have fewer.
+- **Why:** Success was defined beforehand as "within 35% of the true time in at least half the cases, and clearly better than guessing". Tuned on 25 passes of one drive, graded on 56 passes of other drives (170 moments with 3 s or more to go). The signal was growing measurably in only 22% of moments. When it was, the estimate was within 35% of the truth 27% of the time. Always guessing the typical 8 seconds scored 36%. The app's present method (distance from level, divided by speed) scored 1%.
+- **Caveat:** The logs keep one Bluetooth reading a second and the app sees up to eight. Fading stays similar for about half a second, so the real gain from the extra readings is small.
+- **Bring back:** A measurement that fading does not disturb (idea 9). With true ranges, time to pass is range divided by closing speed.
 
 ### 6. Parked or moving, and which way
 - **What:** Says whether the source is standing still, coming towards the car, or travelling the same way. A stationary source's signal depends only on where the car is; a moving one changes even when the car does not.
@@ -72,8 +92,8 @@ These shaped the fate of many ideas, so they are stated once here.
 ### 7. Hearing range ("can I trust the quiet?")
 - **What:** Uses the ordinary routers passed in the last minute to measure how far the phone can hear right now, and shows it as a distance and as seconds of warning at the current speed. It also shows at once when the phone has gone deaf.
 - **From:** Wildlife surveys, which estimate how many animals were missed from the distances at which the others were noticed; and the "fog of war" in strategy games.
-- **Fate:** Not tested yet (planned).
-- **Bring back:** Not applicable yet.
+- **Fate:** Set aside, not tested. With one look per router there is no "first heard" and "closest point" to compare, so the distance at which a router was first heard cannot be measured on a road driven once. It would work only on roads driven before, where router positions are already known.
+- **Bring back:** A stored map of fixed routers built over weeks of drives, or more looks per pass.
 
 ### 8. Range from one look, calibrated on the surroundings
 - **What:** Routers that announce their transmit power are "standard candles". The app would learn from the ordinary ones nearby how fast signals fade on this road today, and use that to turn a single faint look into a tighter distance.
@@ -92,8 +112,8 @@ These shaped the fate of many ideas, so they are stated once here.
 ### 10. Something is stopped where nothing usually is
 - **What:** Compares what the phone hears on a road with what it heard on earlier drives there, and flags a new stationary source close to the road.
 - **From:** Astronomy's method for finding new stars: subtract last month's picture from tonight's.
-- **Fate:** Not tested yet (planned). The risk is a flood of false alarms from parked cars and people's phones.
-- **Bring back:** Not applicable yet.
+- **Fate:** Killed by the numbers. "Stopped" has to be established before the car passes, and that needs several looks; Wi-Fi gives one look on 80% of passes, so a parked source cannot be told from one driving by. Bluetooth gives more looks, but every phone and watch in every passing car is "new here".
+- **Bring back:** True range and closing speed for each source (idea 9), which would show at once that a source is not moving.
 
 ### 11. The scene as a cloud that sharpens
 - **What:** Draws each source as a cloud of likely positions on the driving screen. Every new look, the car's own movement and the shape of the road shrink the cloud.
