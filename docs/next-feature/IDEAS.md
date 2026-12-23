@@ -29,6 +29,12 @@ These shaped the fate of many ideas, so they are stated once here.
 | Signals from ahead are not louder than signals from behind | difference under 1.5 dB at every distance, 146 passes |
 | Android gives the microphone only after the user taps something | a scan started by the car's Bluetooth alone cannot listen |
 | Seconds-to-pass cannot be read from how fast a signal grows | within 35% of the truth in 27% of cases; guessing scores 36% |
+| The phone can time the automatic reply of ordinary routers that do nothing to help | none of 48 routers in reach supported ranging; 28 of 47 answered anyway |
+| Standing still, one router gives about 3 distance readings a second, 2 m apart | 3.1 a second with scans paused, 1.6 a second with scans running flat out; spread 2.0 m on a strong router, 3.6 m median over 28 routers |
+| Ranging takes radio time from scanning | scan results arrive every 7.8 s instead of 3.3 s while ranging runs without pause |
+| A router heard weaker than about -84 dBm does not answer | 0 answers in 70 tries below -84 dBm; 23% at -84 to -80; 73% at -72 to -66; 80% above -60 |
+| The raw reading is the true distance plus a fixed reply delay that depends on the router's maker and band | 2,800 to 3,300 m; routers of one maker and band sit within about 7 m of each other |
+| About two in three signature meetings had a Wi-Fi look strong enough to be ranged | 31 of 46 meetings in 480 km (6.5 per 100 km); 23 of them while moving |
 
 **What the tests add up to.** Every idea that tries to get more out of signal *strength* fails on
 the same two facts: 4 to 6 dB of fading, and one look per router every 3.3 s. The direction
@@ -46,6 +52,15 @@ moment follows from the car's own GPS track. The same file also supplies the mot
 beacon-field data that ideas 19 and 25 are waiting for.
 
 Build: `./gradlew -p tools/rfprobe :app:assembleDebug`
+
+The same recorder also exists inside the lab app as `engine/diagnostics/DriveProbe.kt`, so the
+owner can drive with the normal app and record at the same time. It is compiled in but does
+nothing unless the build is made with `-PdriveProbe=true`. Inside the app it is deliberately
+quieter than the standalone recorder: it requests no scan of its own, starts no Bluetooth scan,
+does not turn GPS on by itself, ranges ordinary routers for one short window a minute (find one
+that has just come into range, follow it until it stops answering, at most 20 s), and stays off
+the air while an alert's own Wi-Fi tracks are active. Its file is written to `files/probe/` in
+the app's own folder on the phone.
 
 ## Ideas
 
@@ -104,9 +119,12 @@ Build: `./gradlew -p tools/rfprobe :app:assembleDebug`
 ### 9. Echo ranging: true distance by timing radio replies
 - **What:** The phone sends a short frame to a router it has just heard and times the automatic acknowledgement. That gives real distance several times a second, and from it closing speed, time to pass, and parked or moving.
 - **From:** Aircraft distance-measuring equipment. The app already uses this in a small way for closing speed.
-- **Fate:** Not tested yet. It is the only known way to get more than one look at a Wi-Fi source every 3.3 s.
-- **Why open:** Published work on stock Android phones reports about 4 measurements a second and a few metres of noise, with a large constant offset per router model. Nobody reports the greatest distance at which it still works from a moving car; one study used only strong signals (above -60 dBm).
-- **Bring back:** A recording that ranges ordinary house routers while driving. Their true closing speed is known from GPS, so it needs no labelling.
+- **Fate:** Finalist, half proven. It passed the test standing still at home on the Pixel 10a; the test from a moving car is the drive recording described above.
+- **Measured standing still:** ordinary routers that support nothing special answer; about 3 readings a second on one router with 2 m between readings (1.6 a second while scanning runs flat out); no answer from routers heard weaker than about -84 dBm; the raw reading carries a fixed reply delay of 2,800 to 3,300 m that is the same to within about 7 m for routers of one maker and band. Following two routers at once more than halved the rate per router, so the design follows one.
+- **What it would give the driver:** (a) parked, oncoming or travelling the same way, and the other vehicle's speed, from how fast the distance changes compared with the car's own speed. This needs only differences between readings, so the reply delay drops out. (b) True distance and seconds to reach it, which needs the reply delay of that router model, learned from ordinary routers of the same maker passed earlier.
+- **Limits already known:** Bluetooth-only sources cannot be ranged. Single faint looks cannot be ranged (about one meeting in three). A source travelling the same way shows its distance and whether the gap is closing, but not whether it is ahead or behind, unless the car changes speed. Ranging takes radio time from scanning.
+- **Still open:** answer rate, noise and closing-speed accuracy from a moving car; whether vehicle routers answer like house routers; how stable the reply delay is from one router to the next of the same model.
+- **Closest existing work found:** research tools that range non-cooperating Wi-Fi devices from a drone or on foot, and a published table of reply delays per router model. No driver app, radar detector or patent found that turns timed distance into parked / oncoming / same way or into seconds to pass.
 - **Google Play:** Not available there as things stand, because ranging was removed from the Play edition.
 
 ### 10. Something is stopped where nothing usually is
@@ -245,3 +263,25 @@ Build: `./gradlew -p tools/rfprobe :app:assembleDebug`
 - **What:** Two vehicles moving together see a steadier signal between them than a moving car sees from a roadside source, which could separate "travelling with you" from "far away and stationary" faster than waiting.
 - **Fate:** Not tested yet. No ground truth for moving sources in the logs.
 - **Bring back:** A recording with a known second vehicle.
+
+### 41. Ranging as a presence check for remembered addresses
+- **What:** A router acknowledges a frame addressed to it whenever it is in range, so the phone could ask for a remembered address several times a second instead of waiting to hear its broadcast once every 3.3 s.
+- **From:** The at-home ranging test, where routers answered between scans.
+- **Fate:** Ruled out by the brief. It would mean transmitting to look for particular vehicles seen before, which goes beyond the one allowed exception to receive-only and comes close to finding a particular vehicle.
+- **Bring back:** Nothing short of a change to the brief's limits.
+
+### 42. Warning reach, measured live
+- **What:** From the true distances at which ordinary routers are being heard right now, work out how far ahead a vehicle router would be heard on this stretch, and show it as seconds of warning at the current speed. It would also say when the car is outrunning its own warning.
+- **From:** Idea 7, which had no way to measure distance; and the rule of never driving faster than your headlights reach.
+- **Fate:** Not tested yet. It needs true distances (idea 9 with learned reply delays) and a way to carry over from house routers behind walls to a vehicle router with a roof antenna.
+- **Bring back:** The drive recording: predict the first-heard distance of half the routers from the other half.
+
+### 43. Hidden or in view
+- **What:** With the true distance known, a signal that is much weaker than that distance explains means something solid is in the way. The alert could say whether the source is in the open or behind a building, a crest or a bend.
+- **From:** Idea 14, which failed because strength alone cannot separate "far" from "blocked". A measured distance removes that confusion.
+- **Fate:** Not tested yet.
+- **Bring back:** The drive recording, checking weak-for-their-distance routers against where they sit.
+
+### 44. Two radios of one box as two readings
+- **What:** A vehicle router usually broadcasts on two bands and under several addresses. Ranging both gives two independent readings of the same distance and a check on each other.
+- **Fate:** Method, not a feature. Costs rate: two targets on different channels more than halved the readings per target in the at-home test.

@@ -9,7 +9,6 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.location.GnssMeasurementsEvent
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -40,11 +39,11 @@ import java.util.concurrent.Executors
  * It is compiled in but does nothing unless the build was made with `-PdriveProbe=true`
  * ([BuildConfig.DRIVE_PROBE]; never in the Play edition). When on, it rides along with a scan
  * session and writes one file per session into `files/probe/` in the app's own folder:
- * GPS, every Wi-Fi scan result the service already receives, motion sensors, raw satellite
- * measurements, and the round-trip time to ordinary routers.
+ * the GPS fixes and Wi-Fi scan results the service already receives, motion sensors, and the
+ * round-trip time to ordinary routers.
  *
  * What it must never do, because the owner drives with this build:
- *  - it requests no Wi-Fi scan and starts no Bluetooth scan of its own;
+ *  - it requests no Wi-Fi scan, starts no Bluetooth scan and does not turn GPS on by itself;
  *  - it ranges for one short window a minute only, because ranging takes radio time from scanning;
  *  - it is silent while an alert's own ranging is active ([alertBusy]);
  *  - every entry point swallows its own failures, so it cannot take the scan service down.
@@ -103,7 +102,6 @@ object DriveProbe {
         private val sensorThread = HandlerThread("drive-probe-sensors").apply { start() }
         private val handler = Handler(work.looper)
         private val rttExecutor = Executors.newSingleThreadExecutor()
-        private val gnssExecutor = Executors.newSingleThreadExecutor()
         @Volatile private var running = false
         private var errors = 0
 
@@ -144,7 +142,6 @@ object DriveProbe {
             handler.post { safe("gps") { startGps() } }
             handler.post { safe("wifi") { startWifi() } }
             handler.post { safe("sensors") { startSensors() } }
-            handler.post { safe("gnss") { startGnssRaw() } }
             handler.post(clockTick)
             handler.postDelayed(rangingTick, 3_000L)
         }
@@ -154,14 +151,13 @@ object DriveProbe {
             handler.removeCallbacksAndMessages(null)
             safe("stop") { ctx.unregisterReceiver(scanReceiver) }
             safe("stop") { locationManager?.removeUpdates(gpsListener) }
-            safe("stop") { locationManager?.unregisterGnssMeasurementsCallback(gnssCallback) }
             safe("stop") { sensorManager?.unregisterListener(sensorListener) }
             synchronized(lock) {
                 try { writer?.flush(); writer?.close() } catch (_: Throwable) { }
                 writer = null
             }
             work.quitSafely(); sensorThread.quitSafely()
-            rttExecutor.shutdown(); gnssExecutor.shutdown()
+            rttExecutor.shutdown()
         }
 
         private inline fun safe(what: String, block: () -> Unit) {
@@ -208,23 +204,43 @@ object DriveProbe {
             }
         }
 
-        // ---- GPS: a second listener beside the service's own ----
+        // ---- GPS: the fixes the service already asks for, taken from the passive provider, so the
+        // recorder never keeps the satellite receiver on by itself (for example while parked) ----
+        @Volatile private var lastFixMs = 0L
+        private var activeGps = false
         private val gpsListener = LocationListener { l: Location ->
             safe("gps") {
+                if (l.provider != LocationManager.GPS_PROVIDER) return@safe
+                val t = l.elapsedRealtimeNanos / 1_000_000L
+                if (t <= lastFixMs) return@safe
+                lastFixMs = t
                 line(
                     "GPS",
                     String.format(
                         Locale.US, "%.7f,%.7f,%.2f,%.1f,%.1f,%.2f", l.latitude, l.longitude, l.speed, l.bearing, l.accuracy,
                         if (l.hasSpeedAccuracy()) l.speedAccuracyMetersPerSecond else -1f
                     ),
-                    l.elapsedRealtimeNanos / 1_000_000L
+                    t
                 )
             }
         }
 
         @SuppressLint("MissingPermission")
         private fun startGps() {
-            locationManager?.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, gpsListener, work.looper)
+            locationManager?.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 0L, 0f, gpsListener, work.looper)
+            handler.postDelayed(gpsFallback, 25_000L)
+        }
+
+        /** Only if the passive provider turns out to deliver nothing while a scan session runs. */
+        private val gpsFallback = Runnable {
+            safe("gps") {
+                if (running && !activeGps && lastFixMs == 0L) {
+                    activeGps = true
+                    line("ERR", "gps:passive_silent_using_active")
+                    @SuppressLint("MissingPermission")
+                    val r = locationManager?.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, gpsListener, work.looper)
+                }
+            }
         }
 
         // ---- Wi-Fi: listen to the scans the service already makes; never ask for one ----
@@ -425,30 +441,6 @@ object DriveProbe {
                 val s = sm.getDefaultSensor(type) ?: continue
                 sm.registerListener(sensorListener, s, if (type == Sensor.TYPE_PRESSURE) 200_000 else SENSOR_PERIOD_US, h)
             }
-        }
-
-        // ---- Raw satellite measurements (the car's own speed along each line of sight) ----
-        private val gnssCallback = object : GnssMeasurementsEvent.Callback() {
-            override fun onGnssMeasurementsReceived(e: GnssMeasurementsEvent) {
-                safe("gnss") {
-                    val t = SystemClock.elapsedRealtime()
-                    for (m in e.measurements) {
-                        line(
-                            "GNSS",
-                            String.format(
-                                Locale.US, "%d,%d,%.1f,%.3f,%.3f,%d", m.constellationType, m.svid, m.cn0DbHz,
-                                m.pseudorangeRateMetersPerSecond, m.pseudorangeRateUncertaintyMetersPerSecond, m.state
-                            ),
-                            t
-                        )
-                    }
-                }
-            }
-        }
-
-        @SuppressLint("MissingPermission")
-        private fun startGnssRaw() {
-            locationManager?.registerGnssMeasurementsCallback(gnssExecutor, gnssCallback)
         }
 
         private fun hex(b: ByteArray): String {
