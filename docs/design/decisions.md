@@ -110,7 +110,41 @@ Rejected as the recommendation: **Flight Deck,** though it is the most literal a
 smallest numbers at 70 mph. **Chronometer,** the best single object and the best at night, because speed and distance compete in one dial. **Beacon,** the loudest
 alert, because it has nothing of the style the owner asked for. **Horizon,** the most beautiful calm screen, because its beauty fades in daylight.
 
-**Now:** the owner picks one, or a mix. Nothing of Phase 3 starts before that.
+**The owner's answer (2026-12-22):** none of the five is approved. Runway is "definitly the best". The bottom bar "looks straight out of 2010 iphone". It is hard to get all the information of one alert or of several at a glance, and accurate range, direction and distance are missing. Wanted: as functional as possible first, then an impressive, current look.
+
+### Phase 2d: function first (in progress)
+
+What went wrong: our own rules caused it. "At most four lines", "the second alert in one line, then +3" and "no scale" made calm posters. They are cancelled.
+
+| # | Choice | Alternatives | Decision | Why |
+|---|---|---|---|---|
+| 2d.1 | How to go on from the feedback | Polish Runway and swap its bar; mix Runway with Flight Deck; settle the information layout in grey first, then style it | **Layout in grey first** | The complaint is about information, not polish. Color and light can hide a weak layout, grey cannot |
+| 2d.2 | How to compare layouts | Judges only; measured text sizes; blind readers who answer questions from blurred pictures, scored against the known facts, then judges | **Blind readers, then judges** | It measures the actual complaint: what can be read at a glance |
+| 2d.3 | How to show a radio estimate | Only the best guess (~450 ft); only a word; the guess plus its span drawn to scale | **Guess plus span** | The engine's estimate reaches from half to double the figure (`RfDirectionEstimator.estimateDistance`). Showing the span is the honest form of accurate ranging |
+| 2d.4 | Seconds until a fixed thing ahead | Leave out; show it for all; show it for cameras and reports ahead only | **Cameras and reports only** [W] | Distance over speed is a display fact there. For a moving car it would be invented |
+
+**Eight grey layouts, tested and judged** (`directions/function-first/`, pictures `five-alerts.webp`, `one-and-calm.webp`, `five-sideways.webp`). Average of four judges, 0 to 10:
+
+| Layout | Idea | Score | Verdict |
+|---|---|---|---|
+| free | One ruler, one card per alert in road order, everything written once | 7.5 | **Base of ROAD** (first choice of three judges) |
+| scope-rows | View from above plus rows | 7.4 | **Base of PICTURE** (first choice of the instrument designer) |
+| road-gates | Runway's road with measured gates | 7.3 | Its road goes into both |
+| tape | Tall distance tape | 7.2 | Its scale and heavy arrows are taken over |
+| leader-stack | One in full, four beside it | 7.0 | Its one-alert screen is taken over |
+| dial | Ring around the speed | 6.8 | Its speed hub is taken over into PICTURE |
+| board | Timing tower | 6.4 | Its count by direction is taken over. Can only ever be a table |
+| zones | Tiles around the car | 5.8 | Out. Restless, room is wasted |
+
+What the blind test showed, and did not: every printed distance was read in every layout, blurred and sharp, so at that blur the test does not separate the layouts. Certainty was the one fact that got lost (52 to 79% in four layouts). The next round uses a much stronger blur. The low "sharp" scores in five first results were a fault in the scoring script (file names), found and corrected.
+
+| # | Choice | Alternatives | Decision | Why |
+|---|---|---|---|---|
+| 2d.5 | Which skeleton | One of the eight as it is; one merged; two merged | **Two merged: ROAD and PICTURE** | The judges split on them. They differ in kind (each alert once, or a true picture plus rows), so the owner should see both with a real look |
+| 2d.6 | What replaces the bottom bar | Hub around the speed, Deck, mute in the row, words, rail, island, touch anywhere (`controls.webp`) | **Deck** [W]: one wide *Mute* key that names its target, then *Mute all*, *Menu*, *Stop* | The hub was the study's favourite, but it takes the speed away from the car's place on the road, and three of four judges said no to it |
+| 2d.7 | A tap on an alert while driving | Opens details, as today; mutes it | **Mutes it** [W, needs the owner's yes: a change of behavior] | One large target instead of a small button. Details stay for when the car stands |
+
+Nothing of Phase 3 starts before the owner says yes to the new driving screen.
 
 ## Open: nothing below has been decided
 

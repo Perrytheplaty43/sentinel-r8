@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Leader and Stack</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,100..1000&display=block" rel="stylesheet">
+<link rel="stylesheet" href="layout.css"></head><body>
+<!-- LEADER AND STACK. The driver's questions, in order, and what answers each.
+  question                       one alert                       three alerts                      five alerts
+  Is there something? How many?  big figure is there             "3 alerts", three signs           "5 alerts, +2 muted", five signs in one column
+  Which matters most?            the only one                    the one on the lit plate          the one on the lit plate
+  Where is it?                   lit part of the ring + words    ring at each figure + words       ring at each figure + words
+  How far?                       172 px                          104 px, then 82 px each           104 px, then 48 px each
+  How sure?                      span to scale, both ends named  same; companions span to scale    same; companions span to scale
+  Closer or away? How long?      wedges + word, "in 4 s" 60 px   wedges + word or seconds          wedges + word or seconds, one column
+  Which is nearest?              line from You to the mark       lit line from You, one lane only  lit line from You, one lane only
+  Anything behind me?            ring lit below + "Behind"       "1 behind" at the top + ring      "1 behind" at the top + ring + word
+  What is it?                    picture in the ring + name      picture in the ring + name        picture in the ring + name
+  Speed, hearing, sound          same three seats in every picture of one format
+WHEN THE LEADER CHANGES (swap.html): 1 at once the plate goes to the new leader where it stands, nothing else moves; 2 after it has led for 2 s
+  the two trade places, by a cut; 3 the other three do not move. A new, an ended and a muted leader do not wait. "Mute this" acts on the alert
+  that was on the stage when the finger came down, and is dead for 0.4 s after a trade.
+  Stack density: 1, 2, or 3-4 companions. It tightens at once and loosens only after 10 s. -->
+<script src="../../../kit/icons.js"></script><script src="../../scenes.js"></script><script src="layout.js"></script>
+<script>
+// The 20 scenes, in their order. five2-p starts from the seats of five-p, as the app would.
+for (const s of SCENES) document.body.insertAdjacentHTML('beforeend', `<section data-frame="${s.id}" data-size="${s.size}" data-label="${s.label}"></section>`);
+LS.ready(() => { const kept = {}; for (const s of SCENES) kept[s.id] = LS.draw(document.querySelector(`[data-frame="${s.id}"]`), s, { prev: s.id === 'five2-p' ? kept['five-p'] : null }); });
+</script>
+<script src="../../../kit/kit.js"></script></body></html>

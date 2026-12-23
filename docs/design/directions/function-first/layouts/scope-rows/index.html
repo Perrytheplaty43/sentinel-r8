@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>Plan view + rows</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,100..1000&display=block" rel="stylesheet">
+<style>
+  /* Greys: black, white and five steps. Night uses the same five, one step down. */
+  [data-frame]{--k:#000;--g1:#1b1b1b;--g2:#3a3a3a;--g3:#5c5c5c;--g4:#a0a0a0;--g5:#c8c8c8;
+    --ink:#fff;--soft:var(--g5);--quiet:var(--g4);--band:var(--g2);--line:var(--g3);--plate:var(--g1);
+    font-family:"Roboto Flex",Roboto,Arial,sans-serif;color:var(--ink);background:var(--k);line-height:1;font-variant-numeric:tabular-nums lining-nums}
+  [data-frame].night{--ink:var(--g5);--soft:var(--g4);--quiet:var(--g4);--line:var(--g2);--kit-sb:#a0a0a0;--kit-nav:#5c5c5c}
+  .abs{position:absolute} .plan{position:absolute;left:0;top:0;display:block}
+  .plan text{font-family:inherit}
+  .row{position:absolute;overflow:visible} .row .n,.row .t,.row .x,.row .d{position:absolute;white-space:nowrap}
+  .row.lead{color:var(--k);--soft:var(--k);--quiet:var(--k);--track:var(--g5)} .row.lead>.pl{position:absolute;inset:0;border-radius:14px;background:var(--ink)}
+  .night .row.lead{--track:var(--g4)}
+  .row{--track:var(--g2)} .row.off{color:var(--quiet);--soft:var(--quiet)}
+  .key{position:absolute;display:flex;align-items:center;justify-content:center;gap:9px;background:var(--plate);color:var(--ink);font-weight:650;white-space:nowrap}
+  .key.on{background:var(--g2)} .key.idle{color:var(--quiet);background:var(--k);box-shadow:inset 0 0 0 2px var(--g2)} .night .key.on{background:var(--g1);box-shadow:inset 0 0 0 2px var(--g3)} .key.set{background:var(--ink);color:var(--k)}
+  .ln{display:flex;align-items:center;gap:6px}
+</style>
+<body>
+<script src="../../../kit/icons.js"></script><script src="../../scenes.js"></script>
+<script src="layout.js"></script><script src="../../../kit/kit.js"></script>

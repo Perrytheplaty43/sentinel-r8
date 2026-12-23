@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Zones: the screen is the car's surroundings</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=block" rel="stylesheet">
+<style>.z{position:absolute;left:0;top:0;display:block;font-family:"Barlow Semi Condensed",sans-serif;font-variant-numeric:tabular-nums}</style></head><body>
+<!-- Facts: ../../scenes.js. Drawing: layout.js, one function per part. -->
+<script src="../../../kit/icons.js"></script><script src="../../scenes.js"></script>
+<script>for (const s of SCENES) document.write(`<section data-frame="${s.id}" data-size="${s.size}" data-label="${s.label}"${s.parked ? ' data-parked' : ''}></section>`)</script>
+<script src="layout.js"></script>
+<script src="../../../kit/kit.js"></script>
+</body></html>
