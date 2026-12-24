@@ -1,0 +1,98 @@
+# Next feature: handoff
+
+Written 23 December 2026 for the session that takes this work further. Read
+`docs/next-feature/IDEAS.md` first: it holds every idea, its test and its measured result.
+
+## Where things stand
+
+- **Nothing reached the owner's bar.** The closest candidate, timing the automatic replies of
+  ordinary routers, failed its road test (2% of requests answered at speed; 50% was required).
+- **The owner then widened the goal:** as much true information about each signal source as the
+  data supports, position first, towards a live map that is as complete as a phone allows.
+- **The biggest finding is a fault, not a feature.** With the car's Bluetooth connected to the
+  phone, the phone hears a tenth or less of the Bluetooth broadcasts around it. The app's scan is
+  set up correctly and Android reports it as healthy. A parked test with pass marks written in
+  advance (see IDEAS.md, "What the parked test has to show") is to confirm the cause. Every
+  Bluetooth idea in IDEAS.md was tested on data recorded in that condition.
+- **One engine is built and tested, and is not wired into the app:** the radar source tracker
+  below.
+
+## What is in the branch
+
+| Piece | Where | State |
+|---|---|---|
+| Radar source tracker | `app/src/main/java/com/sentinelr8/engine/r8/RadarSourceTracker.kt` | Pure Kotlin, 9 unit tests and a replay test pass. Not called from anywhere |
+| Its tests | `app/src/test/java/com/sentinelr8/engine/r8/RadarSourceTrackerTest.kt` | Run with `./gradlew :app:testLabDebugUnitTest --tests "com.sentinelr8.engine.r8.RadarSourceTrackerTest"` |
+| Drive recorder | `engine/diagnostics/DriveProbe.kt` | In the lab app, active only in builds made with `-PdriveProbe=true`. It only listens |
+| Standalone recorder | `tools/rfprobe/` | Separate app, superseded by the built-in recorder |
+| The record | `docs/next-feature/IDEAS.md` | 49 ideas with fates and numbers, and the prior-art searches for the radar ideas |
+
+The owner's recordings are private and are kept outside the repository. The replay test reads
+one exported file named by the environment variable `SENTINEL_RADAR_REPLAY` and is skipped when
+it is not set. Never commit recordings or anything derived from them.
+
+## The radar source tracker
+
+**What it answers.** The radar detector reports each alert about twice a second with a band, a
+frequency, a strength and an arrow (front, side, rear). The app names an alert by its frequency,
+so one transmitter that drifts or drops out becomes many alerts. The tracker gives each
+transmitter one stable id and says what it is doing: ahead, alongside, passed, behind,
+travelling ahead of the car in the same direction, or following.
+
+**How it decides.** Readings of the same band join when their frequencies are within 2 MHz plus
+1 MHz for each minute of silence, for up to two minutes of silence. A source is *passed* when it
+was mostly in front and is then heard from the rear three times in a row. A source is
+*travelling ahead* when it has stayed in front for 3,000 m of road without being passed. Road is
+counted from the car's own speed; without speed nothing is called.
+
+**Measured on the two recorded days (2,345 readings).**
+
+| Question | Result |
+|---|---|
+| How many alerts become how many sources? | 85 become 51 |
+| Longest road a source stayed in front before it was passed | 2,423 m (16 passed sources) |
+| Sources called travelling ahead | 1, the real ten-minute case, 147 s after it was first heard |
+| Passed sources wrongly called travelling | 0 of 16 |
+
+**What is not proven.** There is one true example of a source travelling ahead and no
+independent ground truth. The 3,000 m rule rests on physics and on 16 passes. An earlier call
+at 1,500 m was tried and removed because it gave a false call. The owner has no detector
+available for now, so no new passes will arrive for a while.
+
+## Wiring it in (not done; each step that changes an alert needs the owner's yes)
+
+1. **Keep the fine reading.** `UnidenR8PacketParser.parseSlotRecord` validates the fifth field of
+   a slot and then drops it. Add it to `R8Slot` as an optional number. It runs from about 20 to
+   200, where the bars run from 1 to 8.
+2. **Feed the tracker.** Where slot frames arrive, call `onReading` once per active slot, and
+   call `onSpeed` once a second from the location updates. If a frame has no fine reading, pass
+   a value derived from the bars; the level only drives the trend and the peak.
+3. **Show it.** One block per source instead of one per frequency, using `Source.id`, with the
+   words for its motion and the time it has been heard. Follow the design rules already agreed
+   for the redesign: direction first, readable in a glance, nothing to operate while moving.
+4. **Do not mute or hide anything on the strength of "travelling ahead".** It is information
+   for the driver. Giving radar alerts a stable id changes when the app speaks, so it is a change
+   to how existing alerts behave and needs the owner's approval. Put it behind a new setting
+   that is off by default.
+
+## Open work, in the order I would take it
+
+1. **Grade the parked Bluetooth test** against the pass marks in IDEAS.md, and settle the cause.
+2. **Build idea 49**, the app's own measure of how much Bluetooth it hears, and grade it on the
+   parked test's known good and bad minutes.
+3. **Test the Bluetooth ideas again** on a drive recorded with full Bluetooth hearing, starting
+   with idea 5.
+4. **Seconds until a radar source is reached** (idea 37): 51% against 20% for guessing on 4
+   graded passes. It needs about 20 passes.
+5. **"Behind you now" after one Wi-Fi look** (idea 47): measured, not built, and it changes
+   what an alert says.
+
+## Limits that still apply
+
+- Receive only. The existing Wi-Fi ranging on a router that has already raised an alert is the
+  one exception.
+- It is about the road ahead of the driver, never about identifying, following or finding a
+  person. Other people's devices in the recordings are test signals only.
+- Ask the owner before installing anything on the phone, changing stored settings, pushing, or
+  changing how existing alerts behave.
+- The repository is public. No real coordinates, street names or device addresses in it.
