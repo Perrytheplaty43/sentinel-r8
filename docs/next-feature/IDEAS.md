@@ -204,6 +204,21 @@ Android logged 5 to 18 such changes a minute with the link idle and none after s
 - **Next test.** One drive on a known road in three parts: audio streaming, audio paused with
   the link up, and the car's Bluetooth disconnected.
 
+### What the three-loop drive has to show
+
+Written on 23 December 2026 at 19:15, before the drive's recording was read. The owner drives the
+same loop three times: audio streaming to the car; audio paused with the car still connected;
+the car's Bluetooth disconnected. Only stretches at 10 mph or more are compared.
+
+| Question | Passes if |
+|---|---|
+| Does audio streaming cut hearing on the road as it does standing still? | Broadcasts heard per second in the disconnected loop are at least 5 times those in the audio loop |
+| Is pausing the audio enough? | The paused loop hears at least half of what the disconnected loop hears. Between a fifth and a half counts as "partly". Under a fifth means the link itself costs most of it on the road |
+| Does the hearing meter work on the road? | It reads "poor" in at least 8 of 10 readings in the audio loop, and "good" in at least 8 of 10 readings that are not "unknown" in the disconnected loop. The share of "unknown" readings is reported, with no pass mark |
+
+If the first row fails, the standstill finding does not carry over to the road, and what limits
+hearing while moving is something else.
+
 ## Ideas
 
 ### 1. Direction from the car's own shadow
