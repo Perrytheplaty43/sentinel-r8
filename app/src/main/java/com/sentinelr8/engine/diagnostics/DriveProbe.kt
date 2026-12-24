@@ -113,6 +113,12 @@ object DriveProbe {
     private const val SENSOR_PERIOD_US = 50_000 // 20 readings a second
     private const val MIN_FREE_BYTES = 400L * 1024 * 1024
 
+    /**
+     * Timing requests to ordinary routers. Off since the road test of 2026-12-23 answered that
+     * question (they fail from a moving car), so the recorder now only listens.
+     */
+    private const val RANGE_ORDINARY = false
+
     private class Session(
         private val ctx: Context,
         private val alertBusy: () -> Boolean,
@@ -151,6 +157,8 @@ object DriveProbe {
         private var lastSpaceCheck = 0L
         private var lastBattery = 0L
         private var lastCell = 0L
+        private var lastLink = 0L
+        private var lastLinkText = ""
         private var rawOn = false
 
         fun start() {
@@ -237,6 +245,14 @@ object DriveProbe {
                     if (now - lastCell > 10_000L) {
                         lastCell = now
                         safe("cell") { logCells() }
+                    }
+                    // What else the phone's radios are tied up with: on change, and every 20 s.
+                    safe("link") {
+                        val text = linkState()
+                        if (text != lastLinkText || now - lastLink > 20_000L) {
+                            lastLinkText = text; lastLink = now
+                            line("LINK", text)
+                        }
                     }
                     // Raw satellite measurements only while the app itself keeps GPS on, never by themselves.
                     val fixFresh = lastFixMs != 0L && now - lastFixMs < 6_000L
@@ -356,6 +372,35 @@ object DriveProbe {
             }
         }
 
+        /**
+         * Bluetooth audio and hands-free links, other Bluetooth low-energy links, whether Wi-Fi is
+         * joined to a network, screen, sound playing, and how the phone is powered. No names or
+         * addresses: counts and states only.
+         */
+        @SuppressLint("MissingPermission")
+        private fun linkState(): String {
+            fun t(block: () -> Any?): String = try { block()?.toString() ?: "" } catch (_: Throwable) { "?" }
+            val bm = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager
+            val ad = bm?.adapter
+            val a2dp = t { ad?.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP) }
+            val hfp = t { ad?.getProfileConnectionState(android.bluetooth.BluetoothProfile.HEADSET) }
+            val gatt = t { bm?.getConnectedDevices(android.bluetooth.BluetoothProfile.GATT)?.size }
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            val wifiJoined = t {
+                cm?.allNetworks?.any { n -> cm.getNetworkCapabilities(n)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true }
+            }
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+            val music = t { am?.isMusicActive }
+            val outs = t {
+                am?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)?.map { it.type }?.distinct()?.sorted()?.joinToString("/")
+            }
+            val pm = ctx.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            val screen = t { pm?.isInteractive }
+            val plugged = t { ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra("plugged", -1) }
+            val car = t { (ctx.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager)?.currentModeType }
+            return "a2dp=$a2dp,hfp=$hfp,gatt=$gatt,wifi=$wifiJoined,music=$music,outs=$outs,screen=$screen,plugged=$plugged,uimode=$car"
+        }
+
         private fun rttExtra(r: RangingResult): String =
             if (Build.VERSION.SDK_INT >= 34) {
                 try { "${r.measurementBandwidth},${r.measurementChannelFrequencyMHz}" } catch (_: Throwable) { "," }
@@ -457,7 +502,7 @@ object DriveProbe {
                 var sent = false
                 safe("rtt") { sent = rangeOnce() }
                 // Nothing sent: look again shortly. Otherwise the result callback re-arms.
-                if (!sent) handler.postDelayed(this, 250L)
+                if (!sent) handler.postDelayed(this, if (RANGE_ORDINARY) 250L else 1_000L)
             }
         }
 
@@ -482,6 +527,7 @@ object DriveProbe {
             val busy = try { alertBusy() } catch (_: Throwable) { true }
             if (busy != wasBusy) { wasBusy = busy; line("BUSY", if (busy) "1" else "0") }
             if (busy) { dropTarget("alert", now); return false }
+            if (!RANGE_ORDINARY) return false
             if (!mgr.isAvailable) return false
 
             target?.let { t ->
