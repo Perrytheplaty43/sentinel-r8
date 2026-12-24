@@ -240,7 +240,8 @@ class BleHearingMeterTest {
     /**
      * Replay of the owner's recorded evening. The recording is private and is not in the
      * repository: set SENTINEL_BLE_REPLAY to its path to run this. Rows, in time order:
-     * `S,timeMs,speedMps`, `A,timeMs,address,layout,rssi` and `P,timeMs,name of the state that begins`.
+     * `S,timeMs,speedMps`, `A,timeMs,address,layout,rssi`, `P,timeMs,name of the state that begins`
+     * and optionally `M,timeMs,1 or 0` when the car starts or stops moving, which splits each state in two.
      */
     @Test
     fun replayOfTheRecordedEvening() {
@@ -253,6 +254,7 @@ class BleHearingMeterTest {
         var phase = ""
         var phaseStart = 0L
         var nextRead = 0L
+        var moving: Boolean? = null
         var fits = 0L
         val t0 = System.nanoTime()
         File(path).forEachLine { line ->
@@ -262,15 +264,18 @@ class BleHearingMeterTest {
             while (phase.isNotEmpty() && nextRead <= t) {
                 if (nextRead - phaseStart >= 60_000L) {
                     val r = meter.reading(nextRead)
-                    levels.getOrPut(phase) { HashMap() }.merge(r.level, 1, Int::plus)
-                    r.share?.let { shares.getOrPut(phase) { ArrayList() } += it }
+                    val name = when (moving) { null -> phase; true -> "$phase / moving"; false -> "$phase / not moving" }
+                    if (name !in order) order += name
+                    levels.getOrPut(name) { HashMap() }.merge(r.level, 1, Int::plus)
+                    r.share?.let { shares.getOrPut(name) { ArrayList() } += it }
                 }
                 nextRead += 5_000L
             }
             when (f[0]) {
                 "S" -> meter.onSpeed(t, f[2].toDouble())
                 "A" -> { meter.onAdvertisement(t, f[2], f[3].toInt(), f[4].toInt()); fits++ }
-                "P" -> { phase = f[2]; phaseStart = t; nextRead = t; if (phase !in order) order += phase }
+                "P" -> { phase = f[2]; phaseStart = t; nextRead = t }
+                "M" -> moving = f[2] == "1"
             }
         }
         println("REPLAY broadcasts=$fits seconds=${(System.nanoTime() - t0) / 1_000_000_000.0}")
@@ -288,7 +293,7 @@ class BleHearingMeterTest {
         val noLink = medians.filterKeys { it.startsWith("no link") }.values
         val idle = medians.filterKeys { it.startsWith("link idle") }.values
         val audio = medians.filterKeys { it.startsWith("audio") }.values
-        assumeTrue("the recording holds all three states", noLink.isNotEmpty() && idle.isNotEmpty() && audio.isNotEmpty())
+        assumeTrue("the recording holds all three states, not split by motion", moving == null && noLink.isNotEmpty() && idle.isNotEmpty() && audio.isNotEmpty())
         assertTrue("no link reads higher than an idle link", noLink.min() > idle.max())
         assertTrue("an idle link reads higher than audio streaming", idle.min() > audio.max())
     }
