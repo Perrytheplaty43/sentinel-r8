@@ -44,10 +44,16 @@ These shaped the fate of many ideas, so they are stated once here.
 | The radar detector sends a much finer signal reading than its bars | values from 20 to 200 at two readings a second, against 8 bars; the app reads the bars only |
 | A radar signal tracks closeness far better than Wi-Fi or Bluetooth do | per pass, correlation of the fine reading with closeness: median 0.81 over 9 passes |
 | In the car the phone receives far less Bluetooth than on a desk | 60 broadcasts a second on the desk, 1.4 a second in the first 90 s of each drive session, 0.4 a second at 30 mph or more |
-| The cause is the car's own Bluetooth link to the phone | December 22, parked, app running: the link dropped three times and sightings per 45 s went from 79 to 784, 43 to 1,925 and 11 to 223; it came back twice and they fell from 638 to 45 and 123 to 23 |
+| On December 22 sightings jumped each time the car's Bluetooth link dropped (whether audio was playing was not recorded) | December 22, parked, app running: the link dropped three times and sightings per 45 s went from 79 to 784, 43 to 1,925 and 11 to 223; it came back twice and they fell from 638 to 45 and 123 to 23 |
 | A headphone-type audio link does not do this | when one ended, sightings went from 423 to 344 per 45 s |
-| Streaming audio to the car is not the cause | 1.29 broadcasts a second while audio streamed (4,109 s) against 1.34 while it was silent (336 s), same drive |
+| On the day drive, pauses in the audio made no difference | 1.29 broadcasts a second while audio streamed (4,109 s) against 1.34 while it was silent (336 s, in pauses of 6 to 99 s), same drive, at road speed |
+| Standing still that evening, audio streaming to the car made the largest difference of all | broadcasts heard a second, phone stopped: 38 with no car link (27 ten-second periods), 7.6 with the link up and nothing playing (20 periods), 0.9 with the link up and audio streaming (37 periods) |
+| Each start of audio streaming cut hearing within 5 s and each stop restored it within 10 s | 3 starts and 2 stops in Android's own record; at the cleanest start, with the car standing, 12.0 a second fell to 1.4 |
+| Both evening drives ran with the link up and audio streaming throughout | 0.4 broadcasts a second, median of 216 ten-second periods while moving |
+| The car being switched on is not the cause | 42 a second with the car running and disconnected, 50 with the car off, same spot |
+| The recorder's count and Android's own count agree | 42.5 and 42.0, 54.1 and 55.8, 6.8 and 6.7 a second in the same 20 s |
 | The car asks the phone for a network connection about every 13 s and is refused | 16 requests in 3 minutes of Android's own Bluetooth record; Bluetooth tethering was off on the phone |
+| Those requests are not what cuts the hearing | none at all in 97 snapshots on the evening of December 23, and hearing collapsed all the same |
 | Android reports the scan as healthy throughout | full-rate mode for 14 h 35 min of 14 h 36 min, never demoted, top priority |
 | The built-in recorder costs few Wi-Fi looks | 2.3% of looks while moving (about 103 of 4,400) |
 
@@ -120,6 +126,11 @@ Idea 9 is therefore killed by its test, and with it ideas 42 and 43, which neede
 
 ## Why the phone hears so little Bluetooth in the car
 
+**Corrected on the evening of 23 December 2026.** The parked test failed its first pass mark,
+so the finding in this section is withdrawn in the form given here. The corrected finding is
+under "What the parked test showed" below. The text of this section is kept as the record of
+what was claimed before the test.
+
 Found on 23 December 2026 from data already recorded. The app's scan is set up correctly and
 Android reports it as running at full rate. What takes the radio away is the classic Bluetooth
 link between the car and the phone. A phone has one Bluetooth radio, and that link has priority
@@ -157,6 +168,39 @@ record once a minute.
 
 If the first row fails, the cause is something else that goes away when the car is switched off,
 and the finding above is withdrawn.
+
+### What the parked test showed (23 December 2026, evening)
+
+The owner ran the test from a guide on the laptop that saved the time of each step. Two
+independent counts, the app's recorder and Android's own counter, agree throughout.
+
+| Question | Measured, broadcasts heard a second | Result |
+|---|---|---|
+| Is the car link the cause, and not the car's power? | Car on and disconnected: 42. Link up before that: 23, a factor of 1.8. Link up after it: 7, a factor of 6 | **Failed**, on the comparison before. The car's power is ruled out all the same: 42 with the car on against 50 with it off |
+| Is the refused network request the mechanism? | The phone offers no "Internet access" switch for this car, and the car made no such request all evening | **Not testable, and not supported** |
+| Does it matter which side starts the link? | 7 after reconnecting from the phone, against 42 disconnected | **Failed.** It was lower, not higher |
+
+**The finding as first written is withdrawn:** the link alone does not cut hearing to a tenth.
+
+**What the test showed instead.** The same spot, the car standing, gave three levels: about 40
+broadcasts a second with no link, about 8 with the link up and nothing playing, and about 1 once
+audio was streaming to the car. Android's own record has three starts and two stops of the audio
+stream that evening. Hearing fell to about 1 a second within 5 s of each start and came back
+within 10 s of each stop. While audio streams the link never goes into its power-saving mode:
+Android logged 5 to 18 such changes a minute with the link idle and none after streaming began.
+
+- **What was wrong before.** "Audio streaming ruled out" rested on pauses of 6 to 99 s inside a
+  streaming session on the open road, where the phone was hearing about 1.3 a second either way.
+  That comparison could not see the effect.
+- **What is still not known.** What the phone hears *on the road* with the link up and nothing
+  playing, or with no link. Both evening drives were made with audio streaming from start to end
+  (0.4 a second while moving), so they repeat the bad state and add no good one.
+- **The test guide gave wrong advice.** It said "no real difference, drive as usual". A repeated
+  measurement of the disconnected step had overwritten 42 with 27, taken in a minute when
+  hearing was lower for another reason (the app's Wi-Fi looks had doubled), and the guide had no
+  step for audio at all.
+- **Next test.** One drive on a known road in three parts: audio streaming, audio paused with
+  the link up, and the car's Bluetooth disconnected.
 
 ## Ideas
 
@@ -422,7 +466,7 @@ and the finding above is withdrawn.
 - **From:** The search for why reception is thin in the car. Android reported a healthy scan the whole time, so the app has no other way to know.
 - **Fate:** First measurement made, not built. On strong devices the share caught was 40% at the desk (two recordings, 40% and 39%) and 10% pooled over the drive (median 13% per two-minute window).
 - **Limits seen:** in 92 of 151 two-minute windows on the road no device was heard often enough to measure, and the figure is biased upward when reception is poor, because a device only counts from its first to its last hearing.
-- **Bring back:** Tune and grade it on the parked test, which gives known good and bad minutes in the same place.
+- **Bring back:** Tune and grade it on the parked test of the evening of 23 December, which gives minutes at three known levels in the same place: no link, link idle, and audio streaming.
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 

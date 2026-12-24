@@ -9,11 +9,14 @@ Written 23 December 2026 for the session that takes this work further. Read
   ordinary routers, failed its road test (2% of requests answered at speed; 50% was required).
 - **The owner then widened the goal:** as much true information about each signal source as the
   data supports, position first, towards a live map that is as complete as a phone allows.
-- **The biggest finding is a fault, not a feature.** With the car's Bluetooth connected to the
-  phone, the phone hears a tenth or less of the Bluetooth broadcasts around it. The app's scan is
-  set up correctly and Android reports it as healthy. A parked test with pass marks written in
-  advance (see IDEAS.md, "What the parked test has to show") is to confirm the cause. Every
-  Bluetooth idea in IDEAS.md was tested on data recorded in that condition.
+- **The biggest finding is a fault, not a feature.** While audio streams from the phone to the
+  car over Bluetooth, the phone hears about 1 Bluetooth broadcast a second at a spot where it
+  hears about 40 with no car link and about 8 with the link up and nothing playing. The app's
+  scan is set up correctly and Android reports it as healthy the whole time. This comes from a
+  parked test on the evening of 23 December. The first form of the finding ("the link alone")
+  failed its pass mark and was withdrawn; see IDEAS.md, "What the parked test showed". Not yet
+  measured: the road with nothing playing, or with no link. Every Bluetooth idea in IDEAS.md was
+  tested on data recorded with audio streaming.
 - **One engine is built and tested, and is not wired into the app:** the radar source tracker
   below.
 
@@ -77,9 +80,11 @@ available for now, so no new passes will arrive for a while.
 
 ## Open work, in the order I would take it
 
-1. **Grade the parked Bluetooth test** against the pass marks in IDEAS.md, and settle the cause.
+1. **Measure the same thing on the road:** one drive in three parts, with audio streaming, with
+   audio paused and the link up, and with the car's Bluetooth disconnected.
 2. **Build idea 49**, the app's own measure of how much Bluetooth it hears, and grade it on the
-   parked test's known good and bad minutes.
+   parked test's minutes at three known levels. The app could then tell the driver when its
+   Bluetooth hearing is cut, which today it cannot know.
 3. **Test the Bluetooth ideas again** on a drive recorded with full Bluetooth hearing, starting
    with idea 5.
 4. **Seconds until a radar source is reached** (idea 37): 51% against 20% for guessing on 4
