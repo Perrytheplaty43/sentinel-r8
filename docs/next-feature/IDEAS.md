@@ -43,7 +43,12 @@ These shaped the fate of many ideas, so they are stated once here.
 | On a real drive the direction feature said nothing for most Wi-Fi alerts | 36 of 39 Wi-Fi alert episodes showed no direction from start to end; 23 of the 39 rested on one look |
 | The radar detector sends a much finer signal reading than its bars | values from 20 to 200 at two readings a second, against 8 bars; the app reads the bars only |
 | A radar signal tracks closeness far better than Wi-Fi or Bluetooth do | per pass, correlation of the fine reading with closeness: median 0.81 over 9 passes |
-| In the car the phone receives far less Bluetooth than on a desk | 60 broadcasts a second on the desk, 1.4 a second in the first 90 s of each drive session, 0.4 a second at 30 mph or more; cause not established |
+| In the car the phone receives far less Bluetooth than on a desk | 60 broadcasts a second on the desk, 1.4 a second in the first 90 s of each drive session, 0.4 a second at 30 mph or more |
+| The cause is the car's own Bluetooth link to the phone | December 22, parked, app running: the link dropped three times and sightings per 45 s went from 79 to 784, 43 to 1,925 and 11 to 223; it came back twice and they fell from 638 to 45 and 123 to 23 |
+| A headphone-type audio link does not do this | when one ended, sightings went from 423 to 344 per 45 s |
+| Streaming audio to the car is not the cause | 1.29 broadcasts a second while audio streamed (4,109 s) against 1.34 while it was silent (336 s), same drive |
+| The car asks the phone for a network connection about every 13 s and is refused | 16 requests in 3 minutes of Android's own Bluetooth record; Bluetooth tethering was off on the phone |
+| Android reports the scan as healthy throughout | full-rate mode for 14 h 35 min of 14 h 36 min, never demoted, top priority |
 | The built-in recorder costs few Wi-Fi looks | 2.3% of looks while moving (about 103 of 4,400) |
 
 **What the tests add up to.** Every idea that tries to get more out of signal *strength* fails on
@@ -112,6 +117,46 @@ were heard again later, 29% of requests were answered; of those never heard agai
 5 mph the answer rate was 31%.
 
 Idea 9 is therefore killed by its test, and with it ideas 42 and 43, which needed its distances.
+
+## Why the phone hears so little Bluetooth in the car
+
+Found on 23 December 2026 from data already recorded. The app's scan is set up correctly and
+Android reports it as running at full rate. What takes the radio away is the classic Bluetooth
+link between the car and the phone. A phone has one Bluetooth radio, and that link has priority
+over listening for broadcasts.
+
+- **Evidence.** The five switches of the car link on December 22 listed in the table above, all
+  with the car standing, each followed within seconds by a jump or a collapse in sightings. The
+  drive log stores at most one sighting per device per second, so the jumps are understated.
+- **Ruled out.** Audio streaming (same reception with and without). The radar detector's link
+  (reception was equally poor before it connected). Android demoting the scan (its own record
+  says it never did). The app's Wi-Fi scanning explains a factor of two to three inside each
+  scan cycle, not a factor of thirty.
+- **Still open.** When the link dropped, the car was probably also switched off, so the car's
+  power and the Bluetooth link are not yet separated. The mechanism is not established either:
+  the phone is the secondary side of that link, and the car's refused network request every 13 s
+  wakes the link each time.
+- **Consequence for the record below.** Every Bluetooth test in this file was made on data
+  recorded with the car link up, with the phone hearing a tenth or less of what was broadcast
+  near it. Idea 5 (countdown from Bluetooth) and the Bluetooth half of the "one look per pass"
+  finding should be tested again once the cause is confirmed and avoided.
+
+### What the parked test has to show
+
+Written on 23 December 2026 before the test. The owner runs the app in the parked car through
+five stages of about a minute each: at the desk; in the car with the link up; with the car's
+"Internet access" switch off; with the car disconnected in the phone's settings while the car
+stays on; reconnected from the phone. A read-only script on a laptop saves Android's Bluetooth
+record once a minute.
+
+| Question | Passes if |
+|---|---|
+| Is the car link the cause, and not the car's power? | Broadcasts received per second with the car disconnected (car still on) are at least 5 times the rate with the link up, before and after |
+| Is the refused network request the mechanism? | Switching "Internet access" off alone brings back at least half of the disconnected rate |
+| Does it matter which side starts the link? | After reconnecting from the phone, the rate stays at half of the disconnected rate or more |
+
+If the first row fails, the cause is something else that goes away when the car is switched off,
+and the finding above is withdrawn.
 
 ## Ideas
 
@@ -305,7 +350,8 @@ Idea 9 is therefore killed by its test, and with it ideas 42 and 43, which neede
 - **Fate:** Tested once, promising, too few cases to call. Lab edition only.
 - **Why:** The detector's fine reading (idea 45) was used. Same criterion as idea 5, written before the run: with 3 s or more to go, within 35% of the true time in at least half the moments and clearly better than guessing. Truth is the moment the detector's arrow turns from front to rear. Tuned on 5 passes of December 21, graded on 4 passes of December 23 (245 moments): from the level, 51% of moments within 35% (per pass 21%); from how fast the level grows, 47% (per pass 40%); always guessing 21 s scored 20% (per pass 14%). It beats guessing, but four passes prove nothing.
 - **Limits seen:** the reading peaks a few seconds before the source is reached and then falls, and single passes are irregular.
-- **Bring back:** About 20 clean passes. Every drive with the detector adds some, and the app's drive log already stores the fine reading.
+- **Bring back:** About 20 clean passes. Every drive with the detector adds some, and the app's drive log already stores the fine reading. The owner has no detector available for now (23 December 2026).
+- **Prior art:** No app, detector or patent searched turns the signal's growth into a time or distance to the source. One app computes a growth rate without an estimate from it.
 
 ### 38. How many units work this area
 - **From:** Ecology's mark and recapture counts.
@@ -346,7 +392,7 @@ Idea 9 is therefore killed by its test, and with it ideas 42 and 43, which neede
 - **From:** The December 23 recording, while looking for any signal that tracks closeness.
 - **Fate:** Not built. The data are in hand: 2,345 readings in 61 radar encounters over two days.
 - **Why it matters:** over 9 passes the fine reading follows closeness with a median correlation of 0.81, which no Wi-Fi or Bluetooth reading in these logs comes near. One bar is about 12 steps of the fine reading. It is the input for ideas 37 and 46.
-- **Open:** prior art for this use has not been searched yet.
+- **Prior art:** Found. At least two phone apps for this family of detectors already draw the fine reading over time, and community projects document the field. So reading it is not new; what is done with it might be (ideas 37 and 46).
 
 ### 46. One radar source, and whether it travels with you
 - **What:** Join radar alerts that are the same transmitter (same band, frequency drifting slowly) into one source, even across gaps, and say what it is doing: ahead and being approached, passed, or travelling the same way ahead of the car.
@@ -354,7 +400,8 @@ Idea 9 is therefore killed by its test, and with it ideas 42 and 43, which neede
 - **Fate:** Not tested as a classifier. One clear example of "travelling ahead", so no accuracy figure exists.
 - **How it would decide:** a source at the roadside is passed within the distance at which it can be heard (the longest passes in the logs took 2.0 and 2.8 km). A source still in front after more road than that, with no steady growth in its reading, is moving the same way.
 - **Bring back:** More examples. Radar from other cars' driver-assistance sensors on the K band behaves the same way and is in the logs in number, which would allow a first test without waiting for rare cases.
-- **Open:** prior art has not been searched yet. The app's pacing detection covers Wi-Fi and Bluetooth matches only.
+- **Prior art:** Joining one transmitter across drift and gaps was found only for muting known false alerts across visits, not for a live track. Telling the driver that a source travels with them was not found as a feature in any app, detector or patent searched; the closest is a paragraph of advice to the driver in one detector's manual, and a patent that silences steady signals as other cars' sensors. 38 searches, listed at the end of this file.
+- **Note:** The app's pacing detection covers Wi-Fi and Bluetooth matches only.
 
 ### 47. "Behind you now" after one look
 - **What:** Most Wi-Fi alerts rest on one look, and the app then shows the same distance for about 25 s while the car drives on. Once two scans have passed in silence at speed, the app could say that the source has been left behind, and pin the single look to the place on the map where it was heard instead of to the moving car.
@@ -366,3 +413,55 @@ Idea 9 is therefore killed by its test, and with it ideas 42 and 43, which neede
 - **What:** Idea 9 restricted to the case where it still gets answers: the car stopped or crawling next to a source that stays in earshot.
 - **Fate:** Not good enough as measured. Below 5 mph, 31% of requests were answered, and the closing speed over 3 s was within 3 mph of the truth in 35% of 17 stretches.
 - **Bring back:** Longer averaging (10 s instead of 3 s) and rejecting stray readings might reach a useful "it is moving" or "it is standing" at a red light. Not tested.
+
+### 49. The app measures how much Bluetooth it is hearing
+- **What:** Every Bluetooth broadcaster repeats at its own fixed pace, so the gaps between hearings of one device are whole multiples of that pace. From the gaps the app can work out what share of a nearby device's broadcasts it caught, and so tell the driver when Bluetooth detection is impaired instead of staying silent about it.
+- **From:** The search for why reception is thin in the car. Android reported a healthy scan the whole time, so the app has no other way to know.
+- **Fate:** First measurement made, not built. On strong devices the share caught was 40% at the desk (two recordings, 40% and 39%) and 10% pooled over the drive (median 13% per two-minute window).
+- **Limits seen:** in 92 of 151 two-minute windows on the road no device was heard often enough to measure, and the figure is biased upward when reception is poor, because a device only counts from its first to its last hearing.
+- **Bring back:** Tune and grade it on the parked test, which gives known good and bad minutes in the same place.
+
+## Prior-art searches for the radar ideas (23 December 2026)
+
+Thirty-eight web searches. Two forums refused automated reading, so claims from them rest on
+search summaries; closed apps were not installed; patents were found through web search, not a
+systematic claims review.
+
+1. JBV1 Valentine One app raw signal strength ramp graph
+2. Uniden R8 Bluetooth protocol reverse engineered GitHub
+3. Highway Radar app Uniden R8 signal strength graph tracking sources
+4. V1Driver iOS Valentine One signal ramp plot raw strength log
+5. radar detector patent signal strength rate of change estimate time until encounter radar source
+6. patent radar detector classify signal source moving or stationary based on vehicle speed and signal history
+7. Highway Radar Android signal strength chart raw strength alerts update changelog
+8. rdforum JBV1 moving radar source pacing same direction K band detect "traveling with you"
+9. radar detector app alert "moving source" police car following you detected same direction feature
+10. JBV1 frequency drift box combine alerts same source tracking "drift" mute persistence
+11. Valentine One Gen2 V1connection app raw signal strength graph front rear hex values ESP specification
+12. radar detector countdown distance to radar gun from signal strength ramp app seconds to source
+13. Escort Drive Smarter app radar signal strength graph distance to radar Redline 360c MAX 3
+14. Radenso DS1 Theia signal strength raw value app track radar source moving stationary AI
+15. Theia radar detector AI identifies moving radar source "same direction" car pacing you blind spot tracking signal over time
+16. Cobra iRadar app radar detector signal strength graph Drive Smarter Road Scout 2025 threat tracking
+17. Whistler radar detector Bluetooth phone app signal strength
+18. Stinger radar detector app VIP card signal strength graph Bluetooth remote radar receiver phone
+19. Uniden R/TACH app Uniden R8 official Bluetooth app features signal strength
+20. Google Patents radar detector track emitter frequency drift treat as same signal source lockout frequency window intermittent signal
+21. patent police radar warning receiver predict time to arrival from increasing received signal power inverse square vehicle speed distance to transmitter
+22. academic paper estimating distance to roadside radar emitter from received signal strength moving receiver passive localization time-to-go signal amplitude
+23. Escort patent radar detector automotive radar false alert determine source traveling same direction as vehicle signal duration GPS distance traveled
+24. Highway Radar Book custom processing rules radar signal tracking duration signal strength trend "tracked" frequency tolerance
+25. "signal graph" raw signal strength by antenna radar app 0.9.66 released rdforum
+26. rdforum app idea estimate distance to cop from signal ramp rate "time to" radar source countdown JBV1 request
+27. patent vehicle radar detector determine whether radar source is moving with vehicle signal persists while vehicle travels distance mute mobile false source
+28. V1connection LE app features logging signal strength record playback alerts Valentine Research app
+29. "moving mode" radar detector BSM filter signal stays with you for miles muted as vehicle following you Valentine One "K Verifier" OR "Traffic Monitor Filter" tracking same source
+30. github radar detector android app signal strength chart time to source estimate Valentine One ESP library raw strength plot
+31. radar detector patent "rate of increase" of signal strength alert approaching police radar ramp rate determines warning urgency "time to intercept"
+32. Uniden R8 third party app Android 2026 Radar-Auto OpenRadar signal history graph source tracking raw strength "R8"
+33. JBV1 feature "ramp" rate distance traveled alert log "moving" source detection same frequency re-acquired grouping V1 alerts JBV1 "persistence" drift +/- MHz
+34. passive ranging using rate of change of received signal amplitude radar warning receiver patent time-to-go from power increase own velocity
+35. radar warning receiver patent emitter track association frequency drift tolerance dropout coasting track same emitter
+36. Genevo OR K40 OR Cobra Road Scout app radar alert shows estimated distance to police radar signal not crowdsourced signal strength
+37. JBV1 alert track time duration same bogey "tracked" distance "mi" overlay radar alert how far since first detected app V1Driver bogey tracking across drift
+38. Vortex Radar "signal strength" graph Highway Radar percent raw signal Uniden R8 priority alert history chart review
