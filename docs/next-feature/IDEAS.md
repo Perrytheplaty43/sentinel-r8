@@ -52,6 +52,8 @@ These shaped the fate of many ideas, so they are stated once here.
 | Both evening drives ran with the link up and audio streaming throughout | 0.4 broadcasts a second, median of 216 ten-second periods while moving |
 | The car being switched on is not the cause | 42 a second with the car running and disconnected, 50 with the car off, same spot |
 | The recorder's count and Android's own count agree | 42.5 and 42.0, 54.1 and 55.8, 6.8 and 6.7 a second in the same 20 s |
+| The app can measure its own hearing from the steady pace of the devices around it | replay of that evening: the right level in 849 of 849 readings across three known levels (idea 49) |
+| While audio streamed on the drives the phone often heard nothing at all | half of the driving time lay inside silences longer than 3 s with no broadcast from any device; the longest was 529 s |
 | The car asks the phone for a network connection about every 13 s and is refused | 16 requests in 3 minutes of Android's own Bluetooth record; Bluetooth tethering was off on the phone |
 | Those requests are not what cuts the hearing | none at all in 97 snapshots on the evening of December 23, and hearing collapsed all the same |
 | Android reports the scan as healthy throughout | full-rate mode for 14 h 35 min of 14 h 36 min, never demoted, top priority |
@@ -197,8 +199,8 @@ Android logged 5 to 18 such changes a minute with the link idle and none after s
   (0.4 a second while moving), so they repeat the bad state and add no good one.
 - **The test guide gave wrong advice.** It said "no real difference, drive as usual". A repeated
   measurement of the disconnected step had overwritten 42 with 27, taken in a minute when
-  hearing was lower for another reason (the app's Wi-Fi looks had doubled), and the guide had no
-  step for audio at all.
+  fewer broadcasts were being sent nearby (the meter of idea 49, built afterwards, shows the
+  phone's hearing was unchanged in that minute), and the guide had no step for audio at all.
 - **Next test.** One drive on a known road in three parts: audio streaming, audio paused with
   the link up, and the car's Bluetooth disconnected.
 
@@ -464,9 +466,20 @@ Android logged 5 to 18 such changes a minute with the link idle and none after s
 ### 49. The app measures how much Bluetooth it is hearing
 - **What:** Every Bluetooth broadcaster repeats at its own fixed pace, so the gaps between hearings of one device are whole multiples of that pace. From the gaps the app can work out what share of a nearby device's broadcasts it caught, and so tell the driver when Bluetooth detection is impaired instead of staying silent about it.
 - **From:** The search for why reception is thin in the car. Android reported a healthy scan the whole time, so the app has no other way to know.
-- **Fate:** First measurement made, not built. On strong devices the share caught was 40% at the desk (two recordings, 40% and 39%) and 10% pooled over the drive (median 13% per two-minute window).
-- **Limits seen:** in 92 of 151 two-minute windows on the road no device was heard often enough to measure, and the figure is biased upward when reception is poor, because a device only counts from its first to its last hearing.
-- **Bring back:** Tune and grade it on the parked test of the evening of 23 December, which gives minutes at three known levels in the same place: no link, link idle, and audio streaming.
+- **Fate:** Built and graded (`engine/scanner/BleHearingMeter.kt`, with 14 unit tests and a replay test). Not wired into the app.
+- **Measured on the evening of 23 December 2026** (replay of the recording, one reading every 5 s, skipping the first minute of each state):
+
+| State | Share of strong devices' broadcasts caught | Readings with the right level |
+|---|---|---|
+| No car link (desk, in the car, car on and disconnected) | 75%, 75%, 78%, 77% | "good" in 342 of 342 |
+| Link up, nothing playing (two connections) | 36% and 25% | "reduced" in 31 of 31 |
+| Audio streaming, both drives | 0 to 6% | "poor" in 476 of 476 |
+
+- **It measures hearing, not how much is around.** In one minute with no link the raw count fell from 42 to 27 broadcasts a second. The meter stayed at 77%: fewer broadcasts were being sent nearby, and the phone was hearing them as well as before.
+- **What a reading means for a device coming the other way** (in range for 1.7 s, broadcasting every 0.3 s): missed 1 time in 2,500 at 75%, 1 time in 5 at 25%, and 5 times in 6 at 3%. This treats each broadcast as caught or missed on its own. Checked against the silences actually measured: the chance of hearing nothing from a nearby device for 3 s was 13.5% measured against 10.2% predicted with no link, 40.9% against 37.7% with the link idle, and 97.4% against 97.4% with audio streaming.
+- **Limits.** It needs one strong device nearby that keeps a steady pace. On both drives exactly one such device travelled in the cabin and the reading rested on it alone; with none, the reading while moving is "unknown". Devices that repeat faster than about every 60 ms are not used, because the phone's time stamps scatter by 5 to 12 ms. It reacts in about a minute. One phone, one car, one evening.
+- **Prior art:** 43 searches on 23 December 2026, listed at the end of this file. The whole idea was not found. Its parts exist separately.
+- **Bring back / next:** Grade it on a drive with good hearing. Wiring it in changes what the app shows, so it needs the owner's yes.
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 
@@ -512,3 +525,61 @@ systematic claims review.
 36. Genevo OR K40 OR Cobra Road Scout app radar alert shows estimated distance to police radar signal not crowdsourced signal strength
 37. JBV1 alert track time duration same bogey "tracked" distance "mi" overlay radar alert how far since first detected app V1Driver bogey tracking across drift
 38. Vortex Radar "signal strength" graph Highway Radar percent raw signal Uniden R8 priority alert history chart review
+
+## Prior-art searches for the hearing meter (23 December 2026)
+
+Run by a separate search agent; 43 searches. "Not found" means not found in these searches.
+
+| Part of the idea | Result | Closest thing found |
+|---|---|---|
+| Working out a listener's own share of broadcasts caught from the pace of bystander devices | Partly | Estimating a device's pace from the gaps exists (Home Assistant's `habluetooth` library, nRF Connect, a Broadcom patent US8737917 that uses it to narrow the scan window). None turns it into the listener's own share caught. The mathematics of finding a period from sparse timing data is established in radar signal processing (Sadler and Casey; Sidiropoulos and others). For Wi-Fi, counting an access point's regular beacons to estimate a sniffer's losses was published in 2007 (Mahanti and others) |
+| A live "how much Bluetooth am I hearing" reading in an app | Not found | Scanner apps show counts and signal strength. One method needs a sequence number sent by a cooperating device |
+| A stated chance of missing a passing device, from a live measurement | Not found | The theory exists in papers on detection within a dwell time; no app feeds it a measured share |
+| Loss of Bluetooth listening during audio streaming to a car | Partly | Reported in forum posts without measurements (one for car audio on other phones, where an ordinary speaker did not cause it). One report says turning off the phone's audio hardware offload helped partly. No measurement near the factor of forty found here |
+| Reception measured with known test transmitters | Found | Several studies with their own transmitters; none uses bystanders |
+
+Queries:
+
+1. BLE advertisement reception ratio estimation passive scanner
+2. estimate BLE advertising interval from received timestamps multiples of interval packet loss
+3. Android BLE scan results drop while A2DP Bluetooth audio streaming
+4. BLE scanning classic Bluetooth A2DP coexistence scan starvation measurement
+5. Android BLE scan efficiency measurement app advertisements per second "scan performance"
+6. patent determining Bluetooth scan effectiveness quality indicator advertisement reception rate display user
+7. exposure notification BLE scan reception probability measurement beacons Google Apple contact tracing packet reception ratio smartphones
+8. BLE neighbor discovery latency model advertising interval scan window scan interval discovery probability within dwell time
+9. Wi-Fi Bluetooth coexistence Android phone BLE scan missed advertisements Wi-Fi traffic measurement study smartphones
+10. github Android BLE scanner stops receiving advertisements when music playing Bluetooth headphones issue
+11. Android issue tracker BLE scan slow when connected to car Bluetooth audio few results AltBeacon A2DP beacon detection
+12. estimate scanner sniffer capture ratio from periodic beacons of bystander devices self-calibration crowd counting BLE
+13. Wi-Fi beacon frames passive packet loss estimation capture completeness sniffer periodicity estimate missed frames
+14. nRF Connect advertising interval estimate how calculated missed packets scanner app
+15. app "scan health" OR "scan quality" Bluetooth tracker detector AirTag scanner shows how reliably scanning
+16. AOSP ScanManager downgrade scan mode A2DP active BLE scan window interval Bluetooth stack connecting profile
+17. Nordic DevZone Android phone not receiving advertisements during music streaming A2DP scan miss rate
+18. "A2DP" "BLE scan" interference beacons car audio iOS iBeacon detection delayed while streaming music
+19. tracker detection app probability of missing device dwell time shown to user Bluetooth detection likelihood surveillance camera detector app
+20. scan duty cycle estimation from inter-arrival times of advertisements "scanning duty cycle" infer receiver losses smartphone without reference beacon
+21. patent scanning device estimates advertising interval of neighboring BLE devices determines missed advertisements adjusts scan window coexistence
+22. Google Patents measure scan success rate Bluetooth low energy scanning using ambient advertisements from unknown devices adaptively coexistence A2DP
+23. arXiv inferring BLE advertising intervals in the wild from smartphone scans lost packets greatest common divisor estimator
+24. estimating period of periodic signal with missing observations sparse noisy timing data PRI estimation Bluetooth Sidiropoulos modified Euclidean algorithm
+25. habluetooth advertisement_tracker learn advertising interval Home Assistant Bluetooth scanner
+26. BLE scanner app shows packet reception rate percentage missed packets sequence number RuuviTag reception statistics gateway
+27. Android Bluetooth audio playing BLE scanning very slow reddit OR stackoverflow "while playing music" beacon scan results few
+28. issuetracker.google.com BLE scanning performance degraded when A2DP audio playing Pixel
+29. Leith Farrell contact tracing Bluetooth received packets measurement Android scanning every few minutes reception rate GAEN scan instantaneous 4 seconds probability of detection
+30. Samsung developer forum cannot find nearby BLE beacons when streaming Bluetooth audio in car Galaxy
+31. patent BLE scan window during A2DP streaming 23 ms beacon scanning short slots audio gap not noticeable
+32. "Flock" OR "AirTag" detector open source ESP32 probability of catching beacon as you drive past dwell time advertising interval miss probability
+33. Waze beacons BLE tunnel reception while music streaming car Bluetooth phone scanning problem OBD BLE drops A2DP Android measurement packets per second
+34. "Bermuda" OR "Home Assistant" Bluetooth proxy scanner reception percentage per scanner advertisements missed statistics "advertisement monitor"
+35. Bluetooth roadside detection probability moving vehicle speed advertising interval contact time BLE scanner analytical "probability of detection" passing
+36. BLE scanner app live advertisements per second meter radio health indicator "scan rate" app Play Store Bluetooth receive performance
+37. radar detector companion app BLE Highway Radar OR V1 scanning body camera Axon detection Bluetooth audio car reduces detection warning users
+38. smartphone BLE scanning loss during WiFi scanning measurement beacons percentage Android experiment classic Bluetooth connection reduces received advertisements by factor
+39. contact tracing app Bluetooth headphones music streaming reduces exposure notification detection scanning loss study
+40. "Smartphones & BLE Services: Empirical Insights" beacon miss rate scan interval Android, and "Connection-less BLE performance evaluation on smartphones" method
+41. "BLE" "while streaming A2DP" advertisements received percent measured ESP32 coexistence scan loss numbers packets dropped
+42. A query in Chinese for lost Bluetooth broadcasts while a phone plays music over Bluetooth
+43. software "estimate packet loss" from advertising interval gaps BLE unknown devices github "capture ratio" sniffer advertisements missed estimate per device

@@ -17,8 +17,8 @@ Written 23 December 2026 for the session that takes this work further. Read
   failed its pass mark and was withdrawn; see IDEAS.md, "What the parked test showed". Not yet
   measured: the road with nothing playing, or with no link. Every Bluetooth idea in IDEAS.md was
   tested on data recorded with audio streaming.
-- **One engine is built and tested, and is not wired into the app:** the radar source tracker
-  below.
+- **Two engines are built and tested, and neither is wired into the app:** the radar source
+  tracker and the Bluetooth hearing meter, both below.
 
 ## What is in the branch
 
@@ -26,6 +26,8 @@ Written 23 December 2026 for the session that takes this work further. Read
 |---|---|---|
 | Radar source tracker | `app/src/main/java/com/sentinelr8/engine/r8/RadarSourceTracker.kt` | Pure Kotlin, 9 unit tests and a replay test pass. Not called from anywhere |
 | Its tests | `app/src/test/java/com/sentinelr8/engine/r8/RadarSourceTrackerTest.kt` | Run with `./gradlew :app:testLabDebugUnitTest --tests "com.sentinelr8.engine.r8.RadarSourceTrackerTest"` |
+| Bluetooth hearing meter | `app/src/main/java/com/sentinelr8/engine/scanner/BleHearingMeter.kt` | Pure Kotlin, 14 unit tests and a replay test pass. Not called from anywhere |
+| Its tests | `app/src/test/java/com/sentinelr8/engine/scanner/BleHearingMeterTest.kt` | Same command with `com.sentinelr8.engine.scanner.BleHearingMeterTest`. The replay reads `SENTINEL_BLE_REPLAY` |
 | Drive recorder | `engine/diagnostics/DriveProbe.kt` | In the lab app, active only in builds made with `-PdriveProbe=true`. It only listens |
 | Standalone recorder | `tools/rfprobe/` | Separate app, superseded by the built-in recorder |
 | The record | `docs/next-feature/IDEAS.md` | 49 ideas with fates and numbers, and the prior-art searches for the radar ideas |
@@ -62,7 +64,31 @@ independent ground truth. The 3,000 m rule rests on physics and on 16 passes. An
 at 1,500 m was tried and removed because it gave a false call. The owner has no detector
 available for now, so no new passes will arrive for a while.
 
-## Wiring it in (not done; each step that changes an alert needs the owner's yes)
+## The Bluetooth hearing meter
+
+**What it answers.** How much of the Bluetooth around it the phone is hearing right now, as a
+share from 0 to 100%, with a level: good, reduced, poor or unknown. Android cannot tell the app
+this: it reported a healthy scan while audio streaming to the car cut delivery forty times.
+
+**How it decides.** Every broadcaster repeats at a fixed pace, so gaps between hearings of one
+device are whole multiples of that pace. The meter recovers the pace from the gaps, even when
+most broadcasts were missed, and divides hearings by broadcasts sent. It uses strong devices
+only: fixed ones while the phone stands still, ones that travel in the cabin while it moves. A
+device that falls silent alone has left; all falling silent together is deafness.
+
+**Measured.** Replay of the evening of 23 December: 75 to 78% with no car link, 36% and 25% with
+the link idle, 0 to 6% while audio streamed; the right level in 849 of 849 readings. See idea 49
+in IDEAS.md for the limits. The largest: it needs one steady strong device nearby, and on the
+drives there was exactly one.
+
+**Wiring it in (not done).** Call `onAdvertisement` from `BleThreatScanner.emitResult` with the
+address, the signal level and a number that identifies the layout of the broadcast (a hash of
+its data-field types and lengths). Call `onSpeed` once a second. Read `reading(now)` every few
+seconds and call `reset()` when a scan starts. Showing "Bluetooth hearing: poor" and the reason
+(audio is streaming to the car: `BluetoothA2dp` connected and `AudioManager.isMusicActive`)
+changes what the app shows, so it needs the owner's yes and a setting that is off by default.
+
+## Wiring the radar tracker in (not done; each step that changes an alert needs the owner's yes)
 
 1. **Keep the fine reading.** `UnidenR8PacketParser.parseSlotRecord` validates the fifth field of
    a slot and then drops it. Add it to `R8Slot` as an optional number. It runs from about 20 to
