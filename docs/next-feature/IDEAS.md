@@ -272,11 +272,15 @@ Three things the recording showed that the drive was not planned to test. Each i
   weakest level the phone reports. It was shown on screen and not spoken, because the app waits
   for a second broadcast before it speaks. Passing the same spot in the first two laps the phone
   heard nothing from that device. One broadcast cannot show why.
-- **A source that stands still was spoken as a patrol vehicle, twice.** The same router rule
-  matched at the same spot on the first two laps, eleven minutes apart, from two addresses that
-  differ in the last digit (one box, two radios; see idea 44). A source found in the same place
-  on consecutive laps is not travelling. On the third lap a different router matched at that
-  spot and stayed on screen only.
+- **One box matched the router rule on the first two laps, and it was not standing still.**
+  *Corrected the same day:* this entry first said the two matches were "at the same spot" and
+  that the source therefore stood still. That was read off clock times, not positions, and it
+  was wrong. By position the two looks were 331 m apart on one straight road, from two addresses
+  that differ in the last digit (one box, two radios; see idea 44), and the box was not heard at
+  all on the third lap. A router that stands still was placed more than 300 m apart by two laps
+  in 1 case of about 3,000 (see "What placing a source along the road showed"), so this box
+  very probably moved between laps: it behaves like a vehicle. On the third lap a different
+  router matched elsewhere on the loop and stayed on screen only.
 
 The guide itself: it followed the live recording, spoke every turn on all three laps, and
 noticed the car reconnecting by itself 24 seconds after it was disconnected, so that stretch was
@@ -308,6 +312,45 @@ strength; with one look it is where the car was at that look. Nothing is tuned.
 | Can a router be placed along the road from one pass? (Wi-Fi, all three laps) | For the same router, the places from two different laps differ by 50 m or less in half the cases and by 150 m or less in 9 of 10 |
 | Does full Bluetooth hearing place a device along the road closely? (laps two and three) | The two places differ by 20 m or less in half the cases and by 60 m or less in 9 of 10 |
 | Does the countdown of idea 5 work now that Bluetooth is heard at full rate? (tuned on lap two, graded on lap three) | The mark of idea 5, unchanged: within 35% of the true time to passing in at least half the graded moments, and clearly better than always guessing the typical time |
+
+### What placing a source along the road showed (24 December 2026)
+
+| Question | Result |
+|---|---|
+| Can a router be placed along the road from one pass? | **Passed.** 2,957 pairs of passes of the same router on different laps: the two places differ by 16 m or less in half the cases and by 55 m or less in 9 of 10. One pass in 2,958 disagreed by more than 300 m |
+| Does full Bluetooth hearing place a device along the road closely? | **Passed.** 86 devices on laps two and three: 4 m or less in half the cases, 13 m or less in 9 of 10 |
+| Does the countdown of idea 5 work at full Bluetooth rate? | **Failed again.** 80 graded moments on lap three: the signal was growing in 52, and the estimate was within 35% of the true time in 12 of those (23%). Always guessing 8 seconds scored 32% |
+
+- **Even one look places a router.** Passes with a single look on both laps: 18 m in half the
+  cases, 58 m in 9 of 10. With three or more looks on both: 10 m and 31 m.
+- **What the phone can say at the moment it first hears a source** (the source's place taken from
+  the other laps; "+" is ahead of the car along the road):
+
+| Source | Middle case | 8 cases in 10 |
+|---|---|---|
+| Router, first look, all strengths (3,761 first looks) | 9 m ahead | from 28 m behind to 60 m ahead |
+| Router, first look at -70 or stronger | 5 m ahead | from 28 m behind to 32 m ahead |
+| Router, first look weaker than -88 | 20 m ahead | from 56 m behind to 79 m ahead |
+| Router that goes on to give three or more looks | 51 m ahead | from 16 m to 114 m ahead |
+| Bluetooth device, car disconnected (85 devices) | 21 m ahead | from 5 m to 44 m ahead |
+
+- **So the phone hears most standing sources only when the car is nearly beside them.** "Where
+  the car was when it heard it" is already a place good to a few tens of metres, and after the
+  pass it is good to about 15 m for a router and about 5 m for a Bluetooth device. This is also
+  why the countdown fails: there are only a few seconds between first hearing and passing, and
+  in them obstacles change the signal more than the approach does.
+- **Audio streaming removes the Bluetooth half of this.** Devices with four or more looks on
+  both laps: 86 for laps two and three, 6 for laps one and three.
+- **Standing or moving shows up when a source is met twice.** The box under the router rule was
+  placed 331 m apart on two laps (see the correction above). A standing source does not do that.
+- **Limits.** The comparison is between laps, so it shows that the place is repeatable, not that
+  it is true: a source heard through a gap between buildings would be placed at the gap on every
+  lap. Nearly all of these sources are home routers and home devices behind walls, heard at short
+  range. A router on a vehicle in the open carries further, so its first look comes from further
+  away, and there is no measurement of that yet. Nothing here says how far off the road a source
+  is, on which side, or how it moves. One listener on a straight road cannot tell left from
+  right at all, because the two cases give the same readings; that takes a turn in the road, a
+  second listener in the car, or the map (a vehicle is on a road).
 
 ## Two faults the owner reported (23 December 2026, night)
 
@@ -410,7 +453,7 @@ both editions (691 and 695 tests, none failed).
 ### 5. Countdown to passing ("looming")
 - **What:** The rate at which a signal grows gives the time until the closest point directly, without knowing the distance or the transmitter's strength. The app would show "you pass it in 9 seconds".
 - **From:** Aviation collision warning, which alerts on time to closest approach, and the way eyes judge an approaching object.
-- **Fate:** Killed by a test for Bluetooth. Killed by the numbers for Wi-Fi: it needs three or more looks, and 96% of moving Wi-Fi passes have fewer.
+- **Fate:** Killed by a test for Bluetooth. Killed by the numbers for Wi-Fi: it needs three or more looks, and 96% of moving Wi-Fi passes have fewer. Tested again on 24 December 2026 with Bluetooth heard at full rate and the car disconnected, and it failed again (23% within 35% of the truth, against 32% for guessing).
 - **Why:** Success was defined beforehand as "within 35% of the true time in at least half the cases, and clearly better than guessing". Tuned on 25 passes of one drive, graded on 56 passes of other drives (170 moments with 3 s or more to go). The signal was growing measurably in only 22% of moments. When it was, the estimate was within 35% of the truth 27% of the time. Always guessing the typical 8 seconds scored 36%. The app's present method (distance from level, divided by speed) scored 1%.
 - **Caveat:** The logs keep one Bluetooth reading a second and the app sees up to eight. Fading stays similar for about half a second, so the real gain from the extra readings is small.
 - **Bring back:** A measurement that fading does not disturb (idea 9). With true ranges, time to pass is range divided by closing speed.

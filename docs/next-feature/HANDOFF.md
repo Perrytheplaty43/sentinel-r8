@@ -161,13 +161,19 @@ the owner reported", has the findings and the numbered list of what was built.
    a line on screen when sound is playing through the car ("Bluetooth hearing is cut"), read
    from the audio state and not from the meter; and alerts played from the phone's own speaker
    when nothing else is playing through the car, so that an alert does not cut hearing. Neither
-   is built. Also open: a source found at the same spot on consecutive passes was spoken as a
-   patrol vehicle twice.
-3. **Test the Bluetooth ideas again** on a drive recorded with full Bluetooth hearing, starting
-   with idea 5.
-4. **Seconds until a radar source is reached** (idea 37): 51% against 20% for guessing on 4
+   is built, and the owner has since said that work must serve the goal of placing each source
+   on a map, so do not offer these first.
+3. **Place sources along the road (measured 24 December 2026, not built).** A standing source
+   is placed from one pass to about 15 m (router) or 5 m (Bluetooth device, car disconnected),
+   and at the first look it is already within a few tens of metres of the car. A source met
+   twice at places far apart is moving. See IDEAS.md, "What placing a source along the road
+   showed". Not measured: sources in the open on vehicles, distance off the road, side, and
+   movement. Those need a transmitter whose true position is known.
+4. **Idea 5 (countdown) was tested again at full Bluetooth hearing and failed again.** The other
+   Bluetooth ideas have not been tested on full hearing.
+5. **Seconds until a radar source is reached** (idea 37): 51% against 20% for guessing on 4
    graded passes. It needs about 20 passes.
-5. **"Behind you now" after one Wi-Fi look** (idea 47): measured, not built, and it changes
+6. **"Behind you now" after one Wi-Fi look** (idea 47): measured, not built, and it changes
    what an alert says.
 
 ## Limits that still apply
