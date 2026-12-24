@@ -9,7 +9,7 @@ measured number when there was a test), and what would have to change to bring i
 
 No real coordinates, street names or device addresses appear here. The test data are three
 private drive logs (December 20 to 22, 2026; about 480 km; about 181,000 radio sightings) and one
-wide recording of a 5.1-hour drive on December 23, 2026 (about 460 km, made with the built-in
+wide recording of a 5.1-hour drive on December 23, 2026 (about 326 km, made with the built-in
 recorder described below), all kept outside the repository.
 
 **Fates used below:** *finalist*, *killed by a test*, *killed by the physics* (this includes
