@@ -219,6 +219,51 @@ the car's Bluetooth disconnected. Only stretches at 10 mph or more are compared.
 If the first row fails, the standstill finding does not carry over to the road, and what limits
 hearing while moving is something else.
 
+## Two faults the owner reported (23 December 2026, night)
+
+Looked into by reading the code and the recordings of that day. Nothing was changed.
+
+### A muted plane alert comes back and speaks again
+
+- **Cause.** A tap mutes one alert for 5 minutes (`ThreatFusionEngine.DEFAULT_TEMP_MUTE_MS`). The
+  same tap erases what the app remembers of having announced it
+  (`SentinelServiceController.muteThreatTemporarily` calls `forgetAudioEncounters`). When the 5
+  minutes end, the plane is announced by voice as if it had just appeared. A patrol car is gone
+  within 5 minutes; a plane stays for an hour.
+- **Measured on the day drive.** Two planes were in range for 81 minutes and the log holds 15
+  spoken plane alerts. Of the eight gaps between repeats of the same plane, five were between
+  5 min 4 s and 5 min 7 s. With two planes that is one spoken alert about every two and a half
+  minutes. 11 of the 15 were for a plane more than 10 km away.
+- **Not checked.** Three of the 15 were at about 24 km, the edge of the 15-mile search radius. A
+  plane that drifts out of the radius and back in is probably announced as new each time.
+- **No setting covers it.** The plane settings are on or off, search radius and ceiling. There is
+  no way to keep planes on screen without sound.
+- **Proposed, needs the owner's yes because it changes an alert:** planes are shown without sound
+  unless a new setting is switched on, and a muted plane stays muted until it has left.
+
+### Almost no plate-reader camera alerts
+
+- **Not a matching fault.** In about six and a half hours of recordings on 23 December the phone
+  received 121,815 Bluetooth broadcasts and 45,917 Wi-Fi sightings. None matched any part of the
+  camera rules: no address prefix, no name, no service id, no maker id. In the app's own logs of
+  20 to 23 December the main camera rule matched 0 times.
+- **Not a setting, as far as could be checked.** Each built-in rule has a switch in the rule list
+  at the bottom of the settings screen. The phone was not connected, so the switch was not read.
+  It would not change the result: there was nothing to match.
+- **Where the two spoken camera alerts of 23 December came from.** Both were one remembered spot.
+  It was built from a single hearing on 21 December that lasted one second: 4 rows from 3 devices
+  matching the low-confidence hint rule `flock_battery_ble`, the strongest at -84 dBm.
+  `KnownSiteIndex` turns any camera-category sighting of -85 dBm or stronger into a remembered
+  spot and announces it at medium confidence, whatever the confidence of the rule that logged it.
+  Whether a camera stands there is unknown.
+- **Why the phone hears nothing.** Two searches on 23 December found hobbyist detector projects
+  and articles, none verified. They say such cameras are found mainly by a kind of Wi-Fi frame
+  that needs a radio in a listening mode a phone app does not have. A phone can receive two other
+  things, a Wi-Fi access point and Bluetooth broadcasts. The same sources report the access point
+  as switched off in normal use and the broadcasts as limited to some hardware. On top of that,
+  the phone caught 2 to 6% of Bluetooth broadcasts in the car that day.
+- **Next:** idea 50.
+
 ## Ideas
 
 ### 1. Direction from the car's own shadow
@@ -496,6 +541,22 @@ hearing while moving is something else.
 - **Limits.** It needs one strong device nearby that keeps a steady pace. On both drives exactly one such device travelled in the cabin and the reading rested on it alone; with none, the reading while moving is "unknown". Devices that repeat faster than about every 60 ms are not used, because the phone's time stamps scatter by 5 to 12 ms. It reacts in about a minute. One phone, one car, one evening.
 - **Prior art:** 43 searches on 23 December 2026, listed at the end of this file. The whole idea was not found. Its parts exist separately.
 - **Bring back / next:** Grade it on a drive with good hearing. Wiring it in changes what the app shows, so it needs the owner's yes.
+
+### 50. Plate-reader cameras from the public map of their positions
+
+- **What:** Warn of a camera ahead from a public, crowd-sourced list of camera positions
+  (OpenStreetMap data, which the DeFlock project maps), by GPS, with distance and direction, the
+  way the app already shows a remembered spot.
+- **Where from:** The owner asked on 23 December 2026 why the app gives almost no camera alerts.
+- **Fate:** Proposed. Not built, not tested.
+- **Reason:** By radio the phone received nothing it could recognise as a camera in six and a
+  half hours of recordings (see "Almost no plate-reader camera alerts" above). A map does not
+  depend on what the phone hears.
+- **Against the bar:** Not new. The map already exists as an app, so it fails the third point.
+  It answers the owner's question on ordinary drives, which the radio rules do not.
+- **Bring back / next:** Needs the owner's yes. Fetch the list for a large region at a time so
+  that the car's position is not sent anywhere. How complete the list is near the owner's roads
+  is unknown.
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 
