@@ -107,10 +107,13 @@ changes what the app shows, so it needs the owner's yes and a setting that is of
 ## Open work, in the order I would take it
 
 1. **Measure the same thing on the road:** one drive in three parts, with audio streaming, with
-   audio paused and the link up, and with the car's Bluetooth disconnected.
-2. **Build idea 49**, the app's own measure of how much Bluetooth it hears, and grade it on the
-   parked test's minutes at three known levels. The app could then tell the driver when its
-   Bluetooth hearing is cut, which today it cannot know.
+   audio paused and the link up, and with the car's Bluetooth disconnected. The owner planned it
+   for 24 December 2026. What it has to show is written in IDEAS.md ("What the three-loop drive
+   has to show"), from before the drive.
+2. **Grade the hearing meter (idea 49) on that drive.** It is built and passed its replay of the
+   parked test at three known levels, but it has not been tried on a road with good hearing.
+   Then, with the owner's yes, wire it in so the app can tell the driver when its Bluetooth
+   hearing is cut, which today it cannot know.
 3. **Test the Bluetooth ideas again** on a drive recorded with full Bluetooth hearing, starting
    with idea 5.
 4. **Seconds until a radar source is reached** (idea 37): 51% against 20% for guessing on 4
