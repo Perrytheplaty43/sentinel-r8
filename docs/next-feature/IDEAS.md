@@ -8,8 +8,9 @@ Each entry says what the idea does, where it came from, what happened to it, why
 measured number when there was a test), and what would have to change to bring it back.
 
 No real coordinates, street names or device addresses appear here. The test data are three
-private drive logs (December 20 to 22, 2026; about 480 km; about 181,000 radio sightings), kept
-outside the repository.
+private drive logs (December 20 to 22, 2026; about 480 km; about 181,000 radio sightings) and one
+wide recording of a 5.1-hour drive on December 23, 2026 (about 460 km, made with the built-in
+recorder described below), all kept outside the repository.
 
 **Fates used below:** *finalist*, *killed by a test*, *killed by the physics* (this includes
 limits of Android on an unrooted phone), *ruled out by the brief*, *fails the bar* (it would
@@ -35,11 +36,26 @@ These shaped the fate of many ideas, so they are stated once here.
 | A router heard weaker than about -84 dBm does not answer | 0 answers in 70 tries below -84 dBm; 23% at -84 to -80; 73% at -72 to -66; 80% above -60 |
 | The raw reading is the true distance plus a fixed reply delay that depends on the router's maker and band | 2,800 to 3,300 m; routers of one maker and band sit within about 7 m of each other |
 | About two in three signature meetings had a Wi-Fi look strong enough to be ranged | 31 of 46 meetings in 480 km (6.5 per 100 km); 23 of them while moving |
+| From a moving car, ordinary routers almost never answer a timing request | at 20 mph or more and -80 dBm or stronger: 2% of 618 requests answered; 1 router in 98 gave five readings (December 23 drive) |
+| The reason is that the router is already gone | at 30 mph or more, 79% of 8,081 passes are a single look, and the look is 3.3 s old (59 m of driving) when the first request goes out |
+| Silence after a look means the source has been left behind | after two silent scans at 30 mph or more, the router is heard again within a minute in 2.4% of 6,956 cases |
+| The app's own ranging of matched routers rarely gets an answer on the road | 21 answers in 121 attempts; 6 of 44 matched routers answered at all; at 20 mph or more only above -72 dBm |
+| On a real drive the direction feature said nothing for most Wi-Fi alerts | 36 of 39 Wi-Fi alert episodes showed no direction from start to end; 23 of the 39 rested on one look |
+| The radar detector sends a much finer signal reading than its bars | values from 20 to 200 at two readings a second, against 8 bars; the app reads the bars only |
+| A radar signal tracks closeness far better than Wi-Fi or Bluetooth do | per pass, correlation of the fine reading with closeness: median 0.81 over 9 passes |
+| In the car the phone receives far less Bluetooth than on a desk | 60 broadcasts a second on the desk, 1.4 a second in the first 90 s of each drive session, 0.4 a second at 30 mph or more; cause not established |
+| The built-in recorder costs few Wi-Fi looks | 2.3% of looks while moving (about 103 of 4,400) |
 
 **What the tests add up to.** Every idea that tries to get more out of signal *strength* fails on
 the same two facts: 4 to 6 dB of fading, and one look per router every 3.3 s. The direction
 feature already sits at the edge of what strength can tell. The one measurement the phone can make
-that fading does not disturb is *time* (idea 9).
+that fading does not disturb is *time* (idea 9), and the road test of December 23 showed that it
+fails on the second fact too: a router heard once is out of reach before it can be asked.
+
+So nothing reached the bar. What limits the live picture is how little the phone hears of each
+source, not how the readings are processed. The one source that is heard continuously and in line
+of sight is radar through the detector, and that is where the December 23 data point (ideas 37,
+45 and 46).
 
 ## The recording that settles idea 9
 
@@ -76,6 +92,26 @@ tuning; only the second half is graded.
 | Is the router's reply delay the same for one maker? | For makers seen 5 times or more, at least 80% of units agree within 15 m |
 
 If the first row fails, idea 9 is killed by its test and nothing reached the bar.
+
+## What the road test showed
+
+Recorded on 23 December 2026: 5.1 hours, 424 ordinary routers followed, 2,995 timing requests,
+329 answered. Morning leg for tuning, afternoon leg graded; the result is the same on both.
+
+| Question | Needed | Measured | Result |
+|---|---|---|---|
+| Do routers answer from a moving car? | 50% of requests; 60% of routers with 5 readings | 2% of 618 requests; 1% of 98 routers (afternoon: 2% and 0%) | Fails |
+| Is the speed reading steady? | within 3 mph in 90% of 3-second stretches | 35% of 17 stretches; median error 3.6 mph | Fails |
+| Is a parked source called parked? | "oncoming" in at most 10% | 1 of 10 stretches at 20 mph or more; 36% of 25 stretches at 5 to 20 mph fall outside what is physically possible | Too few readings to grade; fails at low speed |
+| Seconds until passing | within 35% in 60% of cases | 6 passes had readings on both sides of the closest point | Cannot be graded |
+| Same reply delay for one maker? | 80% of units within 15 m | same 6 passes | Cannot be graded |
+
+Why it fails: the phone learns of a router from a scan result that is 3.3 s old (median), by which
+time the car has driven 59 m, and 79% of routers are heard in one scan only. Of the routers that
+were heard again later, 29% of requests were answered; of those never heard again, 0.6%. Below
+5 mph the answer rate was 31%.
+
+Idea 9 is therefore killed by its test, and with it ideas 42 and 43, which needed its distances.
 
 ## Ideas
 
@@ -134,7 +170,8 @@ If the first row fails, idea 9 is killed by its test and nothing reached the bar
 ### 9. Echo ranging: true distance by timing radio replies
 - **What:** The phone sends a short frame to a router it has just heard and times the automatic acknowledgement. That gives real distance several times a second, and from it closing speed, time to pass, and parked or moving.
 - **From:** Aircraft distance-measuring equipment. The app already uses this in a small way for closing speed.
-- **Fate:** Finalist, half proven. It passed the test standing still at home on the Pixel 10a; the test from a moving car is the drive recording described above.
+- **Fate:** Killed by its road test (see "What the road test showed"). It passed standing still at home on the Pixel 10a and failed from a moving car: 2% of requests answered where 50% was required.
+- **Bring back:** A way to ask a router within a fraction of a second of first hearing it, which Android's scan timing does not allow; or use at a standstill only, where 31% of requests were answered and the closing-speed reading was still too noisy (35% of stretches within 3 mph, 90% required).
 - **Measured standing still:** ordinary routers that support nothing special answer; about 3 readings a second on one router with 2 m between readings (1.6 a second while scanning runs flat out); no answer from routers heard weaker than about -84 dBm; the raw reading carries a fixed reply delay of 2,800 to 3,300 m that is the same to within about 7 m for routers of one maker and band. Following two routers at once more than halved the rate per router, so the design follows one.
 - **What it would give the driver:** (a) parked, oncoming or travelling the same way, and the other vehicle's speed, from how fast the distance changes compared with the car's own speed. This needs only differences between readings, so the reply delay drops out. (b) True distance and seconds to reach it, which needs the reply delay of that router model, learned from ordinary routers of the same maker passed earlier.
 - **Limits already known:** Bluetooth-only sources cannot be ranged. Single faint looks cannot be ranged (about one meeting in three). A source travelling the same way shows its distance and whether the gap is closing, but not whether it is ahead or behind, unless the car changes speed. Ranging takes radio time from scanning.
@@ -264,8 +301,11 @@ If the first row fails, idea 9 is killed by its test and nothing reached the bar
 - **Fate:** Fails the bar (map heuristics; the app already has spot memory from history).
 
 ### 37. Countdown to a radar source from the R8's signal strength
-- **What:** Apply idea 5 to the radar detector's own strength readings.
-- **Fate:** Not tested yet. Lab edition only; radar alerts in the logs are few.
+- **What:** Apply idea 5 to the radar detector's own strength readings, and show the seconds until the source is reached.
+- **Fate:** Tested once, promising, too few cases to call. Lab edition only.
+- **Why:** The detector's fine reading (idea 45) was used. Same criterion as idea 5, written before the run: with 3 s or more to go, within 35% of the true time in at least half the moments and clearly better than guessing. Truth is the moment the detector's arrow turns from front to rear. Tuned on 5 passes of December 21, graded on 4 passes of December 23 (245 moments): from the level, 51% of moments within 35% (per pass 21%); from how fast the level grows, 47% (per pass 40%); always guessing 21 s scored 20% (per pass 14%). It beats guessing, but four passes prove nothing.
+- **Limits seen:** the reading peaks a few seconds before the source is reached and then falls, and single passes are irregular.
+- **Bring back:** About 20 clean passes. Every drive with the detector adds some, and the app's drive log already stores the fine reading.
 
 ### 38. How many units work this area
 - **From:** Ecology's mark and recapture counts.
@@ -300,3 +340,29 @@ If the first row fails, idea 9 is killed by its test and nothing reached the bar
 ### 44. Two radios of one box as two readings
 - **What:** A vehicle router usually broadcasts on two bands and under several addresses. Ranging both gives two independent readings of the same distance and a check on each other.
 - **Fate:** Method, not a feature. Costs rate: two targets on different channels more than halved the readings per target in the at-home test.
+
+### 45. The radar detector's fine signal reading
+- **What:** The detector reports each alert's strength twice a second as a number from about 20 to 200, as well as in 8 bars. The app reads only the bars. The fine reading gives a smooth curve of the signal growing or fading, which the bars cannot.
+- **From:** The December 23 recording, while looking for any signal that tracks closeness.
+- **Fate:** Not built. The data are in hand: 2,345 readings in 61 radar encounters over two days.
+- **Why it matters:** over 9 passes the fine reading follows closeness with a median correlation of 0.81, which no Wi-Fi or Bluetooth reading in these logs comes near. One bar is about 12 steps of the fine reading. It is the input for ideas 37 and 46.
+- **Open:** prior art for this use has not been searched yet.
+
+### 46. One radar source, and whether it travels with you
+- **What:** Join radar alerts that are the same transmitter (same band, frequency drifting slowly) into one source, even across gaps, and say what it is doing: ahead and being approached, passed, or travelling the same way ahead of the car.
+- **From:** A real stretch of the December 23 drive. For ten minutes and 17 km at about 64 mph the detector kept reporting one Ka-band source, always in front, never passed, its frequency drifting by 4 MHz. The app showed it as 8 separate alerts, because it names a radar alert by its frequency. Two other Ka sources that day rose, flipped from front to rear and were gone within 25 and 100 s, as a source at the roadside does.
+- **Fate:** Not tested as a classifier. One clear example of "travelling ahead", so no accuracy figure exists.
+- **How it would decide:** a source at the roadside is passed within the distance at which it can be heard (the longest passes in the logs took 2.0 and 2.8 km). A source still in front after more road than that, with no steady growth in its reading, is moving the same way.
+- **Bring back:** More examples. Radar from other cars' driver-assistance sensors on the K band behaves the same way and is in the logs in number, which would allow a first test without waiting for rare cases.
+- **Open:** prior art has not been searched yet. The app's pacing detection covers Wi-Fi and Bluetooth matches only.
+
+### 47. "Behind you now" after one look
+- **What:** Most Wi-Fi alerts rest on one look, and the app then shows the same distance for about 25 s while the car drives on. Once two scans have passed in silence at speed, the app could say that the source has been left behind, and pin the single look to the place on the map where it was heard instead of to the moving car.
+- **From:** The December 23 recording.
+- **Fate:** Not built. The fact behind it is measured: after two silent scans at 30 mph or more, a router is heard again within a minute in 2.4% of 6,956 cases (5.4% after one silent scan, 1.5% after three). A faint first look that does return is 6 dB or more stronger the second time in 42% of cases, so the rule must not hide an alert, only change what it says.
+- **Fails the bar on its own:** it is a truer display of an existing alert, and it would change how alerts read, which needs the owner's approval.
+
+### 48. Timed replies at a standstill only
+- **What:** Idea 9 restricted to the case where it still gets answers: the car stopped or crawling next to a source that stays in earshot.
+- **Fate:** Not good enough as measured. Below 5 mph, 31% of requests were answered, and the closing speed over 3 s was within 3 mph of the truth in 35% of 17 stretches.
+- **Bring back:** Longer averaging (10 s instead of 3 s) and rejecting stray readings might reach a useful "it is moving" or "it is standing" at a red light. Not tested.
