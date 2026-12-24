@@ -219,6 +219,71 @@ the car's Bluetooth disconnected. Only stretches at 10 mph or more are compared.
 If the first row fails, the standstill finding does not carry over to the road, and what limits
 hearing while moving is something else.
 
+### What the three-loop drive showed (24 December 2026)
+
+The owner drove one loop of 3.2 miles three times from the same start, with one minute standing
+before each lap: audio streaming to the car, audio paused with the car still connected, and the
+car's Bluetooth disconnected. One recording, 42 minutes, 23,768 Bluetooth broadcasts. A guide on
+the laptop followed the recording over the cable, checked the phone's audio state before each lap
+and logged every step. Graded with the script and the marks written the evening before.
+
+Stretches at 10 mph or more, in 10-second periods:
+
+| State | Periods | Broadcasts heard a second, mean (median) | Different devices heard a minute |
+|---|---|---|---|
+| Audio streaming to the car | 45 | 0.69 (0.50) | 33 |
+| Audio paused, car connected | 42 | 5.71 (4.65) | 112 |
+| Car's Bluetooth disconnected | 43 | 10.23 (9.60) | 160 |
+
+Standing at the start point before each lap: 0.9, 5.8 and 11.2 a second.
+
+| Question | Result |
+|---|---|
+| Does audio streaming cut hearing on the road as it does standing still? | **Passed.** The disconnected lap heard 14.9 times what the audio lap heard (5 times was required) |
+| Is pausing the audio enough? | **Passed, narrowly.** The paused lap heard 56% of the disconnected lap (half was required). Pausing gives back about half, not all |
+| Does the hearing meter work on the road? | **Failed.** Disconnected lap: "good" in 80 of 84 readings, none "unknown", which meets its half of the mark. Audio lap: "poor" in 27 of 87 readings, "reduced" in 29, "unknown" in 31, where 8 of 10 "poor" was required |
+
+- **The parked finding carries over to the road.** With audio streaming the phone hears about a
+  fifteenth of the broadcasts and notices about a fifth of the devices that it does with the car
+  disconnected, on the same road minutes apart.
+- **What the meter can and cannot do while moving.** It never read "good" while the car was
+  connected (0 of 163 readings across the audio and paused laps) and read "good" in 95% of the
+  readings with the car disconnected, so it tells full hearing from cut hearing. It does not
+  grade how deep the cut is: in the audio lap its middle reading was 27% of broadcasts caught,
+  where the two drives of the evening before read 0 to 6% and the raw count says about 7% of the
+  disconnected lap. The cause of the higher reading was not found. It also had no reading in a
+  third of the audio lap and in 53 of 76 readings of the paused lap. Standing still in the audio
+  state it read 3%, as before.
+- **A simpler signal does the job the meter was built for.** The phone's own audio state
+  (the car's audio link connected, and sound playing) separated the three laps exactly: every
+  change of that state was followed by the change in hearing. The app can read that state
+  directly, so "hearing is cut because sound is playing through the car" needs no meter.
+
+Three things the recording showed that the drive was not planned to test. Each is one event:
+
+- **The app's own alert sound cuts its hearing.** In the paused lap the app spoke an alert
+  through the car for 27 seconds. The phone's audio state changed to streaming in the same
+  second, and broadcasts heard fell from 5.8 a second in the minute before to 0.5 during the
+  alert, then returned. So while the app speaks through the car it hears a tenth of what it
+  heard a moment earlier, at the moment something is near. Not built: playing alerts from the
+  phone's own speaker when nothing else is playing through the car. It changes how alerts
+  behave, so it needs the owner's yes.
+- **One plate-reader camera match, in the disconnected lap only.** A single broadcast at the
+  weakest level the phone reports. It was shown on screen and not spoken, because the app waits
+  for a second broadcast before it speaks. Passing the same spot in the first two laps the phone
+  heard nothing from that device. One broadcast cannot show why.
+- **A source that stands still was spoken as a patrol vehicle, twice.** The same router rule
+  matched at the same spot on the first two laps, eleven minutes apart, from two addresses that
+  differ in the last digit (one box, two radios; see idea 44). A source found in the same place
+  on consecutive laps is not travelling. On the third lap a different router matched at that
+  spot and stayed on screen only.
+
+The guide itself: it followed the live recording, spoke every turn on all three laps, and
+noticed the car reconnecting by itself 24 seconds after it was disconnected, so that stretch was
+not counted. Its numbers agree with the grading script (0.7, 5.7 and 10 a second). Two faults:
+it told the driver "music is playing, pause it" when the sound was the app's own alert, and it
+waited 20 seconds of standing before ending a lap, so the driver ended each lap with a key.
+
 ## Two faults the owner reported (23 December 2026, night)
 
 Looked into by reading the code and the recordings of that day. The owner then asked for all of
@@ -551,7 +616,7 @@ both editions (691 and 695 tests, none failed).
 ### 49. The app measures how much Bluetooth it is hearing
 - **What:** Every Bluetooth broadcaster repeats at its own fixed pace, so the gaps between hearings of one device are whole multiples of that pace. From the gaps the app can work out what share of a nearby device's broadcasts it caught, and so tell the driver when Bluetooth detection is impaired instead of staying silent about it.
 - **From:** The search for why reception is thin in the car. Android reported a healthy scan the whole time, so the app has no other way to know.
-- **Fate:** Built and graded (`engine/scanner/BleHearingMeter.kt`, with 14 unit tests and a replay test). Not wired into the app.
+- **Fate:** Built and graded (`engine/scanner/BleHearingMeter.kt`, with 14 unit tests and a replay test). Not wired into the app. **Failed its road mark on 24 December 2026:** while moving it tells full hearing from cut hearing, but it does not grade the cut and is often without a reading. The phone's audio state gives the same warning more simply. See "What the three-loop drive showed".
 - **Measured on the evening of 23 December 2026** (replay of the recording, one reading every 5 s, skipping the first minute of each state):
 
 | State | Share of strong devices' broadcasts caught | Readings with the right level |

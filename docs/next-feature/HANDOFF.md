@@ -14,9 +14,13 @@ Written 23 December 2026 for the session that takes this work further. Read
   hears about 40 with no car link and about 8 with the link up and nothing playing. The app's
   scan is set up correctly and Android reports it as healthy the whole time. This comes from a
   parked test on the evening of 23 December. The first form of the finding ("the link alone")
-  failed its pass mark and was withdrawn; see IDEAS.md, "What the parked test showed". Not yet
-  measured: the road with nothing playing, or with no link. Every Bluetooth idea in IDEAS.md was
-  tested on data recorded with audio streaming.
+  failed its pass mark and was withdrawn; see IDEAS.md, "What the parked test showed". Every
+  Bluetooth idea in IDEAS.md was tested on data recorded with audio streaming.
+- **The same holds on the road (measured 24 December 2026).** One loop driven three times: 0.7
+  broadcasts a second with audio streaming, 5.7 with audio paused and the car connected, 10.2
+  with the car's Bluetooth disconnected. Pausing gives back about half. The app's own spoken
+  alert, played through the car, cut hearing to a tenth for as long as it played. See IDEAS.md,
+  "What the three-loop drive showed".
 - **Two engines are built and tested, and neither is wired into the app:** the radar source
   tracker and the Bluetooth hearing meter, both below.
 
@@ -81,6 +85,13 @@ the link idle, 0 to 6% while audio streamed; the right level in 849 of 849 readi
 in IDEAS.md for the limits. The largest: it needs one steady strong device nearby, and on the
 drives there was exactly one.
 
+**On the road (24 December 2026) it failed its mark.** With the car disconnected it read "good"
+in 80 of 84 moving readings. With audio streaming it read "poor" in only 27 of 87, "reduced" in
+29 and nothing in 31, and with audio paused it had no reading in 53 of 76. It never read "good"
+with the car connected, so it tells full hearing from cut hearing, and no more than that. Do not
+wire it in as a three-level display. The cause it was built to reveal can be read directly: the
+car's audio link connected and sound playing.
+
 **Wiring it in (not done).** Call `onAdvertisement` from `BleThreatScanner.emitResult` with the
 address, the signal level and a number that identifies the layout of the broadcast (a hash of
 its data-field types and lengths). Call `onSpeed` once a second. Read `reading(now)` every few
@@ -142,14 +153,16 @@ the owner reported", has the findings and the numbered list of what was built.
    patch, uncommitted in that folder. Its tests pass (671). Stored settings were compared before
    and after the install: 59 keys, none changed. The camera map stays off until the owner
    switches it on.
-1. **Measure the same thing on the road:** one drive in three parts, with audio streaming, with
-   audio paused and the link up, and with the car's Bluetooth disconnected. The owner planned it
-   for 24 December 2026. What it has to show is written in IDEAS.md ("What the three-loop drive
-   has to show"), from before the drive.
-2. **Grade the hearing meter (idea 49) on that drive.** It is built and passed its replay of the
-   parked test at three known levels, but it has not been tried on a road with good hearing.
-   Then, with the owner's yes, wire it in so the app can tell the driver when its Bluetooth
-   hearing is cut, which today it cannot know.
+1. **Done on 24 December 2026: the same thing measured on the road,** one loop in three parts.
+   Results are in IDEAS.md ("What the three-loop drive showed"). The hearing meter (idea 49)
+   failed its road mark there.
+2. **Act on what that drive showed.** Each of these changes what the app shows or how an alert
+   sounds, so each needs the owner's yes and a setting that is off by default:
+   a line on screen when sound is playing through the car ("Bluetooth hearing is cut"), read
+   from the audio state and not from the meter; and alerts played from the phone's own speaker
+   when nothing else is playing through the car, so that an alert does not cut hearing. Neither
+   is built. Also open: a source found at the same spot on consecutive passes was spoken as a
+   patrol vehicle twice.
 3. **Test the Bluetooth ideas again** on a drive recorded with full Bluetooth hearing, starting
    with idea 5.
 4. **Seconds until a radar source is reached** (idea 37): 51% against 20% for guessing on 4
