@@ -88,7 +88,7 @@ seconds and call `reset()` when a scan starts. Showing "Bluetooth hearing: poor"
 (audio is streaming to the car: `BluetoothA2dp` connected and `AudioManager.isMusicActive`)
 changes what the app shows, so it needs the owner's yes and a setting that is off by default.
 
-## Plane alerts and the public camera map (built 23 December 2026, not installed)
+## Plane alerts and the public camera map (built and installed 23 December 2026, not yet tried on a road)
 
 The owner reported two faults and then said "implement all fixes for both". IDEAS.md, "Two faults
 the owner reported", has the findings and the numbered list of what was built.
@@ -113,7 +113,7 @@ the owner reported", has the findings and the numbered list of what was built.
   `Edition.sanitize` also clears the two settings) and by `cameraMapEnabled`, default off.
 - **Replay of a real reply:** save one Overpass reply to a file outside the repository and run
   `CameraMapUpdaterTest.replayOfARealReply` with `SENTINEL_CAMERA_REPLY=<file>` and `--rerun`.
-- **Open:** nothing here has run on the phone. The first download depends on a public service
+- **Open:** it is installed but has not been seen working on a road. The first download depends on a public service
   that answered "busy" for ten minutes on end on 23 December before it answered. For a Play build the squares must come from a host
   of the app's own. A camera layer on the map screen is not built.
 
@@ -135,8 +135,13 @@ the owner reported", has the findings and the numbered list of what was built.
 
 ## Open work, in the order I would take it
 
-0. **Try the plane and camera changes on the phone** (needs the owner's yes to install; the
-   build must keep the drive recorder, which the three-part drive below depends on).
+0. **Try the plane and camera changes on a road.** They were installed on the phone on 23
+   December 2026 at 21:34 local, with the owner's yes. The installed build is the long-drive
+   build (the scratch folder `sentinel-r8-drive-build`, which has the drive recorder and fixes
+   that are not on this branch) with this branch's commit f6398ab applied to `app/src` as a
+   patch, uncommitted in that folder. Its tests pass (671). Stored settings were compared before
+   and after the install: 59 keys, none changed. The camera map stays off until the owner
+   switches it on.
 1. **Measure the same thing on the road:** one drive in three parts, with audio streaming, with
    audio paused and the link up, and with the car's Bluetooth disconnected. The owner planned it
    for 24 December 2026. What it has to show is written in IDEAS.md ("What the three-loop drive

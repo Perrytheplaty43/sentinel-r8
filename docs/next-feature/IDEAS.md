@@ -269,8 +269,9 @@ the fixes; what was built is under "What was built for the two faults" below.
 
 ### What was built for the two faults (23 December 2026, late evening)
 
-The owner's words: "implement all fixes for both". Built on `next-feature`, with unit tests. Not
-installed on the phone and not tried on a road.
+The owner's words: "implement all fixes for both". Built on `next-feature`, with unit tests.
+Installed on the phone at 21:34 that evening with the owner's yes (settings kept, 59 stored keys
+unchanged). Not yet tried on a road.
 
 1. **Planes make no sound unless switched on.** New stored setting `aircraft_sound_enabled`, off
    by default; the AIRCRAFT switch under Setup, Voice, "Sound for" now reads and writes it. A
@@ -573,7 +574,7 @@ both editions (691 and 695 tests, none failed).
   way the app already shows a remembered spot.
 - **Where from:** The owner asked on 23 December 2026 why the app gives almost no camera alerts.
 - **Fate:** Built on 23 December 2026 at the owner's request, off by default, in the developer's
-  build only. Not installed, not tried on a road.
+  build only. Installed that evening; not tried on a road.
 - **Reason:** By radio the phone received nothing it could recognise as a camera in six and a
   half hours of recordings (see "Almost no plate-reader camera alerts" above). A map does not
   depend on what the phone hears.
