@@ -284,6 +284,31 @@ not counted. Its numbers agree with the grading script (0.7, 5.7 and 10 a second
 it told the driver "music is playing, pause it" when the sound was the app's own alert, and it
 waited 20 seconds of standing before ending a lap, so the driver ended each lap with a key.
 
+### What placing a source along the road has to show
+
+Written on 24 December 2026 at 16:30, after counting the looks in that day's recording and before
+any place was worked out from it. The owner's goal is to put each alert source on a map relative
+to the car. That takes three things for each source: where along the road it is, how far off the
+road and on which side, and whether and how it moves. The three laps of one loop give a check on
+the first of these for sources that stand still: a source's place along the road worked out from
+one lap can be compared with its place worked out from another lap. They give no check on side,
+distance off the road or movement, because nothing in the recording says where a source truly is.
+
+Counts first, at 10 mph or more. Wi-Fi: about 1,700 routers a lap, three quarters of them with one
+look, 2% with four or more; 712 routers were heard on all three laps. Bluetooth devices with ten
+or more looks in a lap: none with audio streaming, 57 with audio paused, 109 with the car
+disconnected; 88 devices kept their address and had four or more looks on both of the last two
+laps.
+
+"Place along the road" is the average of where the car was at each look, weighted by signal
+strength; with one look it is where the car was at that look. Nothing is tuned.
+
+| Question | Passes if |
+|---|---|
+| Can a router be placed along the road from one pass? (Wi-Fi, all three laps) | For the same router, the places from two different laps differ by 50 m or less in half the cases and by 150 m or less in 9 of 10 |
+| Does full Bluetooth hearing place a device along the road closely? (laps two and three) | The two places differ by 20 m or less in half the cases and by 60 m or less in 9 of 10 |
+| Does the countdown of idea 5 work now that Bluetooth is heard at full rate? (tuned on lap two, graded on lap three) | The mark of idea 5, unchanged: within 35% of the true time to passing in at least half the graded moments, and clearly better than always guessing the typical time |
+
 ## Two faults the owner reported (23 December 2026, night)
 
 Looked into by reading the code and the recordings of that day. The owner then asked for all of
