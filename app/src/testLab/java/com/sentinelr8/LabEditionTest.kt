@@ -36,6 +36,7 @@ class LabEditionTest {
         assertTrue(Edition.SHOWS_PATROL_CAR_DETAILS)
         assertTrue(Edition.HAS_CUSTOM_RULES)
         assertTrue(Edition.HAS_WIFI_RANGING)
+        assertTrue(Edition.HAS_CAMERA_MAP)
         assertTrue(Edition.HAS_AIRCRAFT_FALLBACK)
         assertFalse(Edition.ASKS_BEFORE_SHARING)
         assertFalse(Edition.SPEAKS_OFFLINE_ONLY)

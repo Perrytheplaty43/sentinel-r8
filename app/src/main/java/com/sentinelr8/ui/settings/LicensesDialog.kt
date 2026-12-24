@@ -38,7 +38,7 @@ object Licenses {
     private val ODBL = "ODbL 1.0" to "https://opendatacommons.org/licenses/odbl/1-0/"
     const val APACHE_ASSET = "apache-2.0.txt"
 
-    val DATA = listOf(
+    val DATA = listOfNotNull(
         LicenseEntry(
             "Map",
             "Map tiles © Stadia Maps, © OpenMapTiles. Map data © OpenStreetMap contributors, available under the " +
@@ -49,6 +49,16 @@ object Licenses {
                 "OpenStreetMap" to "https://www.openstreetmap.org/copyright"
             )
         ),
+        LicenseEntry(
+            "Plate camera positions",
+            "Camera positions © OpenStreetMap contributors, available under the Open Database License. They are " +
+                "fetched through the Overpass API, one large area at a time, and kept on this phone.",
+            listOf(
+                "OpenStreetMap" to "https://www.openstreetmap.org/copyright",
+                "Overpass API" to "https://overpass-api.de/",
+                ODBL
+            )
+        ).takeIf { Edition.HAS_CAMERA_MAP },
         LicenseEntry(
             "Aircraft positions",
             "Contains information from adsb.lol, made available under the Open Database License (ODbL) 1.0." +

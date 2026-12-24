@@ -1958,7 +1958,7 @@ private fun ActiveThreatsFeed(
             // Only while a driver mute is on: it says how to take it back.
             if (HudStatusText.hasUserMuted(threats)) {
                 Text(
-                    text = "MUTED 5 MIN • TAP AGAIN TO UNMUTE",
+                    text = HudStatusText.muteHint(threats),
                     style = SentinelTextStyles.PillLabel.copy(fontSize = 11.sp),
                     color = SentinelColors.TextMuted,
                     maxLines = 1,
@@ -2289,6 +2289,7 @@ private fun ThreatFeedCard(
                             threat.isMuted && threat.source == SignalSource.UNIDEN_R8 ->
                                 "Unmute in ${Edition.SHORT_NAME} only. The R8 is not changed"
                             threat.isMuted -> "Unmute threat"
+                            threat.category == ThreatCategory.POLICE_AIRCRAFT -> "Mute this aircraft until it leaves"
                             else -> "Mute threat for 5 minutes"
                         },
                         tint = if (threat.isMuted) SentinelColors.RouterAmber else SentinelColors.TextMuted,

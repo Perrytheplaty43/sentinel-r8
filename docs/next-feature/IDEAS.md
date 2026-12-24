@@ -221,7 +221,8 @@ hearing while moving is something else.
 
 ## Two faults the owner reported (23 December 2026, night)
 
-Looked into by reading the code and the recordings of that day. Nothing was changed.
+Looked into by reading the code and the recordings of that day. The owner then asked for all of
+the fixes; what was built is under "What was built for the two faults" below.
 
 ### A muted plane alert comes back and speaks again
 
@@ -236,10 +237,12 @@ Looked into by reading the code and the recordings of that day. Nothing was chan
   minutes. 11 of the 15 were for a plane more than 10 km away.
 - **Not checked.** Three of the 15 were at about 24 km, the edge of the 15-mile search radius. A
   plane that drifts out of the radius and back in is probably announced as new each time.
-- **No setting covers it.** The plane settings are on or off, search radius and ceiling. There is
-  no way to keep planes on screen without sound.
-- **Proposed, needs the owner's yes because it changes an alert:** planes are shown without sound
-  unless a new setting is switched on, and a muted plane stays muted until it has left.
+- **A setting did cover it, and I first said none did.** Setup, Voice, "Sound for" has a switch
+  per alert type, AIRCRAFT among them, and it was already in the build on the phone. With it off
+  a plane made no sound. It also left the main banner of the screen and stayed only in the list.
+- **Second cause, found while fixing.** A plane that leaves the feed for a minute and returns was
+  announced as new: an alert counted as a new encounter after 60 seconds away. On the day drive
+  the two planes came back after 62 s, 77 s, 623 s, 1,382 s and 1,591 s away.
 
 ### Almost no plate-reader camera alerts
 
@@ -263,6 +266,27 @@ Looked into by reading the code and the recordings of that day. Nothing was chan
   as switched off in normal use and the broadcasts as limited to some hardware. On top of that,
   the phone caught 2 to 6% of Bluetooth broadcasts in the car that day.
 - **Next:** idea 50.
+
+### What was built for the two faults (23 December 2026, late evening)
+
+The owner's words: "implement all fixes for both". Built on `next-feature`, with unit tests. Not
+installed on the phone and not tried on a road.
+
+1. **Planes make no sound unless switched on.** New stored setting `aircraft_sound_enabled`, off
+   by default; the AIRCRAFT switch under Setup, Voice, "Sound for" now reads and writes it. A
+   silent plane keeps its place on the screen, main banner included, but never takes the banner
+   from an alert that sounds. Nothing that was stored before is changed.
+2. **A muted plane stays muted for as long as it is around.** The mute ends when the plane has
+   been off the feed for 20 minutes, or on a second tap. Everything else is still muted for 5
+   minutes. The hint on the screen says which ("MUTED UNTIL IT LEAVES").
+3. **A plane that drops out and returns is the same plane** for 15 minutes, so with sound on it
+   is not announced again after a one-minute gap.
+4. **A remembered camera spot built only from a low-confidence hint is shown, never sounded,** at
+   low confidence. This is the spot behind both spoken camera alerts of 23 December.
+5. **Idea 50, cameras from the public map,** below.
+
+Tests: 29 in three new test files, more added to four existing ones; the whole suite passes for
+both editions (691 and 695 tests, none failed).
 
 ## Ideas
 
@@ -548,15 +572,48 @@ Looked into by reading the code and the recordings of that day. Nothing was chan
   (OpenStreetMap data, which the DeFlock project maps), by GPS, with distance and direction, the
   way the app already shows a remembered spot.
 - **Where from:** The owner asked on 23 December 2026 why the app gives almost no camera alerts.
-- **Fate:** Proposed. Not built, not tested.
+- **Fate:** Built on 23 December 2026 at the owner's request, off by default, in the developer's
+  build only. Not installed, not tried on a road.
 - **Reason:** By radio the phone received nothing it could recognise as a camera in six and a
   half hours of recordings (see "Almost no plate-reader camera alerts" above). A map does not
   depend on what the phone hears.
 - **Against the bar:** Not new. The map already exists as an app, so it fails the third point.
   It answers the owner's question on ordinary drives, which the radio rules do not.
-- **Bring back / next:** Needs the owner's yes. Fetch the list for a large region at a time so
-  that the car's position is not sent anywhere. How complete the list is near the owner's roads
-  is unknown.
+- **What it does:** With "Show Mapped Plate Cameras" on (Setup, card "PLATE CAMERAS (PUBLIC
+  MAP)"), a camera on the map within 800 m ahead, or within 150 m while passing, is shown like a
+  remembered spot: direction and distance by GPS, medium confidence, "Public map
+  (OpenStreetMap)" as the evidence, and which way it faces when the map says. It makes no sound
+  unless "Sound For Mapped Cameras" is on. At most three are shown at once, the nearest. Cameras
+  within 20 m of each other are one entry. One within 75 m of a spot the phone learned by itself
+  is left to that spot.
+- **Where the data comes from:** OpenStreetMap, everything tagged `man_made=surveillance` with
+  `surveillance:type=ALPR`, asked for through the public Overpass service one whole one-degree
+  square at a time (about 110 km a side), so the service learns which square the car is in and
+  nothing finer. Kept on the phone, fetched again after a week, the old copy kept if that fails.
+- **Measured:** One real answer for a square around a large city unrelated to the owner: 4,732
+  cameras, 1.7 MB of text, 132 KB as sent. Read in 0.19 s, indexed in 0.06 s; "what is within
+  1 km" takes under a tenth of a millisecond. Which way the camera faces was given for 4,716 of
+  the 4,732, the maker for 4,667, the operator for 151. Worldwide the map held 163,250 such
+  cameras on 23 December, about 150,000 of them in the United States.
+- **Weak point, measured:** the main public service answered "busy" on 6 tries in a row over
+  five minutes that evening, then answered on a 7th try ten minutes later. The second copy the
+  app asks answered "busy" on its one try. A third public copy answered at once; it is run by a
+  company in Russia and is not asked by the app, because that choice is the owner's. The app
+  retries after 1 minute, then 2, 4 and so on up to 6 hours, and says in the settings card why
+  it has no cameras yet.
+- **Not known:** how complete the map is on the owner's roads; how many listed cameras are gone.
+- **Why only the developer's build:** the public service is run for people and for apps with few
+  users. A Google Play build needs the same squares served from a host of its own (the DeFlock
+  project publishes the generator it uses for its own, under the MIT licence), or that project's
+  written permission to use its files. Their terms do not say third parties may.
+- **Searches and reading:** done by a research helper on 23 December 2026, which reported about
+  20 lookups; its list of search words was not kept, only the pages it read, named below.
+- **Sources read for this (23 December 2026):** the OpenStreetMap wiki pages for
+  `surveillance:type=ALPR`, `Key:direction` and the Overpass API; the Overpass usage notes at
+  dev.overpass-api.de; the OpenStreetMap Foundation's attribution guidelines; the public DeFlock
+  source code (web app, mobile app, and the job that builds its files) and its terms page; the
+  taginfo counts.
+- **Bring back / next:** a camera layer on the app's map; a host of its own for a Play build.
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 

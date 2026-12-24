@@ -25,6 +25,7 @@ import com.sentinelr8.domain.model.RelativeDirection
 import com.sentinelr8.domain.model.SentinelSettings
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
+import com.sentinelr8.engine.cameras.CameraMap
 import com.sentinelr8.engine.readiness.StatusSpeech
 import java.util.Locale
 import com.sentinelr8.domain.model.VoiceVerbosity
@@ -364,6 +365,8 @@ class SentinelAudioEngine(
         if (threat.isLockedOut) return "locked-out"
         if (threat.isMuted) return "muted"
         if (threat.hudOnly) return "hud-only"
+        if (settings.isSoundOff(threat.category)) return "type-sound-off"
+        if (CameraMap.isMapCamera(threat) && !settings.cameraMapSoundEnabled) return "camera-map-shown-only"
         if (AlertPolicy.isRouteSuppressed(threat)) return "off-route"
         // The physical Uniden R8 in the car is already alerting; never double-beep or echo it on the phone.
         if (threat.source == SignalSource.UNIDEN_R8) return "r8-self"

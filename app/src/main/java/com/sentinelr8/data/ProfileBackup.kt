@@ -91,7 +91,11 @@ object ProfileBackups {
                 civilianSsids = civilian
             ).let {
                 if (!keepSharingChoices) it
-                else it.copy(crowdEnabled = currentSettings.crowdEnabled, adsbEnabled = currentSettings.adsbEnabled)
+                else it.copy(
+                    crowdEnabled = currentSettings.crowdEnabled,
+                    adsbEnabled = currentSettings.adsbEnabled,
+                    cameraMapEnabled = currentSettings.cameraMapEnabled
+                )
             }
         } else {
             currentSettings.copy(civilianSsids = civilian)

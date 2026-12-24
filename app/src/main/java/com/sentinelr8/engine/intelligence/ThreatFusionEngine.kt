@@ -15,6 +15,7 @@ import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.SignatureRule
 import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.domain.signatures.SignatureMatcher
+import com.sentinelr8.engine.cameras.CameraMap
 import com.sentinelr8.engine.location.GeoMath
 import com.sentinelr8.engine.r8.R8LockoutKey
 import java.util.Locale
@@ -156,6 +157,11 @@ class ThreatFusionEngine(
     private val dormant = LinkedHashMap<String, TrackedEntry>()
     private val simulated = LinkedHashMap<String, SimulatedEntry>()
     private val mutedUntilMs = HashMap<String, Long>()
+    /**
+     * Mutes that last for as long as the thing is around (police aircraft): key to the last time
+     * it was in range. A plane circles for an hour, so a 5-minute mute came back twelve times.
+     */
+    private val mutedWhileAround = HashMap<String, Long>()
     private val rttSamples = HashMap<String, RttVelocitySample>()
 
     /** All member BSSIDs of currently active, non-locked-out Wi-Fi tracks (for dual-band RTT ranging). */
@@ -539,6 +545,18 @@ class ThreatFusionEngine(
         while (muteIter.hasNext()) {
             if (nowMs >= muteIter.next().value) muteIter.remove()
         }
+        if (mutedWhileAround.isNotEmpty()) {
+            for (alert in aircraftAlerts) {
+                val key = alert.macOrId.uppercase(Locale.US)
+                if (key in mutedWhileAround) mutedWhileAround[key] = nowMs
+            }
+            val aroundIter = mutedWhileAround.entries.iterator()
+            while (aroundIter.hasNext()) {
+                val lastAroundMs = aroundIter.next().value
+                // A clock step back must not keep a mute alive for hours.
+                if (nowMs - lastAroundMs > MUTE_GONE_AFTER_MS || lastAroundMs - nowMs > MUTE_GONE_AFTER_MS) aroundIter.remove()
+            }
+        }
 
         val rttIter = rttSamples.entries.iterator()
         while (rttIter.hasNext()) {
@@ -763,6 +781,7 @@ class ThreatFusionEngine(
                         isMuted = isTemporarilyMuted(siteThreat.macOrId, nowMs)
                     )
                 }
+                .let { CameraMap.nearestOnly(it) }
         } else {
             emptyList()
         }
@@ -807,18 +826,25 @@ class ThreatFusionEngine(
         val allCandidates = (combinedActive + normalizedCrowd + normalizedAircraft)
             .filter {
                 !it.isLockedOut && !it.isMuted && !it.hudOnly && it.routeRelevance != RouteRelevance.OFF_ROUTE_MUTED &&
-                    // Setup > Voice "Sound for": a silenced type stays on the HUD only.
+                    // Setup > Voice "Sound for": a silenced type stays in the lists only.
                     it.category !in settings.silencedCategories
             }
             .sortedWith(THREAT_PRIORITY_COMPARATOR)
+        // Shown, never sounded: a plane unless its sound is switched on, and a camera from the
+        // public map unless its sound is. They look as any alert does, and take the top place on
+        // the screen only while nothing that sounds is there to take it.
+        val sounding = allCandidates.filter {
+            !(it.category == ThreatCategory.POLICE_AIRCRAFT && !settings.aircraftSoundEnabled) &&
+                !(CameraMap.isMapCamera(it) && !settings.cameraMapSoundEnabled)
+        }
 
         val quietRideActive = settings.quietRideEnabled && gpsFresh && speedMph < settings.quietRideMph
 
         return FusionSnapshot(
             activeThreats = combinedActive,
-            topThreat = allCandidates.firstOrNull(),
+            topThreat = sounding.firstOrNull() ?: allCandidates.firstOrNull(),
             quietRideActive = quietRideActive,
-            topAudibleThreat = allCandidates.firstOrNull { it.source != SignalSource.UNIDEN_R8 },
+            topAudibleThreat = sounding.firstOrNull { it.source != SignalSource.UNIDEN_R8 },
             aircraftAlerts = normalizedAircraft,
             crowdAlerts = normalizedCrowd
         )
@@ -833,9 +859,19 @@ class ThreatFusionEngine(
         mutedUntilMs[macOrId.uppercase(Locale.US)] = nowMs + durationMs
     }
 
+    /**
+     * Mutes [macOrId] until it has been out of range for [MUTE_GONE_AFTER_MS], however long it
+     * stays. For police aircraft, which the timed mute cannot cover.
+     */
+    @Synchronized
+    fun muteWhileAround(macOrId: String, nowMs: Long = System.currentTimeMillis()) {
+        mutedWhileAround[macOrId.uppercase(Locale.US)] = nowMs
+    }
+
     @Synchronized
     fun unmuteThreat(macOrId: String) {
         mutedUntilMs.remove(macOrId.uppercase(Locale.US))
+        mutedWhileAround.remove(macOrId.uppercase(Locale.US))
     }
 
     @Synchronized
@@ -860,6 +896,7 @@ class ThreatFusionEngine(
         dormant.clear()
         simulated.clear()
         mutedUntilMs.clear()
+        mutedWhileAround.clear()
         rttSamples.clear()
     }
 
@@ -876,7 +913,9 @@ class ThreatFusionEngine(
     }
 
     private fun isTemporarilyMuted(macOrId: String, nowMs: Long): Boolean {
-        val until = mutedUntilMs[macOrId.uppercase(Locale.US)] ?: return false
+        val key = macOrId.uppercase(Locale.US)
+        if (key in mutedWhileAround) return true
+        val until = mutedUntilMs[key] ?: return false
         return nowMs < until
     }
 
@@ -1027,6 +1066,8 @@ class ThreatFusionEngine(
         const val DEFAULT_TREND_EXIT_DB = 2.0
         const val DEFAULT_EDGE_HYSTERESIS_DB = 5
         const val DEFAULT_TEMP_MUTE_MS = 300_000L
+        /** A mute made with [muteWhileAround] ends once the aircraft has been out of range this long. */
+        const val MUTE_GONE_AFTER_MS = 20 * 60_000L
         const val WIFI_STALE_TIMEOUT_MS = 60_000L
         /**
          * Moving patrol routers expire faster: field data showed a router held frozen on the HUD for

@@ -46,12 +46,12 @@ class EditionTest {
     fun missingCapabilitiesSwitchTheirSettingsOff() {
         val on = SentinelSettings(
             driveLogEnabled = true, liveUpdateChipEnabled = true, onFootHintEnabled = true,
-            seenBeforeEnabled = true, wifiRttEnabled = true
+            seenBeforeEnabled = true, wifiRttEnabled = true, cameraMapEnabled = true, cameraMapSoundEnabled = true
         )
         assertSame(on, Edition.sanitize(on, hasR8Bridge = true))
         val off = Edition.sanitize(
             on, hasR8Bridge = true, hasRfDiagnostics = false, hasLiveUpdateChip = false, tracksCarriedDevices = false,
-            hasSeenBefore = false, hasWifiRanging = false
+            hasSeenBefore = false, hasWifiRanging = false, hasCameraMap = false
         )
         assertEquals(SentinelSettings(), off)
     }

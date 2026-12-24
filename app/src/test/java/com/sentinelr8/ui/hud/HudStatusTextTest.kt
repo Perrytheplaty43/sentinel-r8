@@ -147,4 +147,19 @@ class HudStatusTextTest {
         assertNull(HudStatusText.roadLabel(null))
         assertNull(HudStatusText.roadLabel("  "))
     }
+
+    @Test
+    fun theMuteHintSaysHowLongTheMuteLasts() {
+        fun muted(category: com.sentinelr8.domain.model.ThreatCategory, id: String) = com.sentinelr8.domain.model.DetectedThreat(
+            id = id, macOrId = id, displayName = "x", vendor = "v", category = category,
+            confidence = com.sentinelr8.domain.model.ConfidenceLevel.HIGH, source = com.sentinelr8.domain.model.SignalSource.ADSB,
+            rawRssi = -60, smoothedRssi = -60.0, signalBars = 4, trend = com.sentinelr8.domain.model.ApproachTrend.STEADY,
+            firstSeenMs = 0, lastSeenMs = 0, isMuted = true
+        )
+        val plane = muted(com.sentinelr8.domain.model.ThreatCategory.POLICE_AIRCRAFT, "a")
+        val router = muted(com.sentinelr8.domain.model.ThreatCategory.MOBILE_PATROL_ROUTER, "b")
+        org.junit.Assert.assertEquals("MUTED UNTIL IT LEAVES • TAP AGAIN TO UNMUTE", HudStatusText.muteHint(listOf(plane)))
+        org.junit.Assert.assertEquals("MUTED 5 MIN • TAP AGAIN TO UNMUTE", HudStatusText.muteHint(listOf(router)))
+        org.junit.Assert.assertEquals("MUTED • TAP AGAIN TO UNMUTE", HudStatusText.muteHint(listOf(plane, router)))
+    }
 }

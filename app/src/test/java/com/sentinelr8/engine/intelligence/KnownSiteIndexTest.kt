@@ -275,4 +275,44 @@ class KnownSiteIndexTest {
         assertEquals("Flock near", projected.single().displayName)
         assertEquals(projected.map { it.id }.distinct().size, projected.size)
     }
+
+    @Test
+    fun aSpotBuiltOnlyFromALowConfidenceHintIsShownAndNeverSounded() {
+        // Field (Dec 21-23): one second of the "possible battery" hint at -84 dBm became a
+        // remembered spot that was announced by voice at medium confidence on every later pass.
+        val day = 1_700_000_000_000L
+        val hint = SignatureRule(
+            id = "hint_rule", label = "Possible camera battery", vendor = "?", category = ThreatCategory.FIXED_ALPR,
+            baseConfidence = ConfidenceLevel.LOW, bleManufacturerIds = listOf(0x09C8)
+        )
+        val sure = SignatureRule(
+            id = "sure_rule", label = "Camera", vendor = "Vendor", category = ThreatCategory.FIXED_ALPR,
+            baseConfidence = ConfidenceLevel.HIGH, ouiPrefixes = listOf("B4:1E:52")
+        )
+        val records = listOf(
+            sighting("11:22:33:00:00:01", ThreatCategory.FIXED_ALPR, -84, 10.0000, 20.0, day).copy(ruleId = "hint_rule"),
+            sighting("B4:1E:52:00:00:02", ThreatCategory.FIXED_ALPR, -70, 10.0200, 20.0, day).copy(ruleId = "sure_rule")
+        )
+        val sites = KnownSiteIndex.build(records, emptyList(), listOf(hint, sure))
+        assertEquals(2, sites.size)
+        assertTrue(sites.first { it.macOrId.startsWith("11:") }.weak)
+        assertFalse(sites.first { it.macOrId.startsWith("B4:") }.weak)
+
+        val south = 10.0 - 300.0 / 111_320.0
+        val weakAlert = KnownSiteIndex.projectNearby(sites, south, 20.0, headingDeg = 0f, headingValid = true, nowMs = day).single()
+        assertTrue("shown only", weakAlert.hudOnly)
+        assertEquals(ConfidenceLevel.LOW, weakAlert.confidence)
+        val snap = ThreatFusionEngine().evaluate(
+            SentinelSettings(), emptyList(), south, 20.0, 40f, nowMs = day, headingDegrees = 0f, headingValid = true, knownSites = sites
+        )
+        assertEquals("still on screen", 1, snap.activeThreats.size)
+        assertEquals(null, snap.topAudibleThreat)
+
+        val nearSure = 10.02 - 300.0 / 111_320.0
+        val sureAlert = KnownSiteIndex.projectNearby(sites, nearSure, 20.0, headingDeg = 0f, headingValid = true, nowMs = day).single()
+        assertFalse(sureAlert.hudOnly)
+        assertEquals(ConfidenceLevel.MEDIUM, sureAlert.confidence)
+        // Without the rule list nothing is known about the rule, so nothing is called weak.
+        assertFalse(KnownSiteIndex.build(records, emptyList()).any { it.weak })
+    }
 }

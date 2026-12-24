@@ -372,7 +372,10 @@ class SentinelRepository(context: Context) {
                 ?.let { v -> runCatching { com.sentinelr8.domain.model.VoiceVerbosity.valueOf(v) }.getOrNull() }
                 ?: com.sentinelr8.domain.model.VoiceVerbosity.FULL,
             silencedCategories = prefs.getStringSet(KEY_SILENCED_CATEGORIES, null).orEmpty()
-                .mapNotNull { c -> runCatching { ThreatCategory.valueOf(c) }.getOrNull() }.toSet()
+                .mapNotNull { c -> runCatching { ThreatCategory.valueOf(c) }.getOrNull() }.toSet(),
+            aircraftSoundEnabled = prefs.getBoolean(KEY_AIRCRAFT_SOUND, false),
+            cameraMapEnabled = prefs.getBoolean(KEY_CAMERA_MAP, false),
+            cameraMapSoundEnabled = prefs.getBoolean(KEY_CAMERA_MAP_SOUND, false)
         )
     }
 
@@ -433,6 +436,9 @@ class SentinelRepository(context: Context) {
             .putFloat(KEY_SPEECH_RATE, settings.speechRate)
             .putString(KEY_VOICE_VERBOSITY, settings.voiceVerbosity.name)
             .putStringSet(KEY_SILENCED_CATEGORIES, settings.silencedCategories.map { it.name }.toSet())
+            .putBoolean(KEY_AIRCRAFT_SOUND, settings.aircraftSoundEnabled)
+            .putBoolean(KEY_CAMERA_MAP, settings.cameraMapEnabled)
+            .putBoolean(KEY_CAMERA_MAP_SOUND, settings.cameraMapSoundEnabled)
             .apply()
         deviceNamePrefs.edit()
             .putStringSet(KEY_CIVILIAN_SSIDS, settings.civilianSsids.toSet())
@@ -787,6 +793,9 @@ class SentinelRepository(context: Context) {
         private const val KEY_CROWD_SAME_ROAD_ONLY = "crowd_same_road_only"
         private const val KEY_CROWD_PARKED_QUIET = "crowd_parked_quiet"
         private const val KEY_ADSB_ENABLED = "adsb_enabled"
+        private const val KEY_AIRCRAFT_SOUND = "aircraft_sound_enabled"
+        private const val KEY_CAMERA_MAP = "camera_map_enabled"
+        private const val KEY_CAMERA_MAP_SOUND = "camera_map_sound_enabled"
         private const val KEY_ADSB_RADIUS_MILES = "adsb_radius_miles"
         private const val KEY_ADSB_MAX_ALTITUDE_FT = "adsb_max_altitude_ft"
         private const val KEY_OVERLAY_MODE = "overlay_mode"

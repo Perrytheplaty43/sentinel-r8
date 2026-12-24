@@ -113,6 +113,13 @@ object Edition {
     /** Wi-Fi ranging (RTT), the one feature that needs NEARBY_WIFI_DEVICES. */
     const val HAS_WIFI_RANGING: Boolean = !PLAY
 
+    /**
+     * Plate-reader cameras from the public map of their positions. The positions are fetched from the
+     * public Overpass service, which is run for people and for apps with few users; a build with many
+     * users needs the same data served from its own host first. See docs/next-feature/HANDOFF.md.
+     */
+    const val HAS_CAMERA_MAP: Boolean = !PLAY
+
     /** airplanes.live when adsb.lol does not answer. Its terms do not clearly allow a public app. */
     const val HAS_AIRCRAFT_FALLBACK: Boolean = !PLAY
 
@@ -142,7 +149,8 @@ object Edition {
         hasLiveUpdateChip = HAS_LIVE_UPDATE_CHIP,
         tracksCarriedDevices = TRACKS_CARRIED_DEVICES,
         hasSeenBefore = HAS_SEEN_BEFORE,
-        hasWifiRanging = HAS_WIFI_RANGING
+        hasWifiRanging = HAS_WIFI_RANGING,
+        hasCameraMap = HAS_CAMERA_MAP
     )
 
     internal fun sanitize(
@@ -152,7 +160,8 @@ object Edition {
         hasLiveUpdateChip: Boolean = true,
         tracksCarriedDevices: Boolean = true,
         hasSeenBefore: Boolean = true,
-        hasWifiRanging: Boolean = true
+        hasWifiRanging: Boolean = true,
+        hasCameraMap: Boolean = true
     ): SentinelSettings {
         var s = settings
         if (!hasRfDiagnostics) s = s.copy(driveLogEnabled = false)
@@ -160,6 +169,9 @@ object Edition {
         if (!tracksCarriedDevices) s = s.copy(onFootHintEnabled = false)
         if (!hasSeenBefore) s = s.copy(seenBeforeEnabled = false)
         if (!hasWifiRanging) s = s.copy(wifiRttEnabled = false)
+        if (!hasCameraMap && (s.cameraMapEnabled || s.cameraMapSoundEnabled)) {
+            s = s.copy(cameraMapEnabled = false, cameraMapSoundEnabled = false)
+        }
         if (!hasR8Bridge) {
             s = s.copy(
                 unidenR8Enabled = false,

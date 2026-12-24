@@ -230,4 +230,22 @@ class AlertPolicyTest {
         assertTrue(q.beepsAllowed(threat(), 400_000))
         assertFalse("Steady for 35 s of real time: beeps stop", q.beepsAllowed(threat(), 435_000))
     }
+
+    @Test
+    fun aPlaneThatDropsOutForAMinuteIsTheSamePlaneWhenItReturns() {
+        // Field (Dec 23): two aircraft came back after 62 s, 77 s and 623 s off the feed and were
+        // each announced as new.
+        val p = AlertPolicy()
+        val plane = threat(category = ThreatCategory.POLICE_AIRCRAFT, conf = ConfidenceLevel.HIGH)
+        assertTrue(p.shouldAnnounce(plane, 0))
+        p.markAnnounced(plane, 0)
+        p.shouldAnnounce(plane, 30_000)
+        assertFalse("back after 77 s", p.shouldAnnounce(plane, 107_000))
+        assertFalse("back after another 623 s", p.shouldAnnounce(plane, 730_000))
+        assertTrue("gone for over a quarter of an hour: a new visit", p.shouldAnnounce(plane, 730_000 + 16 * 60_000L))
+        // A patrol router still starts a new encounter after one minute.
+        val q = AlertPolicy()
+        q.markAnnounced(threat(), 0)
+        assertTrue(q.shouldAnnounce(threat(), 77_000))
+    }
 }

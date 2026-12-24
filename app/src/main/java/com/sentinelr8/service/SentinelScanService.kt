@@ -85,6 +85,9 @@ import com.sentinelr8.engine.crowd.AndroidSabreTransport
 import com.sentinelr8.engine.crowd.SabreCrowdClient
 import com.sentinelr8.engine.intelligence.BssidFamily
 import com.sentinelr8.engine.intelligence.FusionSnapshot
+import com.sentinelr8.engine.cameras.CameraMap
+import com.sentinelr8.engine.cameras.CameraMapStore
+import com.sentinelr8.engine.cameras.CameraMapUpdater
 import com.sentinelr8.engine.intelligence.KnownSite
 import com.sentinelr8.engine.intelligence.KnownSiteIndex
 import com.sentinelr8.engine.intelligence.FixedRouterLearner
@@ -272,6 +275,8 @@ object SentinelServiceController {
     /** ADS-B police aircraft, re-projected from the car's position on every 1 s tick. */
     @Volatile internal var latestAircraftAlerts: List<DetectedThreat> = emptyList()
     @Volatile internal var latestKnownSites: List<KnownSite> = emptyList()
+    /** The public camera map around the car, kept current by the service while that feature is on. */
+    @Volatile internal var latestCameraMap: CameraMap? = null
     @Volatile internal var latestFixedRouters: List<FixedRouterSpot> = emptyList()
     @Volatile internal var latestPatrolSpots: List<com.sentinelr8.engine.intelligence.PatrolSpot> = emptyList()
     @Volatile internal var latestR8Hotspots: List<com.sentinelr8.engine.intelligence.R8Hotspot> = emptyList()
@@ -518,11 +523,13 @@ object SentinelServiceController {
 
     /**
      * Mutes one threat for the engine's temporary mute window (HUD card or floating mini-HUD).
+     * A police aircraft is muted for as long as it stays around instead.
      * [muteKey] is [ThreatFusionEngine.muteKey]: the radio's id, or band plus frequency for an R8 alert.
      */
     fun muteThreatTemporarily(muteKey: String) {
         val r8 = liveR8Alert(muteKey)
-        fusionEngine.muteThreatTemporarily(muteKey)
+        val aircraft = _hudState.value.aircraftAlerts.any { ThreatFusionEngine.muteKey(it).equals(muteKey, ignoreCase = true) }
+        if (aircraft) fusionEngine.muteWhileAround(muteKey) else fusionEngine.muteThreatTemporarily(muteKey)
         forgetAudioEncounters { ThreatFusionEngine.muteKey(it).equals(muteKey, ignoreCase = true) }
         refreshHudFromEngine()
         r8?.let { requestR8HardwareMute(it, R8MuteTrigger.MANUAL_TAP) }
@@ -1051,6 +1058,18 @@ object SentinelServiceController {
         return if (nowMs - ts <= LOCKOUT_GPS_GRACE_MS) lat to lng else null
     }
 
+    /** Spots the phone learned by itself, plus the public map's cameras near the car when that is on. */
+    private fun knownSitesWithMapCameras(state: SentinelHudState, pos: Pair<Double, Double>?): List<KnownSite> {
+        val learned = latestKnownSites
+        val map = latestCameraMap
+        if (map == null || pos == null || !Edition.HAS_CAMERA_MAP || !state.settings.cameraMapEnabled) return learned
+        val near = map.sitesNear(pos.first, pos.second, learned, radiusM = CAMERA_MAP_REACH_M)
+        return if (near.isEmpty()) learned else learned + near
+    }
+
+    /** A little past the 800 m at which a remembered spot becomes an alert. */
+    private const val CAMERA_MAP_REACH_M = 1_000.0
+
     internal fun evaluateNow(nowMs: Long = System.currentTimeMillis()): FusionSnapshot {
         val current = _hudState.value
         val pos = usablePosition(current, nowMs)
@@ -1067,7 +1086,7 @@ object SentinelServiceController {
             headingDegrees = current.headingDegrees,
             // A heading is only as good as its fix: once fixes stop it is not trusted for ahead / behind.
             headingValid = GpsFreshness.isHeadingUsable(current.headingValid, current.locationTimestampMs, nowMs),
-            knownSites = latestKnownSites,
+            knownSites = knownSitesWithMapCameras(current, pos),
             r8Alerts = latestR8Alerts,
             aircraftAlerts = aircraftAlertsForDisplay(nowMs),
             fixedRouters = latestFixedRouters,
@@ -1180,6 +1199,18 @@ class SentinelScanService : Service() {
     }
     /** Wakes the ADS-B loop early when its settings change (toggle on, radius, ceiling, key). */
     private val adsbWake = Channel<Unit>(Channel.CONFLATED)
+
+    private val cameraMapUpdater: CameraMapUpdater by lazy {
+        CameraMapUpdater(
+            store = CameraMapStore(File(noBackupFilesDir, "camera-map")),
+            http = com.sentinelr8.engine.aircraft.UrlConnectionAdsbHttp(
+                readTimeoutMs = 70_000,
+                totalTimeoutMs = 90_000L,
+                maxBodyBytes = CameraMapUpdater.MAX_REPLY_BYTES
+            ),
+            userAgent = Edition.USER_AGENT
+        )
+    }
     @Volatile private var lastAdsbConfig: List<Any>? = null
 
     /** Packets are matched off the main thread; under a flood the oldest are dropped, never the UI. */
@@ -1696,6 +1727,7 @@ class SentinelScanService : Service() {
         startSabre()
         jobs += serviceScope.launch(Dispatchers.IO) { crowdLoop() }
         jobs += serviceScope.launch(Dispatchers.IO) { adsbLoop() }
+        if (Edition.HAS_CAMERA_MAP) jobs += serviceScope.launch(Dispatchers.IO) { cameraMapLoop() }
     }
 
     /** One second of fusion: HUD state, audio, session stats and the sightings log. */
@@ -2156,6 +2188,58 @@ class SentinelScanService : Service() {
         val hud = SentinelServiceController.hudState.value
         if (hud.powerState != state || hud.batteryPercent != shownBattery) {
             SentinelServiceController.updateHudState { it.copy(powerState = state, batteryPercent = shownBattery) }
+        }
+    }
+
+    /**
+     * Keeps the public camera map for the area around the car while that feature is on: loads it
+     * from the phone, and downloads a square that is missing or over a week old. See [CameraMapUpdater].
+     */
+    private suspend fun cameraMapLoop() {
+        while (serviceScope.isActive && scanningStarted) {
+            try {
+                val state = SentinelServiceController.hudState.value
+                if (!state.settings.cameraMapEnabled) {
+                    if (SentinelServiceController.latestCameraMap != null) {
+                        SentinelServiceController.latestCameraMap = null
+                        cameraMapUpdater.reset()
+                        SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
+                    }
+                    setCameraMapStatus("Off")
+                    delay(CAMERA_MAP_IDLE_RECHECK_MS)
+                    continue
+                }
+                // Any fix will do, however old: it only picks a square about 110 km across.
+                val lat = state.currentLatitude
+                val lng = state.currentLongitude
+                if (lat == null || lng == null) {
+                    setCameraMapStatus("Waiting for a position")
+                    delay(CAMERA_MAP_IDLE_RECHECK_MS)
+                    continue
+                }
+                val result = cameraMapUpdater.update(lat, lng, isOnline(), System.currentTimeMillis())
+                if (!scanningStarted || !currentCoroutineContext().isActive) break
+                if (!SentinelServiceController.hudState.value.settings.cameraMapEnabled) continue
+                if (result.changed || SentinelServiceController.latestCameraMap !== result.map) {
+                    SentinelServiceController.latestCameraMap = result.map
+                    Log.i(CAMERA_MAP_TAG, "camera map: ${result.map.size} spots")
+                    SentinelServiceController.refreshHudFromEngine(triggerAudio = false)
+                }
+                setCameraMapStatus(result.status)
+                delay(CAMERA_MAP_RECHECK_MS)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // One bad round must not end the camera map for the rest of the drive.
+                Log.e(CAMERA_MAP_TAG, "camera map update failed", e)
+                delay(CAMERA_MAP_RECHECK_MS)
+            }
+        }
+    }
+
+    private fun setCameraMapStatus(status: String) {
+        if (SentinelServiceController.hudState.value.cameraMapStatus != status) {
+            SentinelServiceController.updateHudState { it.copy(cameraMapStatus = status) }
         }
     }
 
@@ -2853,6 +2937,9 @@ class SentinelScanService : Service() {
         /** Don't send a position older than this to the aggregator (and don't burn quota on it). */
         private const val ADSB_MAX_FIX_AGE_MS = 120_000L
         private const val ADSB_NO_GPS_RETRY_MS = 5_000L
+        private const val CAMERA_MAP_TAG = "CameraMap"
+        private const val CAMERA_MAP_IDLE_RECHECK_MS = 5_000L
+        private const val CAMERA_MAP_RECHECK_MS = 60_000L
         private const val ADSB_OFFLINE_RETRY_MS = 15_000L
         private const val ADSB_DISABLED_RECHECK_MS = 30_000L
         /** Each fetch makes the plugin query its sources, so poll gently. */

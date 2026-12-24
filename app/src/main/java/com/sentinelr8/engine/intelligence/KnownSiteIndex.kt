@@ -27,7 +27,16 @@ data class KnownSite(
     val latitude: Double,
     val longitude: Double,
     val sightingCount: Int,
-    val peakRssi: Int
+    val peakRssi: Int,
+    /**
+     * Every sighting behind this spot came from a rule that is only a low-confidence hint (a
+     * generic radio module that consumer gadgets carry too). Such a spot is shown, at low
+     * confidence, and never sounded. Field (Dec 21-23): one second of such a hint at -84 dBm
+     * became a spot that was announced by voice on every later pass.
+     */
+    val weak: Boolean = false,
+    /** What the spot rests on, for the detail view; null for a spot learned from the phone's own sightings. */
+    val evidence: String? = null
 )
 
 /**
@@ -161,6 +170,9 @@ object KnownSiteIndex {
                 if (isLockedOut) continue
 
                 val newest = cluster.maxByOrNull { it.timestampMs } ?: anchor
+                val weak = rulesById != null && cluster.all { r ->
+                    rulesById[r.ruleId]?.baseConfidence == ConfidenceLevel.LOW
+                }
                 sites.add(
                     KnownSite(
                         // Lowest address of the device's radios: stable across rebuilds, so the
@@ -172,7 +184,8 @@ object KnownSiteIndex {
                         latitude = centroidLat,
                         longitude = centroidLon,
                         sightingCount = cluster.size,
-                        peakRssi = peakRssi
+                        peakRssi = peakRssi,
+                        weak = weak
                     )
                 )
             }
@@ -262,7 +275,11 @@ object KnownSiteIndex {
 
             val bars = distanceToSignalBars(distMeters, AHEAD_RANGE_METERS)
             val syntheticRssi = -90.0 + ((bars - 1) / 7.0) * 45.0
-            val confidence = if (site.sightingCount >= 2) ConfidenceLevel.HIGH else ConfidenceLevel.MEDIUM
+            val confidence = when {
+                site.weak -> ConfidenceLevel.LOW
+                site.sightingCount >= 2 -> ConfidenceLevel.HIGH
+                else -> ConfidenceLevel.MEDIUM
+            }
 
             results.add(
                 DetectedThreat(
@@ -289,7 +306,9 @@ object KnownSiteIndex {
                     peakLatitude = site.latitude,
                     peakLongitude = site.longitude,
                     direction = direction,
-                    distanceEstimate = distanceEst
+                    distanceEstimate = distanceEst,
+                    hudOnly = site.weak,
+                    matchEvidence = site.evidence
                 )
             )
         }

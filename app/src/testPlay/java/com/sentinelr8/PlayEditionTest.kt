@@ -45,6 +45,7 @@ class PlayEditionTest {
         assertFalse(Edition.SHOWS_PATROL_CAR_DETAILS)
         assertFalse(Edition.HAS_CUSTOM_RULES)
         assertFalse(Edition.HAS_WIFI_RANGING)
+        assertFalse(Edition.HAS_CAMERA_MAP)
         assertFalse(Edition.HAS_AIRCRAFT_FALLBACK)
         assertTrue(Edition.ASKS_BEFORE_SHARING)
         assertTrue(Edition.SPEAKS_OFFLINE_ONLY)

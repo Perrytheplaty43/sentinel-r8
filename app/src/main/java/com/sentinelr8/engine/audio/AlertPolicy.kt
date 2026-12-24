@@ -262,6 +262,8 @@ class AlertPolicy(
         const val AIRCRAFT_BEEP_MAX_M = 4_800.0
         /** After the cooldown, an aircraft is re-announced if it came a mile closer (or confidence rose). */
         const val AIRCRAFT_REANNOUNCE_CLOSER_M = 1_609.0
+        /** An aircraft that returns within this long continues the same encounter. */
+        const val AIRCRAFT_ENCOUNTER_GAP_MS = 15 * 60_000L
 
         /** A wall-clock step back larger than this is treated as a clock correction. */
         const val CLOCK_STEP_BACK_TOLERANCE_MS = 5_000L
@@ -348,7 +350,14 @@ class AlertPolicy(
         val existing = encounters[threat.id]
         // A crowd report does not move: once announced it stays one encounter for a long while,
         // so parking near it (or leaving it off-route for a minute) never re-voices it as new.
-        val gapMs = if (threat.category == ThreatCategory.CROWD_POLICE) maxOf(encounterGapMs, CROWD_ENCOUNTER_GAP_MS) else encounterGapMs
+        // A police aircraft drops off the feed, or over the edge of the search radius, for a minute
+        // at a time. Field (Dec 23): two planes came back after 62 s, 77 s and 623 s and were each
+        // announced as new.
+        val gapMs = when (threat.category) {
+            ThreatCategory.CROWD_POLICE -> maxOf(encounterGapMs, CROWD_ENCOUNTER_GAP_MS)
+            ThreatCategory.POLICE_AIRCRAFT -> maxOf(encounterGapMs, AIRCRAFT_ENCOUNTER_GAP_MS)
+            else -> encounterGapMs
+        }
         // After "signal lost" a re-acquired track is a new encounter and is announced again.
         val e = if (existing == null || existing.lostAnnounced || nowMs - existing.lastSeenMs > gapMs) {
             Encounter(lastSeenMs = nowMs, maxBars = threat.signalBars, lastEscalationMs = nowMs).also {

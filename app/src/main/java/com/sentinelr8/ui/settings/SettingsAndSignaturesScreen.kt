@@ -764,7 +764,8 @@ fun SettingsAndSignaturesScreen(
                         }
                         Text(
                             text = "Warns of known and likely law-enforcement aircraft overhead, from public ADS-B data. " +
-                                "Needs internet and a GPS fix.",
+                                "Needs internet and a GPS fix. Shown without sound unless AIRCRAFT is switched on " +
+                                "under Voice, Sound for.",
                             style = SentinelTextStyles.TelemetryMonoSmall,
                             color = SentinelColors.TextMuted
                         )
@@ -809,6 +810,39 @@ fun SettingsAndSignaturesScreen(
                     savedKey = settings.adsbApiKey,
                     enabled = settings.adsbEnabled,
                     onSave = { key -> onUpdateSettings { it.copy(adsbApiKey = key.trim()) } }
+                )
+            }
+        }
+
+        // 3a-2. Plate-reader cameras from the public map of their positions
+        if (Edition.HAS_CAMERA_MAP) item {
+            SectionCard(title = "PLATE CAMERAS (PUBLIC MAP)") {
+                SettingSwitchRow(
+                    title = "Show Mapped Plate Cameras",
+                    subtitle = "Shows plate-reader cameras ahead, with direction and distance, from the public map of " +
+                        "where they stand. Needs a GPS fix, and internet about once a week. Volunteers make the " +
+                        "map: a camera it lacks is not shown, and one that was removed may still be listed.",
+                    checked = settings.cameraMapEnabled,
+                    onCheckedChange = { on -> onUpdateSettings { it.copy(cameraMapEnabled = on) } }
+                )
+                SettingSwitchRow(
+                    title = "Sound For Mapped Cameras",
+                    subtitle = "Off: shown only. On: announced like other plate cameras, which is a lot of " +
+                        "announcements in a town that has many. Also needs ALPR switched on under Voice, Sound for.",
+                    checked = settings.cameraMapSoundEnabled,
+                    onCheckedChange = { on -> onUpdateSettings { it.copy(cameraMapSoundEnabled = on) } }
+                )
+                if (settings.cameraMapEnabled) {
+                    Text(
+                        text = hudState.cameraMapStatus,
+                        style = SentinelTextStyles.TelemetryMonoSmall,
+                        color = SentinelColors.TextSecondary
+                    )
+                }
+                Text(
+                    text = "Camera positions © OpenStreetMap contributors, available under the Open Database License.",
+                    style = SentinelTextStyles.TelemetryMonoSmall,
+                    color = SentinelColors.TextMuted
                 )
             }
         }
@@ -2262,13 +2296,19 @@ private fun VoiceSection(
         ).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { (label, cat) ->
-                    val on = cat !in settings.silencedCategories
+                    val on = !settings.isSoundOff(cat)
                     AudioModeChip(
                         label = label,
                         selected = on,
                         onClick = {
                             onUpdateSettings {
-                                it.copy(silencedCategories = if (on) it.silencedCategories + cat else it.silencedCategories - cat)
+                                when {
+                                    // Aircraft sound has its own switch, off until the driver turns it on.
+                                    cat != ThreatCategory.POLICE_AIRCRAFT ->
+                                        it.copy(silencedCategories = if (on) it.silencedCategories + cat else it.silencedCategories - cat)
+                                    on -> it.copy(aircraftSoundEnabled = false)
+                                    else -> it.copy(aircraftSoundEnabled = true, silencedCategories = it.silencedCategories - cat)
+                                }
                             }
                         },
                         modifier = Modifier.weight(1f)

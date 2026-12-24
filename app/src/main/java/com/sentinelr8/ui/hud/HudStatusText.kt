@@ -6,6 +6,7 @@ import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.DirectionSource
 import com.sentinelr8.domain.model.DistanceEstimate
 import com.sentinelr8.domain.model.RouteRelevance
+import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.engine.crowd.CrowdAlertProjector
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -213,6 +214,20 @@ object HudStatusText {
     /** A driver mute (not the Same-Road filter's) is on one of [threats]: the unmute hint applies. */
     fun hasUserMuted(threats: List<DetectedThreat>): Boolean =
         threats.any { it.isMuted && it.routeRelevance != RouteRelevance.OFF_ROUTE_MUTED }
+
+    /**
+     * The hint beside the feed header while a driver mute is on. A police aircraft is muted for as
+     * long as it stays around, everything else for five minutes.
+     */
+    fun muteHint(threats: List<DetectedThreat>): String {
+        val muted = threats.filter { it.isMuted && it.routeRelevance != RouteRelevance.OFF_ROUTE_MUTED }
+        val aircraft = muted.count { it.category == ThreatCategory.POLICE_AIRCRAFT }
+        return when {
+            muted.isNotEmpty() && aircraft == muted.size -> "MUTED UNTIL IT LEAVES • TAP AGAIN TO UNMUTE"
+            aircraft == 0 -> "MUTED 5 MIN • TAP AGAIN TO UNMUTE"
+            else -> "MUTED • TAP AGAIN TO UNMUTE"
+        }
+    }
 
     /** Listed but silent: muted, locked out, off route, or shown without a callout. */
     fun isQuiet(t: DetectedThreat): Boolean =

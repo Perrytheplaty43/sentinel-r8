@@ -88,6 +88,35 @@ seconds and call `reset()` when a scan starts. Showing "Bluetooth hearing: poor"
 (audio is streaming to the car: `BluetoothA2dp` connected and `AudioManager.isMusicActive`)
 changes what the app shows, so it needs the owner's yes and a setting that is off by default.
 
+## Plane alerts and the public camera map (built 23 December 2026, not installed)
+
+The owner reported two faults and then said "implement all fixes for both". IDEAS.md, "Two faults
+the owner reported", has the findings and the numbered list of what was built.
+
+- **Planes.** `SentinelSettings.aircraftSoundEnabled` (key `aircraft_sound_enabled`, default
+  off) and `SentinelSettings.isSoundOff(category)`. `ThreatFusionEngine.muteWhileAround` holds a
+  mute until the plane has been off the feed for `MUTE_GONE_AFTER_MS` (20 minutes);
+  `SentinelServiceController.muteThreatTemporarily` uses it for aircraft only. `AlertPolicy`
+  treats a plane as the same encounter for 15 minutes away.
+- **Shown, never sounded.** In `ThreatFusionEngine.fuse()` a plane with its sound off and a map
+  camera with its sound off stay in `topThreat` (the banner) only while nothing that sounds is
+  active, and are never `topAudibleThreat`. A type silenced by the older "Sound for" list
+  (`silencedCategories`) behaves as before: out of the banner.
+- **Weak remembered spot.** `KnownSite.weak` is set when every sighting behind a spot came from a
+  rule of LOW confidence; such a spot is projected as LOW and `hudOnly`.
+- **Camera map.** `engine/cameras/`: `CameraMap` (grid index, `sitesNear` gives `KnownSite`s with
+  ids starting `OSM:`), `CameraMapSource` (squares, the Overpass question, reading a reply),
+  `CameraMapUpdater` and `CameraMapStore` (download, files under the app's no-backup folder
+  `camera-map/`, retry rules). `SentinelScanService.cameraMapLoop()` keeps
+  `SentinelServiceController.latestCameraMap`; `evaluateNow()` adds its nearby cameras to the
+  remembered spots. Gated by `Edition.HAS_CAMERA_MAP` (off in the Play edition, where
+  `Edition.sanitize` also clears the two settings) and by `cameraMapEnabled`, default off.
+- **Replay of a real reply:** save one Overpass reply to a file outside the repository and run
+  `CameraMapUpdaterTest.replayOfARealReply` with `SENTINEL_CAMERA_REPLY=<file>` and `--rerun`.
+- **Open:** nothing here has run on the phone. The first download depends on a public service
+  that answered "busy" for ten minutes on end on 23 December before it answered. For a Play build the squares must come from a host
+  of the app's own. A camera layer on the map screen is not built.
+
 ## Wiring the radar tracker in (not done; each step that changes an alert needs the owner's yes)
 
 1. **Keep the fine reading.** `UnidenR8PacketParser.parseSlotRecord` validates the fifth field of
@@ -106,6 +135,8 @@ changes what the app shows, so it needs the owner's yes and a setting that is of
 
 ## Open work, in the order I would take it
 
+0. **Try the plane and camera changes on the phone** (needs the owner's yes to install; the
+   build must keep the drive recorder, which the three-part drive below depends on).
 1. **Measure the same thing on the road:** one drive in three parts, with audio streaming, with
    audio paused and the link up, and with the car's Bluetooth disconnected. The owner planned it
    for 24 December 2026. What it has to show is written in IDEAS.md ("What the three-loop drive

@@ -5,6 +5,7 @@ import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.RelativeDirection
 import com.sentinelr8.domain.model.SentinelHudState
 import com.sentinelr8.domain.model.SignalSource
+import com.sentinelr8.engine.cameras.CameraMap
 import com.sentinelr8.engine.intelligence.AlertInsights
 import com.sentinelr8.engine.intelligence.EquipmentKind
 import com.sentinelr8.engine.intelligence.PatrolCarPrivacy
@@ -67,6 +68,10 @@ object ThreatDetailText {
         if (threat.isLockedOut) add("Status" to "Locked out here")
         else if (threat.isMuted) add("Status" to "Muted")
         else if (threat.hudOnly) add("Status" to "Shown, not voiced")
+        // Sound switched off for this type (planes by default), or a camera from the public map.
+        else if (state.settings.isSoundOff(threat.category) ||
+            (CameraMap.isMapCamera(threat) && !state.settings.cameraMapSoundEnabled)
+        ) add("Status" to "Shown, not voiced")
     }
 
     /** "450 ft" when exact or calibrated, "150 ft – 0.2 mi" when only a range is honest. */

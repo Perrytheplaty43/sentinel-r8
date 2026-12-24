@@ -451,8 +451,22 @@ data class SentinelSettings(
     /** Spoken distances in meters / kilometers. */
     val spokenMetric: Boolean = false,
     /** Alert types shown on the HUD but never sounded. */
-    val silencedCategories: Set<ThreatCategory> = emptySet()
+    val silencedCategories: Set<ThreatCategory> = emptySet(),
+    /**
+     * Sound for police aircraft. Off unless the driver switches it on: a plane stays in range for
+     * an hour, so it is shown and not sounded. Its own key, so [silencedCategories] as stored on
+     * the phone is left as it is.
+     */
+    val aircraftSoundEnabled: Boolean = false,
+    /** Plate-reader cameras from the public map of their positions (OpenStreetMap data). */
+    val cameraMapEnabled: Boolean = false,
+    /** Sound for cameras that come from the public map. Without it they are shown only. */
+    val cameraMapSoundEnabled: Boolean = false
 ) {
+    /** True when alerts of [category] are shown and never sounded (Setup > Voice, "Sound for"). */
+    fun isSoundOff(category: ThreatCategory): Boolean =
+        category in silencedCategories || (category == ThreatCategory.POLICE_AIRCRAFT && !aircraftSoundEnabled)
+
     companion object {
         val ADSB_RADIUS_RANGE = 5.0..25.0
         val ADSB_MAX_ALTITUDE_RANGE = 2000..15000
@@ -533,5 +547,7 @@ data class SentinelHudState(
     /** Police aircraft from ADS-B, re-projected from the car's position every second. */
     val aircraftAlerts: List<DetectedThreat> = emptyList(),
     /** e.g. "ADS-B OK", "ADS-B 429", "ADS-B Offline", "ADS-B Off". */
-    val adsbStatus: String = "Idle"
+    val adsbStatus: String = "Idle",
+    /** One sentence on the public camera map: how many spots are stored, how old, or why none. */
+    val cameraMapStatus: String = "Loads when scanning starts."
 )
