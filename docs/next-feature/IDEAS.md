@@ -937,6 +937,66 @@ both editions (691 and 695 tests, none failed).
   holding, and none for one that is rising. The transmitter test records the engine's live pin
   beside the truth once a second, which is the data a rising cell would be set from.
 
+### 54. A second listener in the car: a spare home router that only listens
+
+- **What:** An ordinary home router rides in the car and does nothing but listen for the
+  announcements every Wi-Fi network sends about ten times a second. It writes down, for each
+  one it hears, the network's address, its name, its channel, the level and the time. The
+  phone does the same thing once every 3 to 4 seconds; a radio that does nothing else can do
+  it several times a second, and it sits at another place in the car than the phone.
+- **Where from:** The owner, 24 December 2026: a spare dual-band router with three outside
+  antennas was lying unused, and the owner asked whether it could be a receiver in the car and
+  gave a free hand with it and its software.
+- **What it could give, in the order I trust it:**
+  1. *Rate.* Several readings a second of every source instead of one every 3 to 4 seconds.
+     That is what ideas 52 and 53 lack (the shape of a pass, a signal that is rising), and it
+     closes the gap an oncoming source can slip through between two looks of the phone.
+  2. *Reach.* Outside antennas hear further than a phone behind a windscreen, so a source is
+     known earlier. How much earlier is not known.
+  3. *Side of the road.* The phone alone cannot tell left from right on a straight road. Two
+     listeners at different places in the car are shadowed differently by the car's body, so
+     the difference between their levels may lean one way for a source on the right and the
+     other way for one on the left. This is the least certain of the three.
+- **Limits known before any test:** It is a second box in the car with its own power, so it
+  is not a phone feature; if it works, the app would need a link to it, as it has to the radar
+  detector. Its three antennas sit a hand's width apart, so the box by itself is one listening
+  place, not three. Its radios are a kind that open firmware supports only in part, so the
+  first question is whether any firmware lets it listen fast enough.
+- **Receive only:** it sends nothing. No requests to networks, no access point on the radio
+  that listens. It keeps only what a network announces to everyone: address, name, channel,
+  level. No traffic of any kind is captured and no phones or other client devices are
+  recorded. Its files are private like the phone's recordings.
+- **Fate:** Being checked. Nothing has been done to the router yet. What is known from reading
+  (24 December 2026): the model takes two replacement firmwares that keep the maker's radio
+  driver, in which both radios work and a listen-only look at chosen channels can be asked for
+  again and again; and an open firmware whose open driver runs the 2.4 GHz radio in a simple
+  mode and leaves the 5 GHz radio out or experimental. Whether either gives readings fast
+  enough has to be measured on the device.
+
+Pass marks, written before the router is touched.
+
+At the desk, router and phone side by side, ten minutes, nothing moving:
+
+| Question | Pass mark |
+|---|---|
+| Does it only listen? | The phone, recording next to it, never hears the listening radio of the router in the ten minutes |
+| Is it faster than the phone? | For the sources the phone hears at -75 or stronger on the three most used 2.4 GHz channels, the router gets at least 2 readings a second in the middle case |
+| Does it hear what the phone hears? | At least 95 of 100 of those sources are also in the router's file |
+| Are its levels steady enough to compare with the phone's? | For half of the sources heard by both, the difference between the router's level and the phone's level varies by no more than 3 dB over the ten minutes |
+
+On the road, with the transmitter test of this section's sister, "What the transmitter test
+has to show" (the spare phone is the transmitter, at a marked place at the roadside, the
+router rides at the right rear window):
+
+| Question | Pass mark |
+|---|---|
+| Side of the road | Over the passes with the transmitter on the right and the passes with it on the left, the level difference router minus phone, averaged within 30 m of the closest point, is higher in every right-side pass than in every left-side pass. If the two sets overlap, this pair of listeners cannot tell the side |
+| Place along the road at full rate | The strongest point of the router's readings, smoothed, is within 10 m of the true place in half of the passes and never beyond 30 m. That is twice as tight as the mark for the phone |
+| Reach | Written down, not marked: how many metres before the phone's first hearing the router first hears the transmitter |
+
+If the desk marks fail, the router goes back to being a test transmitter (it is a better one
+than a phone: stronger, two bands, never asleep) and the road marks are not driven.
+
 ## Prior-art searches for the radar ideas (23 December 2026)
 
 Thirty-eight web searches. Two forums refused automated reading, so claims from them rest on

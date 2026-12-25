@@ -45,7 +45,7 @@ Written 23 December 2026 for the session that takes this work further. Read
 | Pin board, Android side | `engine/diagnostics/DevPins.kt`, `ui/dev/SourcePinsPanel.kt` | Developer build only (`BuildConfig.DRIVE_PROBE`). Hooked into `DriveProbe.kt` at five places and into `HudScreen.kt` with two lines |
 | Drive recorder | `engine/diagnostics/DriveProbe.kt` | In the lab app, active only in builds made with `-PdriveProbe=true`. It only listens |
 | Standalone recorder | `tools/rfprobe/` | Separate app, superseded by the built-in recorder |
-| The record | `docs/next-feature/IDEAS.md` | 53 ideas with fates and numbers, and the prior-art searches for the radar ideas |
+| The record | `docs/next-feature/IDEAS.md` | 54 ideas with fates and numbers, and the prior-art searches for the radar ideas |
 
 The owner's recordings are private and are kept outside the repository. The replay test reads
 one exported file named by the environment variable `SENTINEL_RADAR_REPLAY` and is skipped when
@@ -288,6 +288,12 @@ the owner reported", has the findings and the numbered list of what was built.
    of distance off the road. A transmitter on a second car, with a helper, comes after it.
    b. **Feed it and show it:** done in the developer build only. In the app as users get it,
    it still needs the owner's yes and the steps above.
+   c. **A second listener in the car** (IDEAS.md, idea 54): the owner has a spare dual-band
+   home router and asked whether it can ride along as a receiver. It would give several
+   readings a second of every source and a second listening place, which is the one thing
+   that might tell the side of the road. Pass marks for a desk check and a road check are
+   written; nothing has been done to the router. It needs replacement firmware, which the
+   owner has to put on by hand (signing in to the router is the owner's step).
    Side and distance off the road stay open after that. One listener on a straight road cannot
    tell them; a turn in the road, the map (a vehicle is on a road) or a second listener can.
 4. **Idea 5 (countdown) was tested again at full Bluetooth hearing and failed again.** The other
