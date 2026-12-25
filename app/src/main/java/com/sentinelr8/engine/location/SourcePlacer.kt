@@ -480,12 +480,19 @@ class SourcePlacer(private val config: Config = Config()) {
         }
 
         /**
-         * One name for the radios of one box. A router's radios for the two Wi-Fi bands usually
-         * have addresses that differ only in the last digit, so the last digit is dropped. The
-         * range table was measured with every radio counted by itself; use this only to ask
-         * whether one box was met twice.
+         * One name for the networks of one box. A router's radios for the two Wi-Fi bands usually
+         * have addresses that differ only in the last digit, and a second network sent by the
+         * same radio (a guest or passenger network beside the main one) usually differs only in
+         * the first byte. Both are dropped. The range table was measured with every radio counted
+         * by itself. Counted together, on the 700 passes of 25 December 2026 that a second
+         * receiver gave the true place for, the pins came out better, not worse: beyond 197 ft in
+         * 30 passes where it had been 55, and the stated range held in 78 of 100 where it had
+         * been 73. A vehicle router seen that day gave 24 readings this way and 9 by its one name.
          */
-        fun boxKey(address: String): String = address.trim().uppercase().dropLast(1)
+        fun boxKey(address: String): String {
+            val a = address.trim().uppercase()
+            return if (a.length == 17) a.substring(3, 16) else a.dropLast(1)
+        }
 
         internal fun distanceM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
             val p1 = Math.toRadians(lat1)

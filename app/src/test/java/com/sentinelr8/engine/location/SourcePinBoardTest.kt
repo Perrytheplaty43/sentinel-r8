@@ -308,4 +308,70 @@ class SourcePinBoardTest {
         assertTrue("with the stamp taken as it comes the two directions disagree by about 90 m: $untouched", untouched > 70.0)
         assertTrue("with three seconds taken off they agree: $corrected", corrected < 20.0)
     }
+
+    @Test
+    fun theNetworksOfOneBoxShareOneName() {
+        assertEquals(SourcePlacer.boxKey("00:11:22:33:44:50"), SourcePlacer.boxKey("02:11:22:33:44:51"))
+        assertTrue(SourcePlacer.boxKey("00:11:22:33:44:50") != SourcePlacer.boxKey("00:11:22:33:45:50"))
+    }
+
+    @Test
+    fun aSourceWhoseLevelHoldsWhileTheCarCoversGroundMovesWithIt() {
+        val board = SourcePinBoard(config = SourcePinBoard.Config(wifiStampLateMs = 0L))
+        val bus = "00:11:22:33:44:50"
+        val alert = listOf(SourcePinBoard.Alert(bus, true, "Patrol router"))
+        var t = 0L
+        // The car drives east at 12 m/s; the source is heard every three seconds at about -78, never more than 2 dB off.
+        fun drive(seconds: Int) = repeat(seconds) {
+            t += 1000L
+            val p = SourcePlacer.moved(40.0, -100.0, 90.0, t / 1000.0 * 12.0)
+            board.onFix(t, p[0], p[1], 12.0, 90.0, 3.0)
+            if (t % 3000L == 0L) board.onWifi(bus, "", -79 + ((t / 3000L) % 3).toInt(), t, t)
+        }
+        drive(20)
+        val early = board.snapshot(t, alert).rows.firstOrNull()
+        assertNotNull("the engine pins it", early)
+        assertEquals("180 m of driving is not enough to tell", 0, early!!.withYouM)
+        drive(40)
+        val snap = board.snapshot(t, alert)
+        val row = snap.rows.first()
+        assertTrue("its level held over ${row.withYouM} m of driving", row.withYouM >= 305)
+        assertEquals(1, snap.withYou)
+    }
+
+    @Test
+    fun aStandingSourceIsNotTakenToMoveWithTheCar() {
+        val s = Street()
+        s.x = -300.0
+        s.drive(300.0)
+        val snap = s.board.snapshot(s.tMs, listOf(SourcePinBoard.Alert(s.address, true, "Patrol router")))
+        assertEquals(0, snap.rows.first().withYouM)
+        assertEquals(0, snap.withYou)
+    }
+
+    @Test
+    fun anOpenOrPassengerNamedNetworkFromTheSameBoxMarksABus() {
+        fun tagAfter(also: (SourcePinBoard, Long) -> Unit): String {
+            val s = Street()
+            s.x = -200.0
+            while (s.x < 100.0) {
+                s.step(20.0)
+                if (s.tMs % 3000L == 0L) also(s.board, s.tMs)
+            }
+            return s.board.snapshot(s.tMs, listOf(SourcePinBoard.Alert(s.address, true, "Patrol router"))).rows.first().tag
+        }
+        assertEquals("nothing else heard from the box", "", tagAfter { _, _ -> })
+        assertEquals(SourcePinBoard.BUS_TAG, tagAfter { b, t -> b.onWifi("02:11:22:33:44:50", "Onward", -70, t, t, open = true) })
+        assertEquals("a passenger name is enough", SourcePinBoard.BUS_TAG, tagAfter { b, t -> b.onWifi("02:11:22:33:44:51", "City Transit WiFi", -70, t, t) })
+        assertEquals("an open network of another box says nothing", "", tagAfter { b, t -> b.onWifi("02:11:22:33:55:50", "Onward", -70, t, t, open = true) })
+    }
+
+    @Test
+    fun aLevelGivesACrudeDistance() {
+        assertEquals(10, SourcePinBoard.offRoadByLevel(-65, false))
+        assertEquals(100, SourcePinBoard.offRoadByLevel(-90, false))
+        assertEquals(10, SourcePinBoard.offRoadByLevel(-83, true))
+        assertEquals("never nearer than 3 m", 3, SourcePinBoard.offRoadByLevel(-20, false))
+        assertEquals("never further than 150 m", 150, SourcePinBoard.offRoadByLevel(-110, false))
+    }
 }

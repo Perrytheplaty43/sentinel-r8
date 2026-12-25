@@ -64,8 +64,8 @@ object DevPins {
         if (enabled) board.onFix(tMs, lat, lon, speedMps, bearingDeg, accuracyM)
     }
 
-    fun onWifi(address: String, name: String, rssi: Int, heardAtMs: Long) {
-        if (enabled) board.onWifi(address, name.removeSurrounding("\""), rssi, heardAtMs, SystemClock.elapsedRealtime())
+    fun onWifi(address: String, name: String, rssi: Int, heardAtMs: Long, open: Boolean = false) {
+        if (enabled) board.onWifi(address, name.removeSurrounding("\""), rssi, heardAtMs, SystemClock.elapsedRealtime(), open)
     }
 
     fun onBle(address: String, rssi: Int, heardAtMs: Long) {
@@ -84,6 +84,15 @@ object DevPins {
         }
         val snap = board.snapshot(SystemClock.elapsedRealtime(), list)
         shown.value = snap
+        // What the panel showed for each alert, once a second, so that its guesses can be graded afterwards:
+        // box, label, metres along (and its range), live or passed, metres of steady level ("moves with you"),
+        // side guess (-1 left, +1 right) with its share in percent, metres off the road, tag, note.
+        for (r in snap.rows) {
+            DriveProbe.note(
+                "ROW",
+                "${r.key},${clean(r.label)},${r.alongM},${r.lowM},${r.highM},${if (r.passed) "passed" else "live"},${r.withYouM},${r.side},${r.sidePct},${r.offM},${clean(r.tag)},${clean(r.note)}"
+            )
+        }
         // The raw readings of the transmitter test, once a second while the car is near the marked place:
         // where the engine put it and how sure it was, beside where it truly is.
         val t = snap.test ?: return

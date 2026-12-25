@@ -55,6 +55,22 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
          * driven in one direction, as on 24 December, cannot show it: every lap is late alike.
          */
         val wifiStampLateMs: Long = 3_000L,
+        /**
+         * A source whose level stays within [withYouBandDb] while the car covers [withYouM]
+         * (1,000 ft) is moving along with the car: a standing source cannot hold its level on a
+         * road that leads past it. From the one known case, a bus that drove ahead of the car on
+         * 25 December 2026: its level held over 2,000 ft of driving, where 8 of the 243 other
+         * boxes with enough readings held theirs over 1,000 ft. Experimental.
+         */
+        val withYouBandDb: Int = 8,
+        val withYouM: Double = 305.0,
+        val withYouMinLooks: Int = 5,
+        /** Hearings of one source further apart than this belong to different passes. */
+        val passGapMs: Long = 20_000L,
+        /** An open or passenger-named network of the same box counts for this long. */
+        val publicFreshMs: Long = 10 * 60_000L,
+        /** From this share on, the side guess is drawn as a side; below it the panel says it cannot tell. */
+        val sideSureShare: Double = 0.75,
         /** The strip shows sources from this far behind the car (500 ft)... */
         val stripBehindM: Double = 152.4,
         /** ...to this far ahead (300 ft). */
@@ -73,10 +89,32 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     data class Alert(val address: String, val wifi: Boolean, val label: String)
 
     /** One source: metres along the road from the car (positive ahead), its range, and what is known of earlier passes. The screen words them in feet, see [where]. */
-    data class Row(val label: String, val alongM: Int, val lowM: Int, val highM: Int, val passed: Boolean, val note: String)
+    data class Row(
+        val label: String, val alongM: Int, val lowM: Int, val highM: Int, val passed: Boolean, val note: String,
+        /** The box's name, for the recording. */
+        val key: String = "",
+        /** Metres of driving over which its level held, when that is far enough to say it moves with the car; otherwise 0. */
+        val withYouM: Int = 0,
+        /** What kind of vehicle it probably is, when something says so; otherwise empty. */
+        val tag: String = "",
+        /** The side guess: -1 left of the road, +1 right, 0 none. A guess, see [SideGuess]. */
+        val side: Int = 0,
+        /** Its share in percent, and whether that is enough to draw it as a side. */
+        val sidePct: Int = 0,
+        val sideSure: Boolean = false,
+        /** The guessed distance off the car's path, metres; 0 when there is none. */
+        val offM: Int = 0
+    )
 
-    /** One source on the strip. */
-    data class Dot(val alongM: Float, val lowM: Float, val highM: Float, val bluetooth: Boolean)
+    /**
+     * One source on the map. [offM] is the guessed distance off the car's path (0: none), [side]
+     * the guessed side (-1 left, +1 right, 0 not known) and [sideSure] whether that guess is
+     * strong enough to draw the source on that side only.
+     */
+    data class Dot(
+        val alongM: Float, val lowM: Float, val highM: Float, val bluetooth: Boolean,
+        val offM: Float = 0f, val side: Int = 0, val sideSure: Boolean = false
+    )
 
     /**
      * The marked transmitter: where it truly is from the car, and the engine's pin for it.
@@ -88,6 +126,8 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
 
     data class Snapshot(
         val placedNearby: Int = 0,
+        /** Wi-Fi boxes heard in the last half minute whose level says they move with the car (the car's own devices among them). */
+        val withYou: Int = 0,
         val rows: List<Row> = emptyList(),
         val dots: List<Dot> = emptyList(),
         val test: Test? = null,
@@ -103,6 +143,28 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     private class Pending(val key: String, val name: String, val rssi: Int, val startMs: Long) {
         val fixes = ArrayList<DoubleArray>()
     }
+
+    /** Where the car was: one entry per position fix, three minutes back. */
+    private class Fix(val atMs: Long, val lat: Double, val lon: Double, val heading: Double?, val odoM: Double)
+
+    /** One hearing with where the car was when it was heard. */
+    private class Heard(val lat: Double, val lon: Double, val heading: Double?, val odoM: Double, val rssi: Int, val atMs: Long)
+
+    /** The hearings of one box on the pass in progress: all of them, and the latest run within the level band. */
+    private class HeardPass {
+        val looks = ArrayDeque<Heard>()
+        val level = ArrayDeque<Heard>()
+        var steadyM = 0.0
+        var added = 0
+        var guessAt = -1
+        var guess: SideGuess.Guess? = null
+        var strongest = -200
+    }
+
+    private val trail = ArrayDeque<Fix>()
+    private val passesHeard = HashMap<String, HeardPass>()
+    private val publicSeen = HashMap<String, Long>()
+    private var odoM = 0.0
 
     /** For every Wi-Fi source, its hearings of the last [Config.markFreshMs], oldest first. */
     private val heard = HashMap<String, ArrayDeque<Look>>()
@@ -139,11 +201,16 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             lastMovingMs = tMs
         }
         placer.onFix(tMs, lat, lon, speedMps)
+        if (!this.lat.isNaN() && tMs > lastFixMs && tMs - lastFixMs <= 5_000L && speedMps >= 1.0) {
+            odoM += SourcePlacer.distanceM(this.lat, this.lon, lat, lon)
+        }
         this.lat = lat
         this.lon = lon
         speed = speedMps
         lastFixMs = tMs
         if (bearingDeg != null && speedMps >= 2.0) heading = bearingDeg
+        trail.addLast(Fix(tMs, lat, lon, heading, odoM))
+        while (tMs - trail.first().atMs > 180_000L) trail.removeFirst()
         val p = pending ?: return
         if (speedMps > config.standingMps) {
             pending = null
@@ -156,11 +223,15 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     /**
      * A Wi-Fi hearing. [heardAtMs] is the time the phone stamped on it, [arrivedAtMs] when the
      * result reached the app. The engine is given the stamp less [Config.wifiStampLateMs].
+     * [open] says the network asks for no password.
      */
     @Synchronized
-    fun onWifi(address: String, name: String, rssi: Int, heardAtMs: Long, arrivedAtMs: Long) {
+    fun onWifi(address: String, name: String, rssi: Int, heardAtMs: Long, arrivedAtMs: Long, open: Boolean = false) {
         val key = SourcePlacer.boxKey(address)
-        placer.onLook(key, SourcePlacer.Kind.WIFI, rssi, heardAtMs - config.wifiStampLateMs)
+        val atMs = heardAtMs - config.wifiStampLateMs
+        placer.onLook(key, SourcePlacer.Kind.WIFI, rssi, atMs)
+        hear(key, rssi, atMs)
+        if (open || passengerName(name)) publicSeen[key] = arrivedAtMs
         val looks = heard.getOrPut(key) { ArrayDeque() }
         looks.addLast(Look(name, rssi, arrivedAtMs))
         while (arrivedAtMs - looks.first().atMs > config.markFreshMs) looks.removeFirst()
@@ -170,6 +241,50 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     @Synchronized
     fun onBluetooth(address: String, rssi: Int, heardAtMs: Long) {
         placer.onLook(address.uppercase(), SourcePlacer.Kind.BLUETOOTH, rssi, heardAtMs)
+        hear(address.uppercase(), rssi, heardAtMs)
+    }
+
+    /** Keeps a hearing with where the car was at that moment, for the guesses across the road and for "moves with you". */
+    private fun hear(key: String, rssi: Int, atMs: Long) {
+        val f = fixAt(atMs) ?: return
+        val p = passesHeard.getOrPut(key) { HeardPass() }
+        if (p.looks.isNotEmpty() && atMs - p.looks.last().atMs > config.passGapMs) {
+            p.looks.clear()
+            p.level.clear()
+            p.steadyM = 0.0
+        }
+        val h = Heard(f.lat, f.lon, f.heading, f.odoM, rssi, atMs)
+        p.looks.addLast(h)
+        p.added++
+        if (p.looks.size > 150) p.looks.removeFirst()
+        // The latest run of hearings whose levels all lie within the band, and how far the car drove over it.
+        p.level.addLast(h)
+        if (p.level.size > 150) p.level.removeFirst()
+        while (p.level.maxOf { it.rssi } - p.level.minOf { it.rssi } > config.withYouBandDb) p.level.removeFirst()
+        if (p.level.size >= config.withYouMinLooks) p.steadyM = maxOf(p.steadyM, p.level.last().odoM - p.level.first().odoM)
+        if (passesHeard.size > 1500) passesHeard.values.removeAll { atMs - it.looks.last().atMs > 120_000L }
+    }
+
+    private class Across(val offM: Int, val side: Int, val pct: Int, val sure: Boolean)
+
+    /**
+     * The crude guess across the road for the pass in progress of this source: how far off the
+     * car's path, and on which side. With enough hearings it comes from [SideGuess]; with fewer,
+     * the distance is read off the strongest level and the side is not known. Worked out again
+     * only when a new hearing has come in.
+     */
+    private fun across(key: String, bluetooth: Boolean): Across? {
+        val p = passesHeard[key] ?: return null
+        if (p.looks.isEmpty()) return null
+        if (p.guessAt != p.added) {
+            p.guessAt = p.added
+            val n = p.looks.size
+            val use = if (n <= 40) p.looks.toList() else List(40) { p.looks[it * n / 40] }
+            p.guess = SideGuess.of(use.map { SideGuess.Look(it.lat, it.lon, it.heading, it.rssi) })
+            p.strongest = p.looks.maxOf { it.rssi }
+        }
+        val g = p.guess ?: return Across(offRoadByLevel(p.strongest, bluetooth), 0, 0, false)
+        return Across(g.offRoadM.roundToInt(), g.side, (g.share * 100).roundToInt(), g.share >= config.sideSureShare)
     }
 
     /**
@@ -208,6 +323,8 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     fun clearPlaces() {
         placer.clear()
         heard.clear()
+        passesHeard.clear()
+        publicSeen.clear()
         passesSaid = 0
         wasOver = false
     }
@@ -233,8 +350,9 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             val key = if (a.wifi) SourcePlacer.boxKey(a.address) else a.address.uppercase()
             if (!used.add(key)) continue
             val pin = placer.pinOf(key) ?: continue
-            if (rows.size < config.maxRows) rows += row(a.label, pin)
+            if (rows.size < config.maxRows) rows += row(a.label, pin, key, a.wifi, nowMs)
         }
+        val withYou = passesHeard.values.count { it.steadyM >= config.withYouM && it.looks.isNotEmpty() && nowMs - it.looks.last().atMs <= 30_000L }
         var test: Test? = null
         if (mark != null) {
             used += mark.key
@@ -272,10 +390,12 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             if (pin.alongM < -config.stripBehindM || pin.alongM > config.stripAheadM) continue
             nearby++
             if (pin.id in used || dots.size >= config.maxDots) continue
-            dots += Dot(pin.alongM.toFloat(), pin.lowM.toFloat(), pin.highM.toFloat(), pin.kind == SourcePlacer.Kind.BLUETOOTH)
+            val bluetooth = pin.kind == SourcePlacer.Kind.BLUETOOTH
+            val a = across(pin.id, bluetooth)
+            dots += Dot(pin.alongM.toFloat(), pin.lowM.toFloat(), pin.highM.toFloat(), bluetooth, a?.offM?.toFloat() ?: 0f, a?.side ?: 0, a?.sure ?: false)
         }
         return Snapshot(
-            placedNearby = nearby, rows = rows, dots = dots, test = test, message = message,
+            placedNearby = nearby, withYou = withYou, rows = rows, dots = dots, test = test, message = message,
             canMark = pending == null && !lat.isNaN() && speed <= config.standingMps, marking = pending != null
         )
     }
@@ -308,7 +428,36 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         onMark?.invoke(mark)
     }
 
-    private fun row(label: String, pin: SourcePlacer.Pin): Row {
+    /** The position fix nearest in time, if one lies within five seconds. */
+    private fun fixAt(tMs: Long): Fix? {
+        var best: Fix? = null
+        for (i in trail.indices.reversed()) {
+            val f = trail[i]
+            if (best == null || abs(f.atMs - tMs) < abs(best.atMs - tMs)) best = f
+            if (f.atMs <= tMs) break
+        }
+        return best?.takeIf { abs(it.atMs - tMs) <= 5_000L }
+    }
+
+    private fun row(label: String, pin: SourcePlacer.Pin, key: String = "", wifi: Boolean = false, nowMs: Long = 0L): Row {
+        var steady = 0
+        var tag = ""
+        var side = 0
+        var sidePct = 0
+        var sideSure = false
+        var off = 0
+        val p = passesHeard[key]
+        if (p != null && p.steadyM >= config.withYouM) {
+            steady = p.steadyM.roundToInt()
+        } else {
+            across(key, !wifi)?.let { a ->
+                side = a.side
+                sidePct = a.pct
+                sideSure = a.sure
+                off = a.offM
+            }
+        }
+        if (wifi && publicSeen[key]?.let { nowMs - it <= config.publicFreshMs } == true) tag = BUS_TAG
         val minutes = pin.sinceLastMs?.let { (it / 60_000.0).roundToInt() }
         val ago = when {
             minutes == null -> ""
@@ -323,10 +472,39 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             SourcePlacer.Movement.MOVED -> "it moves"
             SourcePlacer.Movement.WITH_CAR -> "travels with you"
         }
-        return Row(label, pin.alongM.roundToInt(), pin.lowM.roundToInt(), pin.highM.roundToInt(), pin.state == SourcePlacer.State.PASSED, note)
+        return Row(
+            label, pin.alongM.roundToInt(), pin.lowM.roundToInt(), pin.highM.roundToInt(), pin.state == SourcePlacer.State.PASSED, note,
+            key, steady, tag, side, sidePct, sideSure, off
+        )
     }
 
     companion object {
+        /** Shown beside an alert whose box also sends a network for the public. */
+        const val BUS_TAG = "LIKELY A BUS (open passenger Wi-Fi)"
+
+        private val PASSENGER_WORDS = listOf("wifi", "wi-fi", "ride", "bus", "transit", "metro", "guest", "free", "public", "passenger", "onboard")
+
+        /**
+         * A name of the kind a network for passengers carries. With an open network from the same
+         * box it marks public transport: the bus of 25 December 2026, which the app spoke an alert
+         * for, sent one beside the network the rule matched. One example; a label, not a rule.
+         */
+        fun passengerName(name: String): Boolean {
+            val n = name.lowercase()
+            return n.isNotBlank() && PASSENGER_WORDS.any { it in n }
+        }
+
+        /**
+         * A crude distance from a level, metres: the strongest hearing of a pass taken as the
+         * nearest point, at -40 one metre from a Wi-Fi source (-58 from a Bluetooth one) and 25
+         * dB down for each tenfold of distance. A phone mostly gets one strong reading per pass,
+         * somewhere near the nearest point, so this is often wrong by two or three times.
+         */
+        fun offRoadByLevel(rssi: Int, bluetooth: Boolean): Int {
+            val atOneMetre = if (bluetooth) -58.0 else -40.0
+            return Math.pow(10.0, (atOneMetre - rssi) / 25.0).coerceIn(3.0, 150.0).roundToInt()
+        }
+
         /**
          * Metres as feet for the screen, never negative: to the foot under 20 ft, to 5 ft under
          * 200 ft, to 10 ft beyond. The engine and the recording stay in metres; only the words on

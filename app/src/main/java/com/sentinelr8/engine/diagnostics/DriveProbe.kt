@@ -491,7 +491,10 @@ object DriveProbe {
                 if (prev == null || now - prev.second > 120_000L) firstSeen[bssid] = now
                 recent[bssid] = sr to now
                 val ssid = (sr.wifiSsid?.toString() ?: "").replace(',', ';').replace('\n', ' ')
-                DevPins.onWifi(bssid, ssid, sr.level, sr.timestamp / 1000)
+                // A network that asks for no password: with a vehicle router's address it marks a passenger network.
+                val caps = sr.capabilities ?: ""
+                val open = caps.isNotEmpty() && !(caps.contains("PSK") || caps.contains("EAP") || caps.contains("SAE") || caps.contains("WEP"))
+                DevPins.onWifi(bssid, ssid, sr.level, sr.timestamp / 1000, open)
                 // All beacon fields the first time a router is seen; afterwards only the load field (id 11).
                 val full = fullIeWritten.add(bssid)
                 val ies = StringBuilder()
