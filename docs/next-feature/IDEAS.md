@@ -1091,6 +1091,22 @@ Other things the desk check showed:
   heard, could not be tested on a desk, where no level rises and falls; it needs one drive
   with the laptop along as the reference.
 
+What the first drive with the router has to show (written 25 December 2026, before the drive).
+The owner drives to a shop to buy the power converter and drives home with the router running
+in the car, the laptop along and cabled to router and phone. The phone records both ways; the
+router only on the way home. This is not the transmitter test and no true position is known,
+so only one thing is marked:
+
+| Question | Pass mark |
+|---|---|
+| Can the two recordings be lined up in time without a laptop? | The time shift worked out from sources both heard (each one's rise and fall as the car passes) is within 0.3 s of the shift measured over the cables. If it holds, later drives need no laptop |
+
+Written down, not marked, because there is no truth to grade against and the two legs run in
+opposite directions: how many sources each listener heard on the way home; how many metres
+before the phone's first hearing the router first hears a source; and, for sources the phone
+placed on the way out, how far the router's place and the phone's place on the way home lie
+from that.
+
 ## Prior-art searches for the radar ideas (23 December 2026)
 
 Thirty-eight web searches. Two forums refused automated reading, so claims from them rest on
