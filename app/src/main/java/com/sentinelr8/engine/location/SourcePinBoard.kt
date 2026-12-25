@@ -37,7 +37,13 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         /** ...to this far ahead. */
         val stripAheadM: Double = 100.0,
         val maxDots: Int = 80,
-        val maxRows: Int = 2
+        val maxRows: Int = 2,
+        /**
+         * After the car has not moved for this long, every placed source is forgotten: a new drive
+         * starts with an empty road. The places of earlier passes are for telling "same place"
+         * from "elsewhere" within one outing, never a record of where a source was on other days.
+         */
+        val forgetAfterMs: Long = 30 * 60_000L
     )
 
     /** A source the app is showing as an alert right now. */
@@ -86,6 +92,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     private var lastFixMs = 0L
     private var passesSaid = 0
     private var wasOver = false
+    private var lastMovingMs = 0L
 
     /** Called with every new mark, to write it into the recording. */
     var onMark: ((Mark) -> Unit)? = null
@@ -103,6 +110,10 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
 
     @Synchronized
     fun onFix(tMs: Long, lat: Double, lon: Double, speedMps: Double, bearingDeg: Double?, accuracyM: Double) {
+        if (speedMps >= 2.0) {
+            if (lastMovingMs != 0L && tMs - lastMovingMs > config.forgetAfterMs) clearPlaces()
+            lastMovingMs = tMs
+        }
         placer.onFix(tMs, lat, lon, speedMps)
         this.lat = lat
         this.lon = lon
@@ -157,6 +168,15 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             }
         }
         return message
+    }
+
+    /** Forgets every placed source, for a new drive. A marked transmitter stays marked; its passes are counted afresh. */
+    @Synchronized
+    fun clearPlaces() {
+        placer.clear()
+        heard.clear()
+        passesSaid = 0
+        wasOver = false
     }
 
     /** Forgets the marks, for a new test. */

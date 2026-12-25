@@ -40,7 +40,7 @@ Written 23 December 2026 for the session that takes this work further. Read
 | Its tests | `app/src/test/java/com/sentinelr8/engine/scanner/BleHearingMeterTest.kt` | Same command with `com.sentinelr8.engine.scanner.BleHearingMeterTest`. The replay reads `SENTINEL_BLE_REPLAY` |
 | Source placer | `app/src/main/java/com/sentinelr8/engine/location/SourcePlacer.kt` | Pure Kotlin, 15 unit tests and a replay test pass. Not called from anywhere |
 | Its tests | `app/src/test/java/com/sentinelr8/engine/location/SourcePlacerTest.kt` | Same command with `com.sentinelr8.engine.location.SourcePlacerTest`. The replay reads `SENTINEL_PLACE_REPLAY` |
-| Pin board | `app/src/main/java/com/sentinelr8/engine/location/SourcePinBoard.kt` | Pure Kotlin, 6 unit tests pass. Feeds the source placer and runs the transmitter test |
+| Pin board | `app/src/main/java/com/sentinelr8/engine/location/SourcePinBoard.kt` | Pure Kotlin, 7 unit tests pass. Feeds the source placer and runs the transmitter test |
 | Its tests | `app/src/test/java/com/sentinelr8/engine/location/SourcePinBoardTest.kt` | Same command with `com.sentinelr8.engine.location.SourcePinBoardTest` |
 | Pin board, Android side | `engine/diagnostics/DevPins.kt`, `ui/dev/SourcePinsPanel.kt` | Developer build only (`BuildConfig.DRIVE_PROBE`). Hooked into `DriveProbe.kt` at five places and into `HudScreen.kt` with two lines |
 | Drive recorder | `engine/diagnostics/DriveProbe.kt` | In the lab app, active only in builds made with `-PdriveProbe=true`. It only listens |
@@ -200,6 +200,12 @@ What the recording gets, on top of everything the recorder already writes:
 The pass marks are in IDEAS.md, "What the transmitter test has to show", written before the
 drive. Grade from the `PIN` lines and from the raw `WIFI` and `GPS` lines; the raw lines allow
 the engine to be run again with other settings.
+
+Privacy. The board lives as long as the app does, so it forgets every placed source once the
+car has not moved for half an hour (`forgetAfterMs`): a new drive starts with an empty road,
+and "same place as before" never reaches back to another day. A marked transmitter stays
+marked. Nothing the board knows is written anywhere except the three lines above, and those
+are about the owner's own transmitter.
 
 Two things learned while building it. The engine files a pass away only when the source is
 heard again, so "finished" must be read from the pin's state (`PASSED`), not from the list of

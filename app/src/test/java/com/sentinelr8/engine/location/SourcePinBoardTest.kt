@@ -185,6 +185,31 @@ class SourcePinBoardTest {
     }
 
     @Test
+    fun aLongStandstillStartsANewDriveWithAnEmptyRoad() {
+        val s = Street()
+        s.stand(6)
+        s.board.requestMark(s.tMs)
+        s.stand(11)
+        s.snap()
+        s.drive(100.0)
+        assertTrue("the transmitter is placed while the drive goes on", s.snap().test!!.pin != null)
+        // Ten minutes at a standstill is one outing; the place is kept.
+        s.stand(600, hear = false)
+        s.drive(120.0)
+        assertNotNull(s.snap().test!!.pin)
+        // More than half an hour without moving: the next drive knows nothing of the last one.
+        s.stand(1900, hear = false)
+        s.heading = 90.0
+        s.step(20.0, hear = false)
+        val snap = s.snap()
+        assertEquals(0, snap.placedNearby)
+        assertTrue(snap.dots.isEmpty())
+        assertNotNull("the mark itself is kept", snap.test)
+        assertNull("but the engine has no place for it until it is heard again", snap.test!!.pin)
+        assertEquals(1, s.board.allMarks.size)
+    }
+
+    @Test
     fun placesAreSaidInPlainWords() {
         assertEquals("12 m ahead", SourcePinBoard.where(12))
         assertEquals("30 m behind", SourcePinBoard.where(-30))
