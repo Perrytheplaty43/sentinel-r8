@@ -1,0 +1,127 @@
+package com.sentinelr8.engine.diagnostics
+
+import android.content.Context
+import android.os.SystemClock
+import android.speech.tts.TextToSpeech
+import android.util.Log
+import com.sentinelr8.BuildConfig
+import com.sentinelr8.domain.model.DetectedThreat
+import com.sentinelr8.domain.model.SignalSource
+import com.sentinelr8.domain.model.ThreatCategory
+import com.sentinelr8.engine.location.SourcePinBoard
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.util.Locale
+
+/**
+ * Developer's pin board, in the build with the drive recorder only ([BuildConfig.DRIVE_PROBE];
+ * never in the Play edition). It rides on the recorder: the recorder hands it every position
+ * fix and every Wi-Fi and Bluetooth hearing it already receives, and once a second the list of
+ * alerts on screen. It starts no scan, transmits nothing and changes no alert.
+ *
+ * The board lives as long as the app does, so a marked test transmitter survives a stop and
+ * start of scanning. Marks and finished passes are written into the recording as MARK and PASS
+ * lines, and once a second near a marked place a PIN line says where the engine put the
+ * transmitter beside where it truly is. The test is graded from those lines.
+ */
+object DevPins {
+    private const val TAG = "DevPins"
+
+    val enabled: Boolean get() = BuildConfig.DRIVE_PROBE
+
+    private val board = SourcePinBoard()
+    private val shown = MutableStateFlow(SourcePinBoard.Snapshot())
+    val state: StateFlow<SourcePinBoard.Snapshot> = shown
+
+    @Volatile private var voice: TextToSpeech? = null
+    @Volatile private var voiceReady = false
+
+    init {
+        board.onMark = { m ->
+            DriveProbe.note(
+                "MARK",
+                String.format(Locale.US, "%s,%s,%s,%.7f,%.7f,%.1f,%d,%d", m.label, m.key, clean(m.name), m.lat, m.lon, m.accuracyM, m.rssi, m.fixes)
+            )
+            say("Marked. Now drive past it.")
+        }
+        board.onPassSaved = { m, n ->
+            DriveProbe.note("PASS", "${m.label},${m.key},$n")
+            say("Pass $n saved.")
+        }
+        board.onFarEnough = { say("Far enough.") }
+    }
+
+    fun start(context: Context) {
+        if (!enabled || voice != null) return
+        try {
+            voice = TextToSpeech(context.applicationContext) { status -> voiceReady = status == TextToSpeech.SUCCESS }
+        } catch (t: Throwable) {
+            Log.w(TAG, "no voice", t)
+        }
+    }
+
+    fun onFix(tMs: Long, lat: Double, lon: Double, speedMps: Double, bearingDeg: Double?, accuracyM: Double) {
+        if (enabled) board.onFix(tMs, lat, lon, speedMps, bearingDeg, accuracyM)
+    }
+
+    fun onWifi(address: String, name: String, rssi: Int, heardAtMs: Long) {
+        if (enabled) board.onWifi(address, name.removeSurrounding("\""), rssi, heardAtMs, SystemClock.elapsedRealtime())
+    }
+
+    fun onBle(address: String, rssi: Int, heardAtMs: Long) {
+        if (enabled) board.onBluetooth(address, rssi, heardAtMs)
+    }
+
+    /** Once a second from the recorder, with the alerts the app is showing. */
+    fun tick(alerts: List<DetectedThreat>) {
+        if (!enabled) return
+        val list = alerts.mapNotNull { t ->
+            when (t.source) {
+                SignalSource.WIFI -> SourcePinBoard.Alert(t.macOrId, true, label(t.category))
+                SignalSource.BLE -> SourcePinBoard.Alert(t.macOrId, false, label(t.category))
+                else -> null
+            }
+        }
+        val snap = board.snapshot(SystemClock.elapsedRealtime(), list)
+        shown.value = snap
+        // The raw readings of the transmitter test, once a second while the car is near the marked place:
+        // where the engine put it and how sure it was, beside where it truly is.
+        val t = snap.test ?: return
+        val p = t.pin ?: return
+        if (t.distanceM <= 600) {
+            DriveProbe.note(
+                "PIN",
+                "${t.label},${p.alongM},${p.lowM},${p.highM},${if (p.passed) "passed" else "live"},${t.aheadM ?: ""},${t.rightM ?: ""},${t.distanceM},${t.passes},${clean(p.note)}"
+            )
+        }
+    }
+
+    /** The "mark test" button. Only does something while the phone stands still. */
+    fun markHere() {
+        if (!enabled) return
+        val said = board.requestMark(SystemClock.elapsedRealtime())
+        shown.value = shown.value.copy(message = said, canMark = false)
+        say(said)
+    }
+
+    fun clearMarks() {
+        if (!enabled) return
+        board.clearMarks()
+        shown.value = shown.value.copy(test = null, message = "Marks cleared.")
+    }
+
+    private fun label(c: ThreatCategory): String = when (c) {
+        ThreatCategory.MOBILE_PATROL_ROUTER -> "Patrol router"
+        ThreatCategory.MOBILE_PATROL_BLE -> "Patrol Bluetooth"
+        ThreatCategory.FIXED_ALPR -> "Plate camera"
+        else -> c.name.lowercase(Locale.US).replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
+
+    private fun clean(s: String) = s.replace(',', ';').replace('\n', ' ')
+
+    private fun say(text: String) {
+        val v = voice ?: return
+        if (!voiceReady) return
+        try { v.speak(text, TextToSpeech.QUEUE_ADD, null, "pins") } catch (_: Throwable) { }
+    }
+}

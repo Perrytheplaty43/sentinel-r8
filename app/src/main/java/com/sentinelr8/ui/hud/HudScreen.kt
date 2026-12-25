@@ -257,6 +257,7 @@ fun HudScreen(
                     onTriggerTestAlert = onTriggerTestAlert,
                     onOpenDevOptions = openThrottleGuide
                 )
+                com.sentinelr8.ui.dev.SourcePinsPanel(compact = true)
                 ActiveThreatsFeed(
                     quietBelowMph = hudState.settings.quietRideMph.takeIf { hudState.settings.quietRideEnabled },
                     threats = combinedThreats,
@@ -333,6 +334,7 @@ fun HudScreen(
                 onTriggerTestAlert = onTriggerTestAlert
             )
 
+            com.sentinelr8.ui.dev.SourcePinsPanel()
             ActiveThreatsFeed(
                 quietBelowMph = hudState.settings.quietRideMph.takeIf { hudState.settings.quietRideEnabled },
                 threats = combinedThreats,

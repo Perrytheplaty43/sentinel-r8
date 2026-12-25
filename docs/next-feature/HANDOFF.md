@@ -21,8 +21,10 @@ Written 23 December 2026 for the session that takes this work further. Read
   with the car's Bluetooth disconnected. Pausing gives back about half. The app's own spoken
   alert, played through the car, cut hearing to a tenth for as long as it played. See IDEAS.md,
   "What the three-loop drive showed".
-- **Three engines are built and tested, and none is wired into the app:** the radar source
-  tracker, the Bluetooth hearing meter and the source placer, all below.
+- **Three engines are built and tested:** the radar source tracker, the Bluetooth hearing
+  meter and the source placer, all below. None is wired into the app as users get it. The
+  source placer alone is fed and shown in the developer build (the build with the drive
+  recorder), as a crude panel; see "The developer's pin board and the transmitter test".
 - **The source placer is the first piece of the map (built 24 December 2026).** It pins every
   heard source on the road the car drove, relative to the car, with an honest range. Two laps
   of one loop put the same router within 16 m of itself in half the cases, and the same
@@ -38,9 +40,12 @@ Written 23 December 2026 for the session that takes this work further. Read
 | Its tests | `app/src/test/java/com/sentinelr8/engine/scanner/BleHearingMeterTest.kt` | Same command with `com.sentinelr8.engine.scanner.BleHearingMeterTest`. The replay reads `SENTINEL_BLE_REPLAY` |
 | Source placer | `app/src/main/java/com/sentinelr8/engine/location/SourcePlacer.kt` | Pure Kotlin, 15 unit tests and a replay test pass. Not called from anywhere |
 | Its tests | `app/src/test/java/com/sentinelr8/engine/location/SourcePlacerTest.kt` | Same command with `com.sentinelr8.engine.location.SourcePlacerTest`. The replay reads `SENTINEL_PLACE_REPLAY` |
+| Pin board | `app/src/main/java/com/sentinelr8/engine/location/SourcePinBoard.kt` | Pure Kotlin, 6 unit tests pass. Feeds the source placer and runs the transmitter test |
+| Its tests | `app/src/test/java/com/sentinelr8/engine/location/SourcePinBoardTest.kt` | Same command with `com.sentinelr8.engine.location.SourcePinBoardTest` |
+| Pin board, Android side | `engine/diagnostics/DevPins.kt`, `ui/dev/SourcePinsPanel.kt` | Developer build only (`BuildConfig.DRIVE_PROBE`). Hooked into `DriveProbe.kt` at five places and into `HudScreen.kt` with two lines |
 | Drive recorder | `engine/diagnostics/DriveProbe.kt` | In the lab app, active only in builds made with `-PdriveProbe=true`. It only listens |
 | Standalone recorder | `tools/rfprobe/` | Separate app, superseded by the built-in recorder |
-| The record | `docs/next-feature/IDEAS.md` | 51 ideas with fates and numbers, and the prior-art searches for the radar ideas |
+| The record | `docs/next-feature/IDEAS.md` | 53 ideas with fates and numbers, and the prior-art searches for the radar ideas |
 
 The owner's recordings are private and are kept outside the repository. The replay test reads
 one exported file named by the environment variable `SENTINEL_RADAR_REPLAY` and is skipped when
@@ -152,6 +157,58 @@ one vehicle is outside what this app is for.
 Replay: the private file is made by `make_replay.py` in the owner's private analysis folder
 (`analysis/drive_1224/`); run the test with `SENTINEL_PLACE_REPLAY=<file>` and `--rerun`.
 
+## The developer's pin board and the transmitter test
+
+The owner uses the build with the drive recorder as an experimental app while the polished
+one is redesigned, and asked for the placer to be shown there in a crude form, with a test the
+owner can do alone. That is the pin board. It exists only where `BuildConfig.DRIVE_PROBE` is true,
+so never in the Play edition and not in an ordinary lab build. It adds no setting, starts no
+scan, transmits nothing and changes no alert.
+
+How it is fed. The recorder already receives every position fix, every Wi-Fi scan result and
+every Bluetooth broadcast. `DriveProbe` hands each to `DevPins`, which passes it to a
+`SourcePinBoard` holding a `SourcePlacer`. Once a second, on the recorder's tick, the board is
+asked for a snapshot with the alerts then on screen, and the panel draws it. Wi-Fi sources are
+named by `SourcePlacer.boxKey`, so the radios of one box are one source; the range table was
+measured radio by radio, and the transmitter test grades the engine as it is fed here.
+
+What the panel shows (`SourcePinsPanel`, above the alert list). A strip of road from 150 m
+behind the car to 100 m ahead, the car as a white arrow. Blue dots: every placed source, with
+its range as a faint line. Orange: a source behind an alert on screen, with a line in words
+(metres ahead or behind, the range, and what is known from earlier passes). Green: the marked
+test transmitter as the engine places it, and a white tick at its true place. A tap on the
+title folds the panel to one line; that is not stored. Every dot is on the road, because the
+engine knows nothing else.
+
+The transmitter test. A spare phone with its hotspot on is put at a spot. The owner holds the
+test phone next to it and taps MARK TEST, which works only at a standstill. The board takes
+the strongest Wi-Fi source of the last seconds (it must be stronger than -55, so that a
+neighbour's router is not taken by mistake) and the average of ten seconds of position fixes
+as the true place, and says the network's name aloud so a wrong pick is heard. Then the owner
+drives past. The phone says "Far enough" when the drive away from the spot is long enough to
+turn round, and "Pass 1 saved", "Pass 2 saved" and so on when a pass is finished, which is
+300 m of road after the last hearing. No route is needed; the voice says when to turn.
+
+What the recording gets, on top of everything the recorder already writes:
+
+| Line | Fields after the time and the word |
+|---|---|
+| `MARK` | label, the source's name in the engine, network name, latitude, longitude, accuracy in metres, strength when marked, number of fixes averaged |
+| `PASS` | label, the source's name in the engine, number of finished passes so far |
+| `PIN` | once a second within 600 m of the marked place: label, engine's metres along the road from the car, low end, high end, `live` or `passed`, true metres ahead, true metres to the right, straight-line metres, passes so far, the word on earlier passes |
+
+The pass marks are in IDEAS.md, "What the transmitter test has to show", written before the
+drive. Grade from the `PIN` lines and from the raw `WIFI` and `GPS` lines; the raw lines allow
+the engine to be run again with other settings.
+
+Two things learned while building it. The engine files a pass away only when the source is
+heard again, so "finished" must be read from the pin's state (`PASSED`), not from the list of
+earlier passes. And the live pin does not use a rising signal (IDEAS.md, idea 53).
+
+To move it to the polished app later: keep `SourcePinBoard` and its tests as they are, replace
+`DevPins` with a feed from the app's own location and scan paths (not the recorder), drop the
+test mark, and give the display a setting of its own that is off by default.
+
 ## Plane alerts and the public camera map (built and installed 23 December 2026, not yet tried on a road)
 
 The owner reported two faults and then said "implement all fixes for both". IDEAS.md, "Two faults
@@ -218,11 +275,13 @@ the owner reported", has the findings and the numbered list of what was built.
    on a map, so do not offer these first.
 3. **Place sources along the road: the engine is built (24 December 2026), nothing is shown.**
    See "The source placer" above. Two things are open, in this order:
-   a. **A test with a transmitter whose true position is known,** in the open, then on a second
-   car. It gives the ranges for sources in the open, the distance beyond which "moved" can be
-   said (now a guess of 900 m), and the first measurement of distance off the road. It needs
-   the owner and a helper. A second phone with its hotspot on will do as the transmitter.
-   b. **Feed it and show it** (steps above), which needs the owner's yes.
+   a. **A test with a transmitter whose true position is known.** Planned and built into the
+   developer build on 24 December 2026 (section above); the owner has not driven it yet. It
+   gives the engine's error against the truth for a source in the open, a floor for the
+   distance beyond which "moved" can be said (now a guess of 900 m), and the first measurement
+   of distance off the road. A transmitter on a second car, with a helper, comes after it.
+   b. **Feed it and show it:** done in the developer build only. In the app as users get it,
+   it still needs the owner's yes and the steps above.
    Side and distance off the road stay open after that. One listener on a straight road cannot
    tell them; a turn in the road, the map (a vehicle is on a road) or a second listener can.
 4. **Idea 5 (countdown) was tested again at full Bluetooth hearing and failed again.** The other

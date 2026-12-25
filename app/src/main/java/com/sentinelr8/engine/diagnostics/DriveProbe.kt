@@ -101,6 +101,12 @@ object DriveProbe {
         try { s.alertFailure(code) } catch (_: Throwable) { }
     }
 
+    /** A line from the developer's pin board: a marked test transmitter (MARK) or a finished pass of it (PASS). */
+    fun note(kind: String, fields: String) {
+        val s = session ?: return
+        try { s.note(kind, fields) } catch (_: Throwable) { }
+    }
+
     // One ranging window opens every CYCLE_MS. In its first SEARCH_MS a router that has just come
     // into range is picked; it is then followed until it stops answering or FOLLOW_MAX_MS is over.
     private const val CYCLE_MS = 60_000L
@@ -168,6 +174,7 @@ object DriveProbe {
             writer = BufferedWriter(FileWriter(f), 1 shl 18)
             running = true
             startedMs = SystemClock.elapsedRealtime()
+            DevPins.start(ctx)
             line(
                 "HEADER",
                 "wall_ms=${System.currentTimeMillis()},embedded=1,cycle_ms=$CYCLE_MS,search_ms=$SEARCH_MS," +
@@ -277,11 +284,16 @@ object DriveProbe {
         }
 
         // ---- What the app shows for each radio alert, once a second, to grade it later ----
+        fun note(kind: String, fields: String) {
+            if (running) line(kind, fields)
+        }
+
         private val shownTick = object : Runnable {
             override fun run() {
                 if (!running) return
                 safe("shown") {
                     val list = shown()
+                    DevPins.tick(list)
                     var n = 0
                     for (t in list) {
                         if (n++ >= 12) break
@@ -302,6 +314,7 @@ object DriveProbe {
         // ---- Bluetooth: a tap on the app's own scan, every broadcast with its full payload ----
         fun ble(r: android.bluetooth.le.ScanResult) {
             if (!running) return
+            DevPins.onBle(r.device.address, r.rssi, r.timestampNanos / 1_000_000L)
             val rec = r.scanRecord
             val raw = rec?.bytes
             var n = raw?.size ?: 0
@@ -416,6 +429,10 @@ object DriveProbe {
                 val t = l.elapsedRealtimeNanos / 1_000_000L
                 if (t <= lastFixMs) return@safe
                 lastFixMs = t
+                DevPins.onFix(
+                    t, l.latitude, l.longitude, l.speed.toDouble(),
+                    if (l.hasBearing()) l.bearing.toDouble() else null, if (l.hasAccuracy()) l.accuracy.toDouble() else 50.0
+                )
                 line(
                     "GPS",
                     String.format(
@@ -474,6 +491,7 @@ object DriveProbe {
                 if (prev == null || now - prev.second > 120_000L) firstSeen[bssid] = now
                 recent[bssid] = sr to now
                 val ssid = (sr.wifiSsid?.toString() ?: "").replace(',', ';').replace('\n', ' ')
+                DevPins.onWifi(bssid, ssid, sr.level, sr.timestamp / 1000)
                 // All beacon fields the first time a router is seen; afterwards only the load field (id 11).
                 val full = fullIeWritten.add(bssid)
                 val ies = StringBuilder()

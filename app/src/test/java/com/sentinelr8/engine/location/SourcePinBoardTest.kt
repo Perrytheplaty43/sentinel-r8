@@ -1,0 +1,195 @@
+package com.sentinelr8.engine.location
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+
+class SourcePinBoardTest {
+
+    /**
+     * A made-up street running east and west through a made-up point. The transmitter stands at
+     * the point, [sideM] to the north of the street. A position fix comes once a second and a
+     * Wi-Fi scan every three seconds; the transmitter is heard out to 150 m.
+     */
+    private class Street(val board: SourcePinBoard = SourcePinBoard(), val sideM: Double = 0.0) {
+        var tMs = 0L
+        var x = 0.0
+        var heading = 90.0
+        var accuracyM = 3.0
+        val address = "00:11:22:33:44:50"
+        val saved = ArrayList<Int>()
+        var farEnough = 0
+        val marks = ArrayList<SourcePinBoard.Mark>()
+
+        init {
+            board.onPassSaved = { _, n -> saved += n }
+            board.onFarEnough = { farEnough++ }
+            board.onMark = { marks += it }
+        }
+
+        private fun place(): DoubleArray = SourcePlacer.moved(40.0, -100.0, 90.0, x)
+
+        fun step(speedMps: Double, hear: Boolean = true) {
+            tMs += 1000L
+            x += if (heading == 90.0) speedMps else -speedMps
+            val p = place()
+            board.onFix(tMs, p[0], p[1], speedMps, heading, accuracyM)
+            if (hear && tMs % 3000L == 0L) {
+                val d = kotlin.math.hypot(x, sideM)
+                if (d <= 150.0) board.onWifi(address, "\"test\"", (-30 - d / 3.0).toInt(), tMs, tMs)
+            }
+        }
+
+        fun stand(seconds: Int, hear: Boolean = true) = repeat(seconds) { step(0.0, hear) }
+
+        /** Drives on at 20 m/s until the car is at [toX]; the last second covers what is left. */
+        fun drive(toX: Double) {
+            heading = if (toX > x) 90.0 else 270.0
+            while (abs(toX - x) > 0.5) step(minOf(20.0, abs(toX - x)))
+        }
+
+        fun snap(alerts: List<SourcePinBoard.Alert> = emptyList()) = board.snapshot(tMs, alerts)
+    }
+
+    @Test
+    fun aMarkNeedsAStandingPhoneNextToTheTransmitter() {
+        val s = Street()
+        assertTrue(s.board.requestMark(0L).startsWith("No position yet"))
+        s.step(10.0, hear = false)
+        assertTrue(s.board.requestMark(s.tMs).startsWith("Stop first"))
+        assertFalse(s.snap().canMark)
+        s.x = 120.0
+        s.stand(2, hear = false)
+        assertTrue(s.board.requestMark(s.tMs).startsWith("No Wi-Fi heard"))
+        s.stand(3)
+        assertTrue("120 m away it is too weak to be the transmitter", s.board.requestMark(s.tMs).startsWith("Hold the phone right next"))
+        assertTrue(s.snap().canMark)
+        assertTrue(s.marks.isEmpty())
+    }
+
+    @Test
+    fun aMarkTakesTenSecondsOfFixesAndTheStrongestSource() {
+        val s = Street()
+        s.stand(6)
+        s.board.onWifi("66:77:88:99:AA:B0", "\"neighbour\"", -71, s.tMs, s.tMs)
+        assertTrue(s.board.requestMark(s.tMs).startsWith("Marking \"\"test\"\""))
+        assertTrue(s.snap().marking)
+        assertTrue(s.board.requestMark(s.tMs).startsWith("Still marking"))
+        s.stand(9)
+        assertNull("not yet: ten seconds are not over", s.snap().test)
+        s.stand(2)
+        val snap = s.snap()
+        assertEquals(1, s.marks.size)
+        val m = s.marks[0]
+        assertEquals("T1", m.label)
+        assertEquals(SourcePlacer.boxKey(s.address), m.key)
+        assertEquals(0.0, SourcePlacer.distanceM(40.0, -100.0, m.lat, m.lon), 0.5)
+        assertEquals(3.0, m.accuracyM, 0.01)
+        assertTrue(snap.message.startsWith("Marked T1"))
+        assertFalse(snap.marking)
+        assertNotNull(snap.test)
+        assertEquals(0, snap.test!!.distanceM)
+        assertEquals(1, s.board.allMarks.size)
+    }
+
+    @Test
+    fun aMarkIsDroppedWhenThePhoneMovesOrThePositionIsPoor() {
+        val moved = Street()
+        moved.stand(6)
+        moved.board.requestMark(moved.tMs)
+        moved.stand(3)
+        moved.step(5.0)
+        moved.stand(10)
+        assertTrue(moved.snap().message.startsWith("The phone moved"))
+        assertTrue(moved.marks.isEmpty())
+        val poor = Street()
+        poor.accuracyM = 30.0
+        poor.stand(6)
+        poor.board.requestMark(poor.tMs)
+        poor.stand(11)
+        assertTrue(poor.snap().message.startsWith("The position is only good to 30 m"))
+        assertTrue(poor.marks.isEmpty())
+    }
+
+    @Test
+    fun theTestRowShowsTheTruthBesideTheEnginesPinAndCountsPasses() {
+        val s = Street(sideM = 20.0)
+        s.stand(6)
+        s.board.requestMark(s.tMs)
+        s.stand(11)
+        s.snap()
+        assertEquals(1, s.marks.size)
+        // Away to the east. The hearings on the way out belong to the stop at the transmitter, so they are no pass.
+        s.drive(400.0)
+        assertEquals(0, s.snap().test!!.passes)
+        assertEquals("not far enough yet", 0, s.farEnough)
+        s.drive(700.0)
+        assertEquals(0, s.snap().test!!.passes)
+        assertEquals("far enough to turn round, said once", 1, s.farEnough)
+        s.snap()
+        assertEquals(1, s.farEnough)
+        // Back past it to the west.
+        s.drive(300.0)
+        var t = s.snap().test!!
+        assertEquals("300 m ahead of the nose, on the road line", 300, t.aheadM)
+        assertEquals(0, t.rightM)
+        s.drive(-100.0)
+        t = s.snap().test!!
+        assertEquals(-100, t.aheadM)
+        assertNotNull(t.pin)
+        assertFalse(t.pin!!.passed)
+        assertTrue("the engine puts it near the true place, 100 m behind: ${t.pin!!.alongM}", abs(t.pin!!.alongM + 100) <= 25)
+        assertEquals("same place as 1 min ago", t.pin!!.note)
+        assertEquals(0, t.passes)
+        s.drive(-700.0)
+        t = s.snap().test!!
+        assertEquals(1, t.passes)
+        assertEquals(listOf(1), s.saved)
+        assertTrue(t.pin!!.passed)
+        // And once more from the west: the second pass.
+        s.drive(700.0)
+        assertEquals(2, s.snap().test!!.passes)
+        assertEquals(listOf(1, 2), s.saved)
+        assertEquals("a saved pass is not also said as far enough", 1, s.farEnough)
+        s.board.clearMarks()
+        assertNull(s.snap().test)
+    }
+
+    @Test
+    fun anAlertOnOneRadioFindsThePinOfItsBox() {
+        val s = Street()
+        s.x = -400.0
+        s.heading = 90.0
+        s.drive(-9.0)
+        s.board.onWifi("66:77:88:99:AA:B0", "\"other\"", -60, s.tMs, s.tMs)
+        s.board.onBluetooth("c0:ff:ee:00:00:01", -70, s.tMs)
+        val alert = SourcePinBoard.Alert("00:11:22:33:44:5c", wifi = true, label = "Patrol router")
+        val snap = s.snap(listOf(alert, alert))
+        assertEquals(1, snap.rows.size)
+        val row = snap.rows[0]
+        assertEquals("Patrol router", row.label)
+        assertEquals("first time", row.note)
+        // The car is 9 m short of the source and last heard it 31 m back, getting stronger. The engine
+        // does not use a rising signal, so its middle value is behind the car; what it promises is the range.
+        assertFalse(row.passed)
+        assertTrue("the true place, 9 m ahead, is inside the range ${row.lowM} to ${row.highM}", row.lowM <= 9 && 9 <= row.highM)
+        assertTrue(row.lowM < row.alongM && row.alongM < row.highM)
+        assertEquals("the alert source is drawn as a row, the two others as dots", 2, snap.dots.size)
+        assertEquals(1, snap.dots.count { it.bluetooth })
+        assertEquals(3, snap.placedNearby)
+        assertTrue(s.snap(listOf(SourcePinBoard.Alert("FF:FF:FF:00:00:00", true, "never heard"))).rows.isEmpty())
+    }
+
+    @Test
+    fun placesAreSaidInPlainWords() {
+        assertEquals("12 m ahead", SourcePinBoard.where(12))
+        assertEquals("30 m behind", SourcePinBoard.where(-30))
+        assertEquals("beside you", SourcePinBoard.where(1))
+        assertEquals("25 behind to 55 ahead", SourcePinBoard.range(-25, 55))
+        assertEquals("40 behind to 10 behind", SourcePinBoard.range(-40, -10))
+    }
+}

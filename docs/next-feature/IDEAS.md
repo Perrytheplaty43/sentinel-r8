@@ -450,6 +450,41 @@ Limits. Home routers and home devices behind walls, one loop, one afternoon. Not
 sources in the open or on vehicles, so for those the ranges are too narrow by an unknown
 amount, and "moved" is set by a guess. The Bluetooth ranges come from the two laps without
 audio streaming; with audio streaming the phone hears too little Bluetooth to place much.
+
+### What the transmitter test has to show (written 24 December 2026, before the drive)
+
+Everything above compares one lap with another. Nothing yet compares the engine with the
+truth, because no source in the recordings has a known position. This test supplies one. A
+spare phone with its hotspot on is the transmitter. The owner stands next to it with the test
+phone and marks it (ten seconds of position fixes, averaged), then drives past it six times,
+three in each direction, each time driving on until the engine calls the pass finished. Two
+spots:
+
+- **Spot A, at the roadside:** at the edge of a street the car drives straight past, about
+  waist high, in the open.
+- **Spot B, back from the road:** about 15 m down a short side street off the road the car
+  drives. This is the case of a source that is not on the road driven.
+
+The marks, set before any of it is driven:
+
+| Question | Pass mark |
+|---|---|
+| Spot A: is a finished pass pinned at the true place along the road? | Half of the passes within 20 m, none beyond 60 m. These are the figures two laps agreed to on 24 December |
+| Spot A: is the stated range honest for a source in the open? | The true place is inside the range in at least 8 of 10 of the once-a-second readings, counted from the first hearing of a pass until the pass is finished |
+| Spot A: is the transmitter called "same place" from the second pass on? | Never "moved"; "same place" in at least 4 of the 5 passes that have an earlier pass |
+| Spot B: can the shape of a pass tell 15 m back from at the roadside? | The stretch of road over which the transmitter is heard within 6 dB of its strongest is longer in every pass of spot B than in every pass of spot A. If the two sets overlap, the shape cannot tell them apart at the rate Wi-Fi is heard |
+
+Measured without a mark, because nothing is known yet: how far along the road the transmitter
+is first and last heard (this sets the distance beyond which "moved" may be said, now a guess
+of 900 m), how far the live pin is from the truth second by second while the car approaches,
+and how the strongest level differs between the two spots.
+
+What the test cannot show. A phone's hotspot is weaker than a router with an antenna outside
+a vehicle, so the distance at which it is heard is a floor, not the figure for the sources the
+app warns about. One transmitter, two spots, twelve passes: enough to fail a mark plainly, not
+enough for a figure like "9 in 10". The passes are in a quiet neighbourhood at low speed, so
+the car gets more hearings per pass than on a fast road. Nothing here is about Bluetooth, or
+about a source that moves.
 Bluetooth devices change their address every few minutes, so "met again" mostly works for
 routers. The 138 routers called "cannot tell" were not looked at one by one. The engine says
 nothing about distance off the road or side. It is not wired into the app and nothing is shown.
@@ -870,6 +905,37 @@ both editions (691 and 695 tests, none failed).
 - **Would improve with:** a test with a transmitter whose true position is known, in the open
   and on a second car. That would give the ranges for the sources that matter, the distance at
   which "moved" can be said, and a first measurement of distance off the road.
+- **Later that day:** shown in the developer build only, as a crude panel on the driving
+  screen (the pin board), together with the tool for the transmitter test. See "What the
+  transmitter test has to show" and HANDOFF.md.
+
+### 52. How far off the road, from the shape of a pass
+
+- **What:** A source at the roadside is heard strongly over a short stretch of road and fades
+  fast on both sides. A source 15 m or 30 m back is heard at nearly its strongest over a much
+  longer stretch. So the length of road over which a source is heard within a few decibels of
+  its strongest says how far off the road it is, without knowing how strongly it transmits.
+- **Where from:** Writing the transmitter test, 24 December 2026. Signal strength alone cannot
+  give the distance, because the transmit power of a stranger's device is unknown; the shape
+  does not depend on it.
+- **Fate:** Untested. Spot B of the transmitter test is its first measurement, with a pass
+  mark written before the drive.
+- **Reason for doubt:** Wi-Fi is heard once every 3 to 4 seconds, which is 25 to 50 m of road,
+  so one pass gives two or three points of the shape. It may need several passes laid over one
+  another, which only helps for a source that stands still. Bluetooth is heard far more often
+  and is the better candidate; the test has no Bluetooth transmitter.
+
+### 53. A rising signal pushes the live pin ahead
+
+- **What:** While the car approaches a source, each hearing is stronger than the last. The
+  engine puts the pin near the strongest hearing so far, which is behind the car by the time
+  it is shown. A signal that is still rising says the source is further ahead than that.
+- **Where from:** A made-up drive in the pin board's unit test, 24 December 2026: the car was
+  9 m short of the source, the engine's middle value was 30 m behind the car, and the true
+  place was inside the stated range but near its far end.
+- **Fate:** Not built. The range table has cells for a signal that is falling and one that is
+  holding, and none for one that is rising. The transmitter test records the engine's live pin
+  beside the truth once a second, which is the data a rising cell would be set from.
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 
