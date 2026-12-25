@@ -1277,7 +1277,8 @@ How this was reached, with two wrong readings on the way.
 | Fall-off with distance, measured after the pass, bus standing, car driving away in view of it | 21 dB for each tenfold of distance (open air is 20): -52 at 25 ft, -71 at 200 ft |
 | Level on the approach | -82 to -78 for 70 seconds, a change of 3.5 dB, while the car covered 1,740 ft at 26 mph straight towards the place of the pass |
 | A bus standing at that place would have | Risen by 11 dB over that stretch, and started 12 dB weaker than it was |
-| So the bus was | Travelling ahead at a steady distance: 440 to 650 ft by its own fall-off, or 180 to 270 ft if the back of the bus costs 8 dB, which the last 100 ft suggest |
+| So the bus was | Travelling ahead and being caught up slowly: 650 closing to 440 ft by its own fall-off, or 270 closing to 180 ft if the back of the bus costs 8 dB, which the last 100 ft suggest |
+| The owner's memory, asked afterwards | Caught up with the bus after turning onto the road; it was directly in front on the way to the junction, and right behind it about five seconds before passing. That favours the near figures or nearer |
 | First heard | 88 seconds before the pass, 350 to 850 ft ahead |
 | The app's own distance figure | 277 ft falling to 181 ft over that time: inside the range above. It lagged at the end: 233 ft one second before the pass, with the bus 20 to 40 ft away |
 | The engine's finished place | 17 to 80 ft from where the car passed the bus, whichever way it was fed; the stated range held |
@@ -1299,6 +1300,12 @@ What it shows.
   for a known moving source, and this is the first.
 - **Ahead or behind is not in the level.** A bus the same distance behind would have looked
   the same until the pass.
+- **Nor is the distance, closer than a factor of about three.** The bus's own body hid its
+  router from a car behind it: the level rose 10 dB in one second as the car drew out from
+  behind it into the next lane, where the 20 ft travelled account for 4. A level read off
+  the side of a vehicle and one read off its back differ by 8 dB or more, which is two and a
+  half times in distance, and one receiver cannot say which side faces the car. The owner's
+  memory put the bus nearer than the levels alone would.
 - **The box sent two networks.** The one the rule matched has a hidden name and a password.
   A second, from the same box (same address apart from the first byte), is open and has a
   name of the passenger kind. The phone heard the second 15 times against 9. The engine's
