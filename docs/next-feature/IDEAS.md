@@ -352,6 +352,40 @@ strength; with one look it is where the car was at that look. Nothing is tuned.
   right at all, because the two cases give the same readings; that takes a turn in the road, a
   second listener in the car, or the map (a vehicle is on a road).
 
+### What the placing engine has to show
+
+Written on 24 December 2026 in the evening, before the Kotlin engine was written or run. The owner
+asked for the engine to be built from what the section above proved.
+
+What it does. For every source it keeps the strongest hearing in each 5 metres of road driven,
+and puts the source at the average of those places, weighted by signal strength. It states a
+range along the road that should hold the source in 8 cases of 10, taken from a table measured
+on this recording. A group of hearings ends when the car has driven 300 m without hearing the
+source again. When a source is met again it says whether that was at the same place.
+
+How its numbers were set, and what that means for these marks. The table was measured with a
+plain script on the same recording. The honest check of the table was done there: ranges set on
+half of the sources (split by a hash of the address) held the other half's sources in 79.8% of
+6,501 cases, against a claim of 8 in 10. That result was already known when these marks were
+written. So the replay marks below do not test the idea again. They test that the engine as
+written in Kotlin does what the measurement did. The made-up drives test it where the truth is
+known exactly.
+
+| Question | Passes if |
+|---|---|
+| Replay: does it place a router as the measurement did? | The same router on two laps: 20 m or less apart in half the cases, 60 m or less in 9 of 10 |
+| Replay: and a Bluetooth device (laps two and three, four or more looks)? | 8 m or less in half the cases, 25 m or less in 9 of 10 |
+| Replay: are its stated ranges honest? | The source's place from the other laps lies inside the stated range in 75% to 85% of all cases, and in at least 70% in every group of 200 cases or more |
+| Replay: does it leave standing routers standing? | Of the routers met on two or more passes, none is called "moved" and at least 85% are called "same place" |
+| Replay: does it catch what travels with the car? | Each of the 5 devices known to ride in the car is called "moved" or "travels with the car" |
+| Made-up drive, truth known: one pass at 30 mph, a look every metre | The place is within 5 m of the truth |
+| Made-up drive: the same pass with two minutes at a red light 40 m before the source | The place moves by 5 m or less |
+| Made-up drive: a Wi-Fi result handed over 4 seconds late | The source is placed where the car was when it was heard, not where the car is when the result arrives |
+| Made-up drive: a source met again 2 km away | Called "moved". Met again within 30 m: called "same place" |
+
+No mark is set for the box that matched the router rule, because nothing says where it truly
+was. Its verdict is reported.
+
 ## Two faults the owner reported (23 December 2026, night)
 
 Looked into by reading the code and the recordings of that day. The owner then asked for all of
