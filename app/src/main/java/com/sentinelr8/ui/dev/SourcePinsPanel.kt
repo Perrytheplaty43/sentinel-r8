@@ -111,7 +111,10 @@ fun SourcePinsPanel(modifier: Modifier = Modifier, compact: Boolean = false) {
                     Text("300 ft ahead", color = Dim, fontSize = 10.sp)
                 }
             }
-            Text("filled dot: guessed side   two rings: either side, brighter where it leans", color = Dim, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "the two faint lines are 100 ft off the road\nfilled dot: guessed side   two rings: either side, brighter where it leans",
+                color = Dim, fontSize = 9.sp, lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+            )
         }
         for (r in if (compact) snap.rows.take(1) else snap.rows) {
             val title = if (r.tag.isEmpty()) r.label else "${r.label}  ${r.tag}"
