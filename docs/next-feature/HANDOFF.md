@@ -29,6 +29,19 @@ Written 23 December 2026 for the session that takes this work further. Read
   heard source on the road the car drove, relative to the car, with an honest range. Two laps
   of one loop put the same router within 16 m of itself in half the cases, and the same
   Bluetooth device within 5 m. It says nothing yet about distance off the road or side.
+- **The phone stamps its Wi-Fi hearings three seconds late, and the pin board now allows for
+  it (25 December 2026).** The first drive that passed the same networks in both directions
+  showed each direction putting a network past its place: 294 ft apart between the two
+  directions in the middle case, 78 ft with three seconds taken off every stamp, and the same
+  three seconds on a second day. With the correction the engine's stated range held in 84 to
+  86 cases of 100 on that drive; as it stood, in 23 to 27. Laps driven one way, which is all
+  the earlier checks had, cannot show this. See IDEAS.md, idea 55. The corrected developer
+  build also words its panel in feet, because the owner reads feet and not metres. It was
+  built that day and is not on the phone until the owner says yes.
+- **One real vehicle router with a known place (25 December 2026):** a maintenance truck the
+  owner saw at a junction. It was heard from nearly half a mile, the app's distance figure
+  was wrong seven times over or more, and the engine put it 380 ft short, because the car
+  turned off before reaching it. IDEAS.md, after idea 55.
 
 ## What is in the branch
 
@@ -172,10 +185,21 @@ asked for a snapshot with the alerts then on screen, and the panel draws it. Wi-
 named by `SourcePlacer.boxKey`, so the radios of one box are one source; the range table was
 measured radio by radio, and the transmitter test grades the engine as it is fed here.
 
-What the panel shows (`SourcePinsPanel`, above the alert list). A strip of road from 150 m
-behind the car to 100 m ahead, the car as a white arrow. Blue dots: every placed source, with
+The late stamp. Since 25 December 2026 the board takes three seconds off the time of every
+Wi-Fi hearing before the engine gets it (`SourcePinBoard.Config.wifiStampLateMs`; IDEAS.md,
+idea 55): the phone stamps a whole scan with one time, about three seconds after the radio
+heard it. Bluetooth times are passed on as they come. `SourcePlacer` is unchanged and still
+wants the true time, so anything else that feeds it Wi-Fi from this phone must do the same.
+The raw `WIFI` lines of a recording keep the phone's stamp; the `PIN` lines come from the
+corrected board. The figure was the same on the two days measured; it may change with how
+often the app scans, and the router's log (idea 54) can measure it directly.
+
+What the panel shows (`SourcePinsPanel`, above the alert list). A strip of road from 500 ft
+behind the car to 300 ft ahead with a tick every 100 ft, the car as a white arrow. The words
+on the panel are in feet since 25 December 2026 (`SourcePinBoard.feet`); the engine, the
+tests' made-up streets and the recording stay in metres. Blue dots: every placed source, with
 its range as a faint line. Orange: a source behind an alert on screen, with a line in words
-(metres ahead or behind, the range, and what is known from earlier passes). Green: the marked
+(feet ahead or behind, the range, and what is known from earlier passes). Green: the marked
 test transmitter as the engine places it, and a white tick at its true place. A tap on the
 title folds the panel to one line; that is not stored. Every dot is on the road, because the
 engine knows nothing else.
@@ -290,6 +314,11 @@ the owner reported", has the findings and the numbered list of what was built.
    gives the engine's error against the truth for a source in the open, a floor for the
    distance beyond which "moved" can be said (now a guess of 900 m), and the first measurement
    of distance off the road. A transmitter on a second car, with a helper, comes after it.
+   **Since 25 December 2026 this test is not asked for.** A drive that passed the same
+   networks in both directions answered the roadside spot's three questions on several
+   hundred networks and exposed the late stamp (IDEAS.md, idea 55); the spot back from the
+   road asks for something the phone cannot see at driving speed. The owner wants a test in
+   person only when it is necessary. The marks stay as written and ungraded.
    b. **Feed it and show it:** done in the developer build only. In the app as users get it,
    it still needs the owner's yes and the steps above.
    c. **A second listener in the car** (IDEAS.md, idea 54): the owner has a spare dual-band
@@ -311,6 +340,11 @@ the owner reported", has the findings and the numbered list of what was built.
    to both, to tie the two clocks (0.02 s at the desk); lining up without a laptop is
    untested. The router's scripts, logs and the grading scripts are in the owner's private
    folder, not in this repo.
+   **The first drive with the router was made on 25 December 2026** (way home only, laptop
+   along, eight clock ties). The phone's side of it is worked through (idea 55). The router's
+   log of that drive is still on the router and is the next thing to read: it grades the one
+   mark written for it, measures the phone's late stamp reading by reading, and has about ten
+   readings for each of the phone's on the pass of the truck.
    Side and distance off the road stay open after that. One listener on a straight road cannot
    tell them; a turn in the road, the map (a vehicle is on a road) or a second listener can.
 4. **Idea 5 (countdown) was tested again at full Bluetooth hearing and failed again.** The other

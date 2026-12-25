@@ -1,5 +1,6 @@
 package com.sentinelr8.engine.location
 
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -42,10 +43,22 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         val markMinFixes: Int = 5,
         /** A mark is refused when the fixes are worse than this. */
         val markMaxAccuracyM: Double = 12.0,
-        /** The strip shows sources from this far behind the car... */
-        val stripBehindM: Double = 150.0,
-        /** ...to this far ahead. */
-        val stripAheadM: Double = 100.0,
+        /**
+         * How late this phone stamps a Wi-Fi hearing. The phone gives every result of one scan the
+         * same time, and that time is about three seconds after the radio heard it. Found on the
+         * drive of 25 December 2026, the first one that passed the same networks in both
+         * directions: each direction put a network past its place, so the two places of one
+         * network lay 290 ft apart in the middle case, further apart the faster the car. With
+         * every stamp taken three seconds earlier they lay 80 ft apart, with no lean left at any
+         * speed; 2.5 and 3.5 seconds were both worse. The drive of 23 December gave the same
+         * three seconds. Bluetooth hearings carry their own times and showed no such lean. Laps
+         * driven in one direction, as on 24 December, cannot show it: every lap is late alike.
+         */
+        val wifiStampLateMs: Long = 3_000L,
+        /** The strip shows sources from this far behind the car (500 ft)... */
+        val stripBehindM: Double = 152.4,
+        /** ...to this far ahead (300 ft). */
+        val stripAheadM: Double = 91.44,
         val maxDots: Int = 80,
         val maxRows: Int = 2,
         /**
@@ -59,7 +72,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     /** A source the app is showing as an alert right now. */
     data class Alert(val address: String, val wifi: Boolean, val label: String)
 
-    /** One source in words: metres along the road from the car (positive ahead), its range, and what is known of earlier passes. */
+    /** One source: metres along the road from the car (positive ahead), its range, and what is known of earlier passes. The screen words them in feet, see [where]. */
     data class Row(val label: String, val alongM: Int, val lowM: Int, val highM: Int, val passed: Boolean, val note: String)
 
     /** One source on the strip. */
@@ -140,11 +153,14 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         }
     }
 
-    /** A Wi-Fi hearing. [heardAtMs] is when the radio heard it, [arrivedAtMs] when the result reached the app. */
+    /**
+     * A Wi-Fi hearing. [heardAtMs] is the time the phone stamped on it, [arrivedAtMs] when the
+     * result reached the app. The engine is given the stamp less [Config.wifiStampLateMs].
+     */
     @Synchronized
     fun onWifi(address: String, name: String, rssi: Int, heardAtMs: Long, arrivedAtMs: Long) {
         val key = SourcePlacer.boxKey(address)
-        placer.onLook(key, SourcePlacer.Kind.WIFI, rssi, heardAtMs)
+        placer.onLook(key, SourcePlacer.Kind.WIFI, rssi, heardAtMs - config.wifiStampLateMs)
         val looks = heard.getOrPut(key) { ArrayDeque() }
         looks.addLast(Look(name, rssi, arrivedAtMs))
         while (arrivedAtMs - looks.first().atMs > config.markFreshMs) looks.removeFirst()
@@ -274,7 +290,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         }
         val accuracy = p.fixes.map { it[2] }.sorted()[p.fixes.size / 2]
         if (accuracy > config.markMaxAccuracyM) {
-            message = "The position is only good to ${accuracy.roundToInt()} m here, so nothing was marked. Try under open sky."
+            message = "The position is only good to ${feet(accuracy.roundToInt())} ft here, so nothing was marked. Try under open sky."
             return
         }
         var w = 0.0
@@ -288,7 +304,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         marks += mark
         passesSaid = 0
         wasOver = false
-        message = "Marked ${mark.label}: \"${mark.name}\", position good to about ${accuracy.roundToInt()} m. Now drive past it."
+        message = "Marked ${mark.label}: \"${mark.name}\", position good to about ${feet(accuracy.roundToInt())} ft. Now drive past it."
         onMark?.invoke(mark)
     }
 
@@ -303,7 +319,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         val note = when (pin.movement) {
             SourcePlacer.Movement.FIRST_PASS -> "first time"
             SourcePlacer.Movement.SAME_PLACE -> "same place as $ago"
-            SourcePlacer.Movement.UNSURE -> "${pin.fromLastPlaceM?.roundToInt() ?: 0} m from where it was $ago"
+            SourcePlacer.Movement.UNSURE -> "${feet(pin.fromLastPlaceM?.roundToInt() ?: 0)} ft from where it was $ago"
             SourcePlacer.Movement.MOVED -> "it moves"
             SourcePlacer.Movement.WITH_CAR -> "travels with you"
         }
@@ -311,16 +327,27 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     }
 
     companion object {
-        /** "12 m ahead", "30 m behind", "beside you". */
+        /**
+         * Metres as feet for the screen, never negative: to the foot under 20 ft, to 5 ft under
+         * 200 ft, to 10 ft beyond. The engine and the recording stay in metres; only the words on
+         * the screen are in feet.
+         */
+        fun feet(m: Int): Int {
+            val ft = abs(m) * 3.28084
+            val step = if (ft < 20.0) 1 else if (ft < 200.0) 5 else 10
+            return (ft / step).roundToInt() * step
+        }
+
+        /** Takes metres, says feet: "40 ft ahead", "100 ft behind", "beside you". */
         fun where(alongM: Int): String = when {
-            alongM > 2 -> "$alongM m ahead"
-            alongM < -2 -> "${-alongM} m behind"
+            alongM > 2 -> "${feet(alongM)} ft ahead"
+            alongM < -2 -> "${feet(alongM)} ft behind"
             else -> "beside you"
         }
 
-        /** "25 behind to 55 ahead". */
+        /** Takes metres, says feet: "80 ft behind to 180 ft ahead". */
         fun range(lowM: Int, highM: Int): String {
-            fun end(m: Int) = if (m < 0) "${-m} behind" else "$m ahead"
+            fun end(m: Int) = if (m < 0) "${feet(m)} ft behind" else "${feet(m)} ft ahead"
             return "${end(lowM)} to ${end(highM)}"
         }
     }

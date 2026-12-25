@@ -47,7 +47,7 @@ private val TestColor = Color(0xFF00A888)
 /**
  * Crude developer panel: where the placing engine puts each heard source along the road,
  * relative to the car. Shown only in the build with the drive recorder. The strip runs from
- * 150 m behind the car (left) to 100 m ahead (right). Orange is a source the app is alerting
+ * 500 ft behind the car (left) to 300 ft ahead (right). Orange is a source the app is alerting
  * on, green the marked test transmitter (its true place as a tick, the engine's pin as a dot),
  * blue everything else. Every dot is on the road: the engine cannot tell how far off the road
  * a source is, or on which side. [compact] is for the landscape screen, where height is short:
@@ -91,20 +91,20 @@ fun SourcePinsPanel(modifier: Modifier = Modifier, compact: Boolean = false) {
         if (folded) return@Column
         Strip(snap)
         if (!compact) Row {
-            Text("150 m behind", color = Dim, fontSize = 10.sp, modifier = Modifier.weight(0.6f))
-            Row(modifier = Modifier.weight(0.4f)) {
+            Text("500 ft behind", color = Dim, fontSize = 10.sp, modifier = Modifier.weight(0.625f))
+            Row(modifier = Modifier.weight(0.375f)) {
                 Text("you", color = Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text("100 m ahead", color = Dim, fontSize = 10.sp)
+                Text("300 ft ahead", color = Dim, fontSize = 10.sp)
             }
         }
         for (r in if (compact) snap.rows.take(1) else snap.rows) {
             PinRow(SourcePinBoard.where(r.alongM), AlertColor, r.label, "range ${SourcePinBoard.range(r.lowM, r.highM)}  ${r.note}")
         }
         snap.test?.let { t ->
-            val side = t.rightM?.let { if (abs(it) < 3) "on the road line" else if (it > 0) "$it m to the right" else "${-it} m to the left" } ?: "${t.distanceM} m away"
+            val side = t.rightM?.let { if (abs(it) < 3) "on the road line" else if (it > 0) "${SourcePinBoard.feet(it)} ft to the right" else "${SourcePinBoard.feet(it)} ft to the left" } ?: "${SourcePinBoard.feet(t.distanceM)} ft away"
             val engine = t.pin?.let { "engine says ${SourcePinBoard.where(it.alongM)}, ${SourcePinBoard.range(it.lowM, it.highM)}" } ?: "engine: not heard yet"
             PinRow(
-                big = t.aheadM?.let { SourcePinBoard.where(it) } ?: "${t.distanceM} m away",
+                big = t.aheadM?.let { SourcePinBoard.where(it) } ?: "${SourcePinBoard.feet(t.distanceM)} ft away",
                 color = TestColor,
                 title = "${t.label} true place, $side  passes ${t.passes}",
                 detail = engine
@@ -130,10 +130,11 @@ private fun Strip(snap: SourcePinBoard.Snapshot) {
     Canvas(modifier = Modifier.fillMaxWidth().height(38.dp)) {
         val w = size.width
         val mid = size.height / 2f
-        fun x(m: Float) = ((m.coerceIn(-150f, 100f) + 150f) / 250f) * w
-        // The road, with a faint tick every 50 m.
+        // The strip is 800 ft long: 500 ft (152.4 m) behind the car to 300 ft (91.44 m) ahead. Places come in metres.
+        fun x(m: Float) = ((m.coerceIn(-152.4f, 91.44f) + 152.4f) / 243.84f) * w
+        // The road, with a faint tick every 100 ft.
         drawRoundRect(Road, Offset(0f, mid - 5.dp.toPx()), Size(w, 10.dp.toPx()), CornerRadius(5.dp.toPx()))
-        for (m in listOf(-100f, -50f, 50f)) drawLine(Panel, Offset(x(m), mid - 5.dp.toPx()), Offset(x(m), mid + 5.dp.toPx()), 1.5.dp.toPx())
+        for (ft in listOf(-400f, -300f, -200f, -100f, 100f, 200f)) { val m = ft * 0.3048f; drawLine(Panel, Offset(x(m), mid - 5.dp.toPx()), Offset(x(m), mid + 5.dp.toPx()), 1.5.dp.toPx()) }
         for (d in snap.dots) {
             val c = Other.copy(alpha = if (d.bluetooth) 0.55f else 0.9f)
             drawLine(c.copy(alpha = 0.28f), Offset(x(d.lowM), mid), Offset(x(d.highM), mid), 2.dp.toPx(), StrokeCap.Round)

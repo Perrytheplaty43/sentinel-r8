@@ -487,6 +487,11 @@ app warns about. One transmitter, two spots, twelve passes: enough to fail a mar
 enough for a figure like "9 in 10". The passes are in a quiet neighbourhood at low speed, so
 the car gets more hearings per pass than on a fast road. Nothing here is about Bluetooth, or
 about a source that moves.
+
+Not driven as of 25 December 2026, and not asked for now: a drive that passed the same
+networks in both directions answered most of what the roadside spot was for, and showed that
+the engine as it stood would have failed it. See idea 55, "What this means for the
+transmitter test". The marks above stay as written.
 Bluetooth devices change their address every few minutes, so "met again" mostly works for
 routers. The 138 routers called "cannot tell" were not looked at one by one. The engine says
 nothing about distance off the road or side. It is not wired into the app and nothing is shown.
@@ -1106,6 +1111,136 @@ opposite directions: how many sources each listener heard on the way home; how m
 before the phone's first hearing the router first hears a source; and, for sources the phone
 placed on the way out, how far the router's place and the phone's place on the way home lie
 from that.
+
+What the first drive with the router showed (25 December 2026). The drive was made: 6.0 miles
+out with the phone alone, 6.4 miles home with the router running in the car and the laptop
+along. The spoken check on the laptop needed nothing operated: the router was listening 20
+seconds after it got power, the check said so aloud, and it tied the two clocks eight times
+over the 16 minutes of the way home. **The router's own log of the way home has not been read
+yet;** at the time of writing the router is still in the car. So the one mark above is not
+graded.
+
+Written before that log is read: the phone's recordings of this drive showed that the phone
+stamps its Wi-Fi hearings about three seconds late (idea 55). The router stamps its own. If
+idea 55 is right, the time shift worked out from sources both heard will miss the cable tie by
+about three seconds and the mark above fails as written; the size of the miss is then a
+second, direct measurement of the lateness. The mark stays as it is.
+
+### 55. The phone's Wi-Fi time stamps run three seconds late
+
+- **What:** The placing engine (idea 51) puts a source where the car was when it heard the
+  source most strongly, so it needs the time of each hearing. The phone gives every result of
+  one Wi-Fi scan the same time, and that time is about three seconds after the radio heard
+  it. At 30 mph that is 130 ft of road. The error leans the way the car is driving, so the
+  engine put every router past its true place.
+- **Where from:** The drive of 25 December 2026, the first that passed the same networks in
+  both directions (2.8 miles of the way home ran on the roads of the way out). Nobody was
+  looking for it: the two directions simply disagreed about where each network was.
+- **Fate:** Found, measured, checked on a second day, and corrected in the developer's pin
+  board (`SourcePinBoard.Config.wifiStampLateMs`, 3,000 ms, with a unit test). The corrected
+  build was made on 25 December 2026 and needs the owner's yes to go on the phone. The engine
+  itself is unchanged: it still takes the true time of a hearing, and the board takes the
+  three seconds off before handing a Wi-Fi hearing over. Bluetooth is handed over as it comes.
+- **Why it hid:** every earlier check compared laps driven in the same direction (24
+  December). All of them were late alike, so they agreed with each other.
+
+What was measured (in feet, as the owner reads them; 480 networks placed on both legs, in
+opposite directions):
+
+| Question | Result |
+|---|---|
+| How far apart do the two directions put one network, as recorded? | 294 ft in the middle case, 419 ft in 8 of 10 |
+| Is it a lean or a scatter? | A lean: in 459 of 480 the way-home place lies further along the way home |
+| Does it grow with speed? | Yes: 161 ft at 4 to 20 mph, 193 ft at 20 to 29, 321 ft at 29 to 38, 381 ft above 38. So it is a time, not a distance |
+| Does it differ between bands? | No: 281 to 315 ft in five groups of channels across both bands |
+| What do the stamps look like? | Inside one delivery of results every stamp is the same, a quarter of a second before delivery; deliveries come 3.4 s apart |
+| Control: Bluetooth, which carries its own times | 171 devices: 52 ft; the 82 with three or more readings on both legs: 16 ft |
+| Which correction removes the lean? | 2.5 s leaves +50 ft, 3.0 s leaves +3 ft, 3.5 s leaves -47 ft |
+| How far apart after 3.0 s? | 78 ft in the middle case, 168 ft in 8 of 10, 240 ft in 9 of 10. Tried on two random halves of the networks: 72 ft and 63 ft |
+| A second day: the evening drive of 23 December, 21 miles, about 210 such pairs | 252 ft as recorded; 2.5 s leaves +38 ft, 3.0 s leaves -9 ft, 3.5 s leaves -55 ft |
+
+What it does to the engine. Taking the midpoint of a network's two corrected places as its
+true place (the lean flips with the direction of travel, so it cancels there), every pass of
+both legs was run through the engine again, 911 passes:
+
+| | As the engine stood on the day | With the three seconds taken off |
+|---|---|---|
+| Live pin, once a second: the stated range held the place | 23 seconds in 100 | 84 in 100 |
+| Live pin off by, in the middle case | 166 ft | 48 ft |
+| After the pass: the stated range held the place | 27 passes in 100 | 86 in 100 |
+| After the pass: place off by | 147 ft in the middle case, 248 ft in 9 of 10 | 39 ft, 132 ft in 9 of 10 |
+| The second pass lands within 197 ft of the first (the engine's "same place") | 116 of 480 | 390 of 456 |
+
+The range table of idea 51 promised 8 in 10. With the correction it keeps that promise on a
+drive it was not measured on; without it, it did not.
+
+What this cannot show. The midpoint flatters each pass a little, because each pass is half of
+its own truth. Most of these networks gave the phone one reading per pass. Three seconds is
+the middle value: a single hearing can fall anywhere in a scan, so one reading stays uncertain
+by a second or two (at 30 mph, 45 to 90 ft). The cause inside the phone is not known, and the
+figure may change with how often the app scans; it was the same on the two days measured. The
+router's log of the same drive (idea 54) can measure it reading by reading.
+
+**What this means for the transmitter test.** It has not been driven, and the owner is not
+asked to drive it now; the owner has said to ask for a test in person only when it is
+necessary. Its three marks for the roadside spot ask how far the engine's place is from the
+truth, whether the stated range holds, and whether a second pass says "same place". The
+two-direction drive answers the same three questions on several hundred networks instead of
+one transmitter: as the engine stood it would have failed all three, for the reason above;
+corrected, the figures are in the table. Those figures are not a grade of the written marks,
+which need a transmitter at a surveyed place and stay as written. The mark for the spot back
+from the road (idea 52) asks for the length of road over which a source is heard near its
+strongest. The phone cannot see that at driving speed: of 809 passes of strong networks on
+this drive, 628 gave it a single reading within 6 dB of the strongest. Only a faster listener
+can, so that spot waits for the router's log. A transmitter at a known place becomes necessary
+again once there is a way to read distance off the road, or side, that wants checking.
+
+One real vehicle router, seen by the owner (25 December 2026). On the way home the app spoke
+an alert for a source that matched its vehicle-router rule, and the owner saw what it was: a
+maintenance truck standing at a junction, waiting to turn, where the owner turned right. The
+owner gave a point on the map for it and called it "99% sure". It is the first rule-matched
+source in any recording whose place is known at all. Nine readings in 64 seconds, times
+corrected as above:
+
+| What | Figure |
+|---|---|
+| First heard | 2,370 ft from the owner's point, straight ahead on a straight road, at -87 |
+| Level over the next 1,800 ft of approach | -87 to -82: almost flat |
+| Strongest | -60, with the point still about 380 ft ahead and the car slowing for the junction |
+| The next two readings, 3 and 6 seconds later | -68 at 300 ft and -78 at 210 ft, as the car turned and the point swung 50 degrees to the left of the nose |
+| Closest the car's track came to the point | 164 ft |
+| The app's own distance figure | 275 ft at first hearing (really 2,370 ft); 213 ft when it spoke (really about 1,500 ft); 30 ft at the strongest reading (really over 300 ft) |
+| The engine, corrected | 379 ft short of the owner's point: where the car was at the strongest reading |
+
+What it shows. A vehicle router in the open is heard from very far: nearly half a mile here,
+where an ordinary network on the same drive was first heard 176 ft before its place (middle of
+264 networks; 3 were first heard more than 1,000 ft before). So for the sources the app warns
+about, "first heard" does not mean "near", and the app's distance figure, which is read off
+the level alone, was wrong seven times over or more. The engine's rule, that the strongest
+hearing marks the nearest point, also failed: the car turned off before it reached the truck,
+and the level fell while the car was still closing. Three readings cannot say why. The truck
+may have moved off as the car arrived; the car's own body may matter (ahead through the
+windscreen against sideways through the door); or the owner's point may be off, since the
+car's track never came nearer to it than 164 ft and the owner remembers passing close. The
+router's log of the same minute has about ten readings for each one of the phone's, with its
+own clock. It is the next thing to read.
+
+### 56. Side of the road from the two directions of travel
+
+- **What:** A car keeps to its own side of the road. Driving one way, a source on the right is
+  a road's width nearer than when driving the other way. So of two passes in opposite
+  directions, the one with the stronger peak has the source on its right, and the size of the
+  difference says roughly how far off the road it is: about 10 dB for a source 30 ft from the
+  middle of the road, 3 dB at 100 ft, under 1 dB at 300 ft.
+- **Where from:** The two-direction drive of 25 December 2026: the two legs' places lie 28 ft
+  apart sideways, which is the width between the lanes driven.
+- **Fate:** Set aside, not tested. It needs a second pass in the other direction, so it says
+  nothing about a source met once, which is the case the app warns about. And the phone gets
+  one reading per pass at an unknown point of the rise and fall, while its level wanders by 5
+  dB standing still (idea 54, the desk check); the differences above are smaller than that
+  except right at the roadside.
+- **Bring back:** With the router as the listener (several readings a second, level steady to
+  2 dB) on a road driven both ways. The drive of 25 December had the router on one leg only.
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 

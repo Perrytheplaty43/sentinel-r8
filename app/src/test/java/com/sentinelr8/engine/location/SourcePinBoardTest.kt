@@ -17,10 +17,12 @@ class SourcePinBoardTest {
      *
      * The made-up transmitter reads -30 at no distance at all, far quieter than a real phone held
      * against another, and some tests mark it from 20 m away. So this street's board accepts a
-     * mark down to -55; the real limit has its own test below.
+     * mark down to -55; the real limit has its own test below. Its hearings carry the time they
+     * were really heard, so the board's allowance for a late stamp is switched off; that has its
+     * own test too.
      */
     private class Street(
-        val board: SourcePinBoard = SourcePinBoard(config = SourcePinBoard.Config(markMinRssi = -55)),
+        val board: SourcePinBoard = SourcePinBoard(config = SourcePinBoard.Config(markMinRssi = -55, wifiStampLateMs = 0L)),
         val sideM: Double = 0.0
     ) {
         var tMs = 0L
@@ -152,7 +154,7 @@ class SourcePinBoardTest {
         poor.stand(6)
         poor.board.requestMark(poor.tMs)
         poor.stand(11)
-        assertTrue(poor.snap().message.startsWith("The position is only good to 30 m"))
+        assertTrue(poor.snap().message.startsWith("The position is only good to 100 ft"))
         assertTrue(poor.marks.isEmpty())
     }
 
@@ -252,10 +254,58 @@ class SourcePinBoardTest {
 
     @Test
     fun placesAreSaidInPlainWords() {
-        assertEquals("12 m ahead", SourcePinBoard.where(12))
-        assertEquals("30 m behind", SourcePinBoard.where(-30))
+        // The engine works in metres; the screen says feet.
+        assertEquals("40 ft ahead", SourcePinBoard.where(12))
+        assertEquals("100 ft behind", SourcePinBoard.where(-30))
         assertEquals("beside you", SourcePinBoard.where(1))
-        assertEquals("25 behind to 55 ahead", SourcePinBoard.range(-25, 55))
-        assertEquals("40 behind to 10 behind", SourcePinBoard.range(-40, -10))
+        assertEquals("80 ft behind to 180 ft ahead", SourcePinBoard.range(-25, 55))
+        assertEquals("130 ft behind to 35 ft behind", SourcePinBoard.range(-40, -10))
+        assertEquals("under 20 ft to the foot", 13, SourcePinBoard.feet(4))
+        assertEquals("beyond 200 ft to ten feet", 490, SourcePinBoard.feet(150))
+        assertEquals("never negative", 100, SourcePinBoard.feet(-30))
+    }
+
+    /**
+     * The phone stamps a Wi-Fi hearing three seconds after the radio heard it. Passed at 15 m/s
+     * that is 45 m of road, and it leans the way the car drives: two passes in opposite
+     * directions put one source 90 m apart. The board takes the three seconds off.
+     */
+    @Test
+    fun aLateWifiStampDoesNotPullThePlaceAlongWithTheCar() {
+        fun apartM(allowedMs: Long): Double {
+            val placer = SourcePlacer()
+            val board = SourcePinBoard(placer, SourcePinBoard.Config(wifiStampLateMs = allowedMs))
+            var tMs = 0L
+            var x = -800.0
+            val before = ArrayDeque<Double>()
+            fun driveTo(toX: Double) {
+                val east = toX > x
+                before.clear()
+                while (abs(toX - x) > 0.5) {
+                    val step = minOf(15.0, abs(toX - x))
+                    tMs += 1000L
+                    x += if (east) step else -step
+                    val p = SourcePlacer.moved(40.0, -100.0, 90.0, x)
+                    board.onFix(tMs, p[0], p[1], step, if (east) 90.0 else 270.0, 3.0)
+                    before.addLast(x)
+                    if (before.size > 4) before.removeFirst()
+                    // A scan every three seconds. The radio heard the source where the car was three
+                    // seconds ago; the phone stamps the hearing with the time now.
+                    if (tMs % 3000L == 0L && before.size == 4) {
+                        val d = abs(before.first())
+                        if (d <= 150.0) board.onWifi("00:11:22:33:44:50", "\"test\"", (-30 - d / 3.0).toInt(), tMs, tMs)
+                    }
+                }
+            }
+            driveTo(800.0)
+            driveTo(-800.0)
+            val passes = placer.passesOf(SourcePlacer.boxKey("00:11:22:33:44:50"))
+            assertEquals("one pass each way", 2, passes.size)
+            return SourcePlacer.distanceM(passes[0].lat, passes[0].lon, passes[1].lat, passes[1].lon)
+        }
+        val untouched = apartM(0L)
+        val corrected = apartM(3_000L)
+        assertTrue("with the stamp taken as it comes the two directions disagree by about 90 m: $untouched", untouched > 70.0)
+        assertTrue("with three seconds taken off they agree: $corrected", corrected < 20.0)
     }
 }
