@@ -997,6 +997,35 @@ router rides at the right rear window):
 If the desk marks fail, the router goes back to being a test transmitter (it is a better one
 than a phone: stronger, two bands, never asleep) and the road marks are not driven.
 
+What was measured on the router alone, the evening of 24 December 2026 (the phone was not
+beside it yet, so none of the desk marks is settled):
+
+- **It can listen without sending.** With replacement firmware that keeps the maker's radio
+  driver, each radio is set to be no network, joined to none, and told to look passively.
+  The radio's own counters of frames sent and announcements sent stayed at zero from
+  power-up through several minutes of listening, on both radios. The check from outside,
+  the phone beside it, is still to do.
+- **Rate, hopping over the three main 2.4 GHz channels.** A look at all three takes about
+  half a second. For sources at -75 or stronger, the middle source got 1.7 readings a second
+  at the best listening time per channel (140 ms); shorter and longer times both gave fewer.
+  **That is under the mark of 2 written above.** The phone gets about 0.3 a second, so it is
+  roughly six times the phone, but the mark is the mark.
+- **Why not more:** a network announces itself about ten times a second, and each visit to a
+  channel loses roughly half its time before the radio is really listening. With three
+  channels the ceiling of this method is about 2 a second.
+- **Rate, staying on one channel:** the middle source got 3.5 readings a second. For a test
+  with one known transmitter the radio can simply stay on its channel.
+- **The second radio** covers nine 5 GHz channels at the same time, about 0.8 readings a
+  second each source. The phone cannot listen on both bands at once.
+- **It runs by itself.** At power-up it starts listening after about 22 seconds and saves its
+  log to its own storage every 20 seconds, so it needs no laptop in the car and a power cut
+  loses at most 20 seconds.
+- **Not possible yet:** every single announcement (ten a second). That needs a capture
+  program the firmware does not carry.
+- **One trap found:** the script the firmware runs at power-up must return at once. The
+  first version waited for the radio driver and held up the router's own start-up for four
+  minutes, because the firmware waits for that script before it loads the driver.
+
 ## Prior-art searches for the radar ideas (23 December 2026)
 
 Thirty-eight web searches. Two forums refused automated reading, so claims from them rest on

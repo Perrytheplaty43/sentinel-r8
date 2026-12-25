@@ -292,8 +292,13 @@ the owner reported", has the findings and the numbered list of what was built.
    home router and asked whether it can ride along as a receiver. It would give several
    readings a second of every source and a second listening place, which is the one thing
    that might tell the side of the road. Pass marks for a desk check and a road check are
-   written; nothing has been done to the router. It needs replacement firmware, which the
-   owner has to put on by hand (signing in to the router is the owner's step).
+   written. Since then the owner put the replacement firmware on, and the router listens
+   on both bands by itself from power-up, sends nothing by its own counters, and saves its
+   log to its own storage. Measured alone: 1.7 readings a second per source when hopping
+   three channels (under the mark of 2, about six times the phone), 3.5 when it stays on
+   one channel. Still to do: the ten-minute desk check beside the phone, a way to line up
+   the two recordings in time from sources both heard, and the road check. The router's
+   scripts and logs are in the owner's private folder, not in this repo.
    Side and distance off the road stay open after that. One listener on a straight road cannot
    tell them; a turn in the road, the map (a vehicle is on a road) or a second listener can.
 4. **Idea 5 (countdown) was tested again at full Bluetooth hearing and failed again.** The other
