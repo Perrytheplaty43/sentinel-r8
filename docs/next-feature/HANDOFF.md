@@ -52,8 +52,11 @@ Written 23 December 2026 for the session that takes this work further. Read
   ft as it stood and 51 ft with the three seconds taken off, and its stated range held in 73
   of 100. The laptop's spoken check copies the router's log over the cable by itself, so the
   router stays in the car. IDEAS.md, idea 54.
-- **The test panel is now a map (25 December 2026, on the owner's phone).** To scale, 500 ft
-  behind the car to 300 ft ahead and about 150 ft to each side. Along the road is the engine's
+- **The test panel is now a map, and in the experimental build it is the main element of the
+  main screen, in place of the circle (25 December 2026, on the owner's phone).** Heading-up and
+  to scale, 500 ft behind the car to 300 ft ahead and about 270 ft to each side; on the sideways
+  screen a band with about 150 ft to each side. The nearest alert's place is written beside it.
+  A long press on its title shows made-up sources, to check the symbols. Along the road is the engine's
   measured place; across the road is a guess (`SideGuess`, or the strongest level when there
   are under six hearings) and is drawn as one. It also labels a source that moves with the car
   and a likely bus, and writes what it showed for each alert into the recording as ROW lines.

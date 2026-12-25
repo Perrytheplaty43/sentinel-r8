@@ -129,11 +129,15 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         /** Wi-Fi boxes heard in the last half minute whose level says they move with the car (the car's own devices among them). */
         val withYou: Int = 0,
         val rows: List<Row> = emptyList(),
+        /** Labels of the alerts that are showing but have no place on the road yet (too few hearings). */
+        val unplaced: List<String> = emptyList(),
         val dots: List<Dot> = emptyList(),
         val test: Test? = null,
         val message: String = "",
         val canMark: Boolean = false,
-        val marking: Boolean = false
+        val marking: Boolean = false,
+        /** True while the panel shows made-up sources, asked for by a long press on its title, to check the symbols. */
+        val sample: Boolean = false
     )
 
     /** A transmitter whose true place the driver marked. */
@@ -346,10 +350,15 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         val mark = marks.lastOrNull()
         val used = HashSet<String>()
         val rows = ArrayList<Row>()
+        val unplaced = ArrayList<String>()
         for (a in alerts) {
             val key = if (a.wifi) SourcePlacer.boxKey(a.address) else a.address.uppercase()
             if (!used.add(key)) continue
-            val pin = placer.pinOf(key) ?: continue
+            val pin = placer.pinOf(key)
+            if (pin == null) {
+                if (unplaced.size < config.maxRows) unplaced += a.label
+                continue
+            }
             if (rows.size < config.maxRows) rows += row(a.label, pin, key, a.wifi, nowMs)
         }
         val withYou = passesHeard.values.count { it.steadyM >= config.withYouM && it.looks.isNotEmpty() && nowMs - it.looks.last().atMs <= 30_000L }
@@ -395,7 +404,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             dots += Dot(pin.alongM.toFloat(), pin.lowM.toFloat(), pin.highM.toFloat(), bluetooth, a?.offM?.toFloat() ?: 0f, a?.side ?: 0, a?.sure ?: false)
         }
         return Snapshot(
-            placedNearby = nearby, withYou = withYou, rows = rows, dots = dots, test = test, message = message,
+            placedNearby = nearby, withYou = withYou, rows = rows, unplaced = unplaced, dots = dots, test = test, message = message,
             canMark = pending == null && !lat.isNaN() && speed <= config.standingMps, marking = pending != null
         )
     }

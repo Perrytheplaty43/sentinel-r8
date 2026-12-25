@@ -83,7 +83,7 @@ object DevPins {
             }
         }
         val snap = board.snapshot(SystemClock.elapsedRealtime(), list)
-        shown.value = snap
+        if (!sampleOn) shown.value = snap
         // What the panel showed for each alert, once a second, so that its guesses can be graded afterwards:
         // box, label, metres along (and its range), live or passed, metres of steady level ("moves with you"),
         // side guess (-1 left, +1 right) with its share in percent, metres off the road, tag, note.
@@ -106,6 +106,32 @@ object DevPins {
     }
 
     /** The "mark test" button. Only does something while the phone stands still. */
+    @Volatile private var sampleOn = false
+
+    /**
+     * Shows made-up sources on the map, or ends that: a way to see every symbol at a standstill.
+     * Nothing made up reaches the engine or the recording, which go on as before underneath.
+     */
+    fun sample(on: Boolean) {
+        sampleOn = on
+        shown.value = if (!on) SourcePinBoard.Snapshot() else SourcePinBoard.Snapshot(
+            placedNearby = 8, withYou = 1, sample = true,
+            rows = listOf(
+                SourcePinBoard.Row("Sample alert A", alongM = 46, lowM = 30, highM = 61, passed = false, note = "made up", side = -1, sidePct = 82, sideSure = true, offM = 21),
+                SourcePinBoard.Row("Sample alert B", alongM = -61, lowM = -79, highM = -43, passed = true, note = "made up", tag = SourcePinBoard.BUS_TAG, side = 1, sidePct = 58, offM = 37)
+            ),
+            dots = listOf(
+                SourcePinBoard.Dot(76f, 64f, 88f, bluetooth = false, offM = 15f, side = 1, sideSure = true),
+                SourcePinBoard.Dot(40f, 30f, 50f, bluetooth = true, offM = 70f, side = 1, sideSure = true),
+                SourcePinBoard.Dot(15f, 5f, 25f, bluetooth = false, offM = 46f),
+                SourcePinBoard.Dot(-30f, -40f, -20f, bluetooth = true, offM = 24f, side = -1),
+                SourcePinBoard.Dot(-107f, -120f, -95f, bluetooth = false),
+                SourcePinBoard.Dot(-137f, -150f, -125f, bluetooth = false, offM = 61f)
+            ),
+            message = "SAMPLE: made-up sources, to show the symbols. Hold the map's title again to end it."
+        )
+    }
+
     fun markHere() {
         if (!enabled) return
         val said = board.requestMark(SystemClock.elapsedRealtime())

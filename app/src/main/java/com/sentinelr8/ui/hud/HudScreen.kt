@@ -224,6 +224,15 @@ fun HudScreen(
                 PatrolSpotNotice(hudState = hudState)
                 R8HistoryNotices(hudState = hudState)
                 WhatIsItButton(hudState = hudState)
+                if (com.sentinelr8.engine.diagnostics.DevPins.enabled) {
+                    // The experimental build: the developer's road map in place of the circle.
+                    com.sentinelr8.ui.dev.SourcePinsMap(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        upright = false
+                    )
+                } else
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -257,7 +266,7 @@ fun HudScreen(
                     onTriggerTestAlert = onTriggerTestAlert,
                     onOpenDevOptions = openThrottleGuide
                 )
-                com.sentinelr8.ui.dev.SourcePinsPanel(compact = true)
+                com.sentinelr8.ui.dev.SourcePinsRows()
                 ActiveThreatsFeed(
                     quietBelowMph = hudState.settings.quietRideMph.takeIf { hudState.settings.quietRideEnabled },
                     threats = combinedThreats,
@@ -300,6 +309,30 @@ fun HudScreen(
             R8HistoryNotices(hudState = hudState)
             WhatIsItButton(hudState = hudState)
 
+            if (com.sentinelr8.engine.diagnostics.DevPins.enabled) {
+                // The experimental build (the one with the drive recorder): the developer's road map is the
+                // main element, heading-up, in place of the circle. Nothing else on the screen changes.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(360.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    com.sentinelr8.ui.dev.SourcePinsMap(
+                        modifier = Modifier
+                            .weight(0.57f)
+                            .fillMaxHeight()
+                    )
+                    SpeedAndHeartbeatColumn(
+                        hudState = hudState,
+                        onOpenDevOptions = openThrottleGuide,
+                        modifier = Modifier
+                            .weight(0.43f)
+                            .fillMaxHeight(),
+                        middle = { com.sentinelr8.ui.dev.SourcePinsReadout() }
+                    )
+                }
+            } else
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -334,7 +367,7 @@ fun HudScreen(
                 onTriggerTestAlert = onTriggerTestAlert
             )
 
-            com.sentinelr8.ui.dev.SourcePinsPanel()
+            com.sentinelr8.ui.dev.SourcePinsRows()
             ActiveThreatsFeed(
                 quietBelowMph = hudState.settings.quietRideMph.takeIf { hudState.settings.quietRideEnabled },
                 threats = combinedThreats,
@@ -1355,7 +1388,9 @@ private fun TacticalRadarCanvas(
 private fun SpeedAndHeartbeatColumn(
     hudState: SentinelHudState,
     onOpenDevOptions: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Shown between the speed card and the pills; the experimental build puts the nearest alert's place there. */
+    middle: (@Composable () -> Unit)? = null
 ) {
     Column(
         modifier = modifier,
@@ -1428,6 +1463,8 @@ private fun SpeedAndHeartbeatColumn(
                 }
             }
         }
+
+        middle?.invoke()
 
         // BLE & Wi-Fi Heartbeat Pills
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
