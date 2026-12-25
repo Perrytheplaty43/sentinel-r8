@@ -184,8 +184,10 @@ The transmitter test. A spare phone with its hotspot on is put at a spot. The ow
 test phone against it and taps MARK TEST, which works only at a standstill. The board takes
 the strongest Wi-Fi source of the last 60 seconds (it must read -30 or stronger, which takes
 the two phones held together, so that another network is not taken by mistake; both numbers
-come from the desk check of 24 December 2026, IDEAS.md idea 54, and this version is built
-but was not yet on the phone when this was written) and the average of ten seconds of position fixes
+come from the desk check of 24 December 2026, IDEAS.md idea 54; this version went onto the
+phone the same evening at 20:03 with the owner's yes, over the existing app, and the 62
+stored settings were compared before and after: none changed) and the average of ten
+seconds of position fixes
 as the true place, and says the network's name aloud so a wrong pick is heard. Then the owner
 drives past. The phone says "Far enough" when the drive away from the spot is long enough to
 turn round, and "Pass 1 saved", "Pass 2 saved" and so on when a pass is finished, which is
