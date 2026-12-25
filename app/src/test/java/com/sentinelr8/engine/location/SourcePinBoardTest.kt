@@ -14,8 +14,15 @@ class SourcePinBoardTest {
      * A made-up street running east and west through a made-up point. The transmitter stands at
      * the point, [sideM] to the north of the street. A position fix comes once a second and a
      * Wi-Fi scan every three seconds; the transmitter is heard out to 150 m.
+     *
+     * The made-up transmitter reads -30 at no distance at all, far quieter than a real phone held
+     * against another, and some tests mark it from 20 m away. So this street's board accepts a
+     * mark down to -55; the real limit has its own test below.
      */
-    private class Street(val board: SourcePinBoard = SourcePinBoard(), val sideM: Double = 0.0) {
+    private class Street(
+        val board: SourcePinBoard = SourcePinBoard(config = SourcePinBoard.Config(markMinRssi = -55)),
+        val sideM: Double = 0.0
+    ) {
         var tMs = 0L
         var x = 0.0
         var heading = 90.0
@@ -66,7 +73,7 @@ class SourcePinBoardTest {
         s.stand(2, hear = false)
         assertTrue(s.board.requestMark(s.tMs).startsWith("No Wi-Fi heard"))
         s.stand(3)
-        assertTrue("120 m away it is too weak to be the transmitter", s.board.requestMark(s.tMs).startsWith("Hold the phone right next"))
+        assertTrue("120 m away it is too weak to be the transmitter", s.board.requestMark(s.tMs).startsWith("Hold the phone right against"))
         assertTrue(s.snap().canMark)
         assertTrue(s.marks.isEmpty())
     }
@@ -94,6 +101,40 @@ class SourcePinBoardTest {
         assertNotNull(snap.test)
         assertEquals(0, snap.test!!.distanceM)
         assertEquals(1, s.board.allMarks.size)
+    }
+
+    /**
+     * What a desk check on 24 December 2026 showed: a standing phone hears the transmitter beside
+     * it only now and then, and the network of the house is heard in between at up to -35.
+     */
+    @Test
+    fun aMarkTakesThePhoneHeldAgainstItEvenWhenItWasLastHeardMostOfAMinuteAgo() {
+        val board = SourcePinBoard()
+        val here = SourcePlacer.moved(40.0, -100.0, 90.0, 0.0)
+        var t = 0L
+        fun stand(seconds: Int) = repeat(seconds) { t += 1000L; board.onFix(t, here[0], here[1], 0.0, null, 3.0) }
+        stand(5)
+        board.onWifi("66:77:88:99:AA:B0", "\"house\"", -36, t, t)
+        assertTrue("the house alone is never taken for the transmitter", board.requestMark(t).startsWith("Hold the phone right against"))
+        board.onWifi("00:11:22:33:44:50", "\"transmitter\"", -9, t, t)
+        stand(4)
+        board.onWifi("00:11:22:33:44:50", "\"transmitter\"", -50, t, t)   // one weak reading does not undo the strong one
+        stand(46)
+        board.onWifi("66:77:88:99:AA:B0", "\"house\"", -36, t, t)        // the house is the only fresh one now
+        assertTrue("50 seconds after its strong reading", board.requestMark(t).startsWith("Marking \"\"transmitter\"\""))
+        stand(11)
+        board.snapshot(t, emptyList())
+        assertEquals(1, board.allMarks.size)
+        assertEquals(SourcePlacer.boxKey("00:11:22:33:44:50"), board.allMarks[0].key)
+        assertEquals(-9, board.allMarks[0].rssi)
+
+        // Past the memory the strong reading no longer counts.
+        val late = SourcePinBoard()
+        t = 0L
+        repeat(5) { t += 1000L; late.onFix(t, here[0], here[1], 0.0, null, 3.0) }
+        late.onWifi("00:11:22:33:44:50", "\"transmitter\"", -9, t, t)
+        repeat(61) { t += 1000L; late.onFix(t, here[0], here[1], 0.0, null, 3.0) }
+        assertTrue(late.requestMark(t).startsWith("No Wi-Fi heard in the last 60 seconds"))
     }
 
     @Test

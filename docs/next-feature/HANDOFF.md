@@ -181,9 +181,11 @@ title folds the panel to one line; that is not stored. Every dot is on the road,
 engine knows nothing else.
 
 The transmitter test. A spare phone with its hotspot on is put at a spot. The owner holds the
-test phone next to it and taps MARK TEST, which works only at a standstill. The board takes
-the strongest Wi-Fi source of the last seconds (it must be stronger than -55, so that a
-neighbour's router is not taken by mistake) and the average of ten seconds of position fixes
+test phone against it and taps MARK TEST, which works only at a standstill. The board takes
+the strongest Wi-Fi source of the last 60 seconds (it must read -30 or stronger, which takes
+the two phones held together, so that another network is not taken by mistake; both numbers
+come from the desk check of 24 December 2026, IDEAS.md idea 54, and this version is built
+but was not yet on the phone when this was written) and the average of ten seconds of position fixes
 as the true place, and says the network's name aloud so a wrong pick is heard. Then the owner
 drives past. The phone says "Far enough" when the drive away from the spot is long enough to
 turn round, and "Pass 1 saved", "Pass 2 saved" and so on when a pass is finished, which is
@@ -296,9 +298,17 @@ the owner reported", has the findings and the numbered list of what was built.
    on both bands by itself from power-up, sends nothing by its own counters, and saves its
    log to its own storage. Measured alone: 1.7 readings a second per source when hopping
    three channels (under the mark of 2, about six times the phone), 3.5 when it stays on
-   one channel. Still to do: the ten-minute desk check beside the phone, a way to line up
-   the two recordings in time from sources both heard, and the road check. The router's
-   scripts and logs are in the owner's private folder, not in this repo.
+   one channel. **The ten-minute desk check beside the phone was done on the evening of 24
+   December 2026 and failed two of its four marks** (IDEAS.md, idea 54, "What the desk check
+   showed"): it only listens and it hears what the phone hears, but it missed the speed mark
+   (1.74 against 2) and its level cannot be compared with the phone's, because the phone's
+   own level wanders. So telling the side of the road from the two levels is withdrawn, and
+   the road marks are not driven as a test of the idea. If the owner still carries it on the
+   transmitter test as a second recorder, exactly one question is put to its recording, the
+   place mark, set before any road data. For that drive the laptop must ride along, cabled
+   to both, to tie the two clocks (0.02 s at the desk); lining up without a laptop is
+   untested. The router's scripts, logs and the grading scripts are in the owner's private
+   folder, not in this repo.
    Side and distance off the road stay open after that. One listener on a straight road cannot
    tell them; a turn in the road, the map (a vehicle is on a road) or a second listener can.
 4. **Idea 5 (countdown) was tested again at full Bluetooth hearing and failed again.** The other

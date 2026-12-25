@@ -9,8 +9,8 @@ import kotlin.math.sin
  * crude screen panel shows (pure Kotlin, unit tested, no Android dependencies).
  *
  * It also runs the transmitter test. The driver puts a transmitter (a second phone with its
- * hotspot on) at a spot, stands next to it with this phone and asks for a mark. The board takes
- * the strongest Wi-Fi source of that moment as the transmitter and the average of ten seconds of
+ * hotspot on) at a spot, holds this phone against it and asks for a mark. The board takes the
+ * strongest Wi-Fi source of the last minute as the transmitter and the average of ten seconds of
  * position fixes as its true place. From then on it shows the true place beside the engine's
  * pin, and counts the passes. The truth is what the recordings of 24 December 2026 lacked.
  *
@@ -23,10 +23,20 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     data class Config(
         /** A mark is refused above this speed: nothing is operated while the car moves. */
         val standingMps: Double = 1.5,
-        /** The transmitter must be at least this strong, so that a neighbour's router is not marked by mistake. */
-        val markMinRssi: Int = -55,
-        /** How old the strongest hearing may be when a mark is asked for. */
-        val markFreshMs: Long = 15_000L,
+        /**
+         * The transmitter must be at least this strong, so that another network is not marked by
+         * mistake. Measured on a desk on 24 December 2026: with the two phones touching the
+         * transmitter read about -10, and the strongest other network in the room -35. So a mark
+         * asks for the phones to be held together.
+         */
+        val markMinRssi: Int = -30,
+        /**
+         * How far back the strongest hearing is looked for when a mark is asked for. A standing
+         * phone gets a new reading of one network only every ten seconds or so, with gaps of up to
+         * a minute (same desk, same evening): with 15 seconds a reading of the transmitter was on
+         * hand in only 62 of 100 moments, with 60 seconds in 99.
+         */
+        val markFreshMs: Long = 60_000L,
         /** Position fixes are averaged over this long for the true place. */
         val markCollectMs: Long = 10_000L,
         val markMinFixes: Int = 5,
@@ -76,12 +86,13 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     /** A transmitter whose true place the driver marked. */
     data class Mark(val label: String, val key: String, val name: String, val lat: Double, val lon: Double, val accuracyM: Double, val atMs: Long, val rssi: Int, val fixes: Int)
 
-    private class Heard(val name: String, val rssi: Int, val atMs: Long)
+    private class Look(val name: String, val rssi: Int, val atMs: Long)
     private class Pending(val key: String, val name: String, val rssi: Int, val startMs: Long) {
         val fixes = ArrayList<DoubleArray>()
     }
 
-    private val heard = HashMap<String, Heard>()
+    /** For every Wi-Fi source, its hearings of the last [Config.markFreshMs], oldest first. */
+    private val heard = HashMap<String, ArrayDeque<Look>>()
     private val marks = ArrayList<Mark>()
     private var pending: Pending? = null
     private var message = ""
@@ -134,9 +145,10 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     fun onWifi(address: String, name: String, rssi: Int, heardAtMs: Long, arrivedAtMs: Long) {
         val key = SourcePlacer.boxKey(address)
         placer.onLook(key, SourcePlacer.Kind.WIFI, rssi, heardAtMs)
-        val old = heard[key]
-        if (old == null || rssi >= old.rssi || arrivedAtMs - old.atMs > 4_000L) heard[key] = Heard(name, rssi, arrivedAtMs)
-        if (heard.size > 600) heard.entries.removeAll { arrivedAtMs - it.value.atMs > config.markFreshMs }
+        val looks = heard.getOrPut(key) { ArrayDeque() }
+        looks.addLast(Look(name, rssi, arrivedAtMs))
+        while (arrivedAtMs - looks.first().atMs > config.markFreshMs) looks.removeFirst()
+        if (heard.size > 600) heard.values.removeAll { arrivedAtMs - it.last().atMs > config.markFreshMs }
     }
 
     @Synchronized
@@ -155,14 +167,19 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             lat.isNaN() || nowMs - lastFixMs > 5_000L -> "No position yet. Wait under open sky for a moment."
             speed > config.standingMps -> "Stop first. A mark can only be made standing still."
             else -> {
-                val best = heard.entries.filter { nowMs - it.value.atMs <= config.markFreshMs }.maxByOrNull { it.value.rssi }
+                // The strongest hearing of each source within the memory, then the strongest source.
+                val best = heard.entries
+                    .mapNotNull { e -> e.value.filter { nowMs - it.atMs <= config.markFreshMs }.maxByOrNull { it.rssi }?.let { e.key to it } }
+                    .maxByOrNull { it.second.rssi }
+                val seconds = config.markFreshMs / 1000
                 when {
-                    best == null -> "No Wi-Fi heard in the last seconds. Is scanning on? Wait a few seconds and try again."
-                    best.value.rssi < config.markMinRssi ->
-                        "Hold the phone right next to the transmitter. The strongest signal now is only ${best.value.rssi}."
+                    best == null -> "No Wi-Fi heard in the last $seconds seconds. Is scanning on? Wait a few seconds and try again."
+                    best.second.rssi < config.markMinRssi ->
+                        "Hold the phone right against the transmitter, wait ten seconds and try again. " +
+                            "The strongest signal in the last $seconds seconds was only ${best.second.rssi}."
                     else -> {
-                        pending = Pending(best.key, best.value.name, best.value.rssi, nowMs)
-                        "Marking \"${best.value.name}\". Stand still for ${config.markCollectMs / 1000} seconds."
+                        pending = Pending(best.first, best.second.name, best.second.rssi, nowMs)
+                        "Marking \"${best.second.name}\". Stand still for ${config.markCollectMs / 1000} seconds."
                     }
                 }
             }

@@ -456,7 +456,9 @@ audio streaming; with audio streaming the phone hears too little Bluetooth to pl
 Everything above compares one lap with another. Nothing yet compares the engine with the
 truth, because no source in the recordings has a known position. This test supplies one. A
 spare phone with its hotspot on is the transmitter. The owner stands next to it with the test
-phone and marks it (ten seconds of position fixes, averaged), then drives past it six times,
+phone (since the evening of 24 December 2026: holds the test phone against it, see idea 54,
+"What the desk check showed") and marks it (ten seconds of position fixes, averaged), then
+drives past it six times,
 three in each direction, each time driving on until the engine calls the pass finished. Two
 spots:
 
@@ -1025,6 +1027,69 @@ beside it yet, so none of the desk marks is settled):
 - **One trap found:** the script the firmware runs at power-up must return at once. The
   first version waited for the radio driver and held up the router's own start-up for four
   minutes, because the firmware waits for that script before it loads the driver.
+
+What the desk check showed (24 December 2026, evening). The router, the test phone and the
+spare phone with its hotspot on lay side by side for ten minutes, nothing moving. The grading
+script was written while the ten minutes ran. One loose wording in the fourth mark was pinned
+down before any phone data was looked at: per source, the middle level of each minute on each
+device; the difference of the two; and "varies by" is the largest minus the smallest of those
+differences over the minutes in which both heard the source.
+
+| Question | Mark | Result |
+|---|---|---|
+| Does it only listen? | The phone never hears the router | **Passed.** No reading of the router's radios in the phone's recording. The router's own counters of frames sent stayed at zero on both radios |
+| Is it faster than the phone? | 2 readings a second, middle case | **Failed: 1.74.** Sixteen sources, lowest 1.02, highest 1.89. The phone, lying still, got a new reading of the same sources once every 18 seconds |
+| Does it hear what the phone hears? | 95 of 100 | **Passed: 16 of 16.** Over all levels and both bands, 60 sources were heard by both, 31 by the router only (weak ones, middle level -87) and 8 by the phone only, all on 2.4 GHz channels the router was not visiting |
+| Are its levels steady enough to compare with the phone's? | Half of the shared sources within 3 dB | **Failed: 8 of 41.** The middle source's difference moved by 5 dB |
+
+Why the fourth mark failed. Taken one device at a time, same sources and same minutes: the
+router's level moved by 2.0 dB in the middle case (35 of 41 within 3 dB), from about 80
+readings a minute. The phone's moved by 5.0 dB (9 of 41 within 3 dB), from about 2.4 readings
+a minute. The unsteady side is the phone, which gets too few readings in a minute for a middle
+value to settle. The mark is failed all the same: it asked whether the two levels can be
+compared, and they cannot.
+
+What follows, by the rule written above. Two of the four desk marks failed, so the road marks
+of this idea are not driven as a test of it. **The side of the road from the difference of the
+two levels is withdrawn**; it needs exactly the comparison that failed. What the check does
+establish is narrower: as a receiver the router listens without sending, hears everything the
+phone hears and a third more sources, reads a source about six times as often as the moving
+phone (thirty times as often as the phone lying still), and holds its level to 2 dB.
+
+Whether the router still rides along on the transmitter test, as a second recorder and not as
+a test of this idea, is the owner's choice. If it does, one question is put to its recording,
+and it is set here before any road data exists: the place mark exactly as in the table above
+(the strongest point of the router's readings, smoothed, within 10 m of the true place in
+half of the passes and never beyond 30 m), reported beside the phone's result for the same
+passes. Reach is written down as before. Nothing is claimed about the side.
+
+Other things the desk check showed:
+
+- **A phone lying still hears one network rarely.** The hotspot lying against the test phone
+  was read afresh every 10 seconds in the middle case, with gaps of up to 67 seconds. The
+  MARK TEST button asked for a reading no older than 15 seconds, and would have had one in 62
+  of 100 moments. In the others it would have refused, or taken the strongest other network,
+  which in that room read -35 and so passed the old limit of -55. Changed the same evening:
+  the board keeps each source's readings of the last 60 seconds and takes the strongest (one
+  was on hand in 99 of 100 moments), and it asks for -30 or stronger. Two phones touching
+  read about -10.
+- **The hotspot fell silent ten minutes, less one second, after it was first heard,** on both
+  listeners at once. A phone switches its hotspot off after ten minutes with no device
+  connected to it unless that is turned off in its settings. If that is what happened, the
+  transmitter would fall silent in the middle of a test; to be settled with the owner before
+  the drive.
+- **A setting for a test with one transmitter.** The 2.4 GHz radio stays on the transmitter's
+  channel for four looks out of five and looks at all three main channels on the fifth.
+  Measured: about 3 to 3.6 readings a second for strong sources on that channel, about 0.5 on
+  the other two, so a hotspot that comes up on another channel is still heard. The second
+  radio goes on covering the 5 GHz channels. The setting survives a restart: listening began
+  24 seconds after power-up, nothing sent.
+- **Tying the two clocks.** The router's log counts seconds from its power-up and the phone's
+  recording counts from the phone's start-up. With both cabled to one laptop, the two counters
+  were read within the same second and tied directly, with no wall clock in between: four
+  ties agreed to within 0.02 s. Lining the recordings up without a laptop, from sources both
+  heard, could not be tested on a desk, where no level rises and falls; it needs one drive
+  with the laptop along as the reference.
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 
