@@ -281,6 +281,12 @@ Three things the recording showed that the drive was not planned to test. Each i
   in 1 case of about 3,000 (see "What placing a source along the road showed"), so this box
   very probably moved between laps: it behaves like a vehicle. On the third lap a different
   router matched elsewhere on the loop and stayed on screen only.
+  *Corrected again that evening:* "very probably moved" was too strong. On the same straight
+  road another router was heard weakly from three places up to 306 m apart, on two laps 14
+  minutes apart, which a passing vehicle does not do; it stands there and is heard along more
+  than 300 m of that road. The longest stretch over which one pass heard a single router was
+  437 m. Two weak hearings 330 m apart on that road therefore do not show movement. Whether
+  this box moved cannot be told from the recording (see "What the placing engine showed").
 
 The guide itself: it followed the live recording, spoke every turn on all three laps, and
 noticed the car reconnecting by itself 24 seconds after it was disconnected, so that stretch was
@@ -341,8 +347,11 @@ strength; with one look it is where the car was at that look. Nothing is tuned.
   in them obstacles change the signal more than the approach does.
 - **Audio streaming removes the Bluetooth half of this.** Devices with four or more looks on
   both laps: 86 for laps two and three, 6 for laps one and three.
-- **Standing or moving shows up when a source is met twice.** The box under the router rule was
-  placed 331 m apart on two laps (see the correction above). A standing source does not do that.
+- **Standing shows up when a source is met twice; moving only when the two places are far
+  apart.** 9 in 10 pairs of passes put a standing router within 51 m of itself. The box under
+  the router rule was placed about 330 m apart on two laps. That is further than nearly every
+  standing home router, but not further than one router on that same road was heard from, so
+  it does not settle whether the box moved (corrected; see "What the placing engine showed").
 - **Limits.** The comparison is between laps, so it shows that the place is repeatable, not that
   it is true: a source heard through a gap between buildings would be placed at the gap on every
   lap. Nearly all of these sources are home routers and home devices behind walls, heard at short
@@ -385,6 +394,65 @@ known exactly.
 
 No mark is set for the box that matched the router rule, because nothing says where it truly
 was. Its verdict is reported.
+
+### What the placing engine showed (24 December 2026)
+
+The engine is `SourcePlacer` (idea 51). Every mark passed.
+
+| Question | Result |
+|---|---|
+| Replay: does it place a router as the measurement did? | **Passed.** 3,050 pairs of passes of the same router on two laps: 16 m or less apart in half the cases, 54 m or less in 9 of 10 |
+| Replay: and a Bluetooth device? | **Passed.** 94 pairs: 5 m or less in half the cases, 16 m or less in 9 of 10 |
+| Replay: are its stated ranges honest? | **Passed.** The source's place from the other laps lay inside the stated range in 10,377 of 12,975 cases (80.0%). Each of the 19 groups was between 78% and 83% |
+| Replay: does it leave standing routers standing? | **Passed.** 1,644 routers were met on two or more passes: 1,506 called "same place" (92%), 138 "cannot tell", none "moved" |
+| Replay: does it catch what travels with the car? | **Passed.** Of the 5 devices known to ride in the car, 4 are called "moved" and 1 "travels with the car" |
+| Made-up drives with the truth known | **Passed,** 15 tests: a pass at 30 mph places the source within 5 m; two minutes at a red light 40 m short of it moves the place by less than 5 m; a Wi-Fi result handed over 4 s late is placed where the car was when it was heard; a source met again 2 km away is "moved", within 20 m "same place" |
+
+What these results are worth. The replay numbers are the measurement again, done by the Kotlin
+engine, and the ranges were set on the same recording, so the 80.0% is no surprise. The check
+that counts is the earlier one on halves: ranges set on one half of the sources held the other
+half's sources in 79% of about 6,500 cases. The made-up drives are the only tests here where
+the truth is known exactly.
+
+What the engine states for a source, in metres along the road from where the hearings put it
+("+" is ahead of the car, the range holds 8 cases of 10):
+
+| Source and state | Typical place | Range |
+|---|---|---|
+| Router, first look, strong (-70 or more) | 5 m ahead | 22 m behind to 38 m ahead |
+| Router, first look, weak (-81 to -88) | 11 m ahead | 26 m behind to 74 m ahead |
+| Router, heard from three or more places, signal now falling | 1 m ahead | 16 m behind to 26 m ahead |
+| Router, after the pass, heard from three or more places | at the place | 22 m behind to 25 m ahead |
+| Bluetooth device, first look | 14 m ahead | 11 m behind to 38 m ahead |
+| Bluetooth device, heard from four or more places, signal now falling | 2 m ahead | 10 m behind to 15 m ahead |
+| Bluetooth device, after the pass, heard from four or more places | at the place | 10 m behind to 11 m ahead |
+
+Found while building it:
+
+- **"Moved" needs more than I first said.** The first version called a source "moved" when two
+  passes put it more than 300 m apart. That rule called three routers moved: the box under the
+  router rule (330 m), a router heard twice within one lap 558 m apart, and a router that
+  plainly stands (heard on two laps along the same 300 m of one straight road). One pass heard
+  a single router over 437 m of road. So the engine says "moved" only beyond 900 m, twice that
+  stretch, and "cannot tell" between 60 m and 900 m. The factor of two is a guess at sources
+  in the open, which this drive did not have. Under this rule nothing in the recording but the
+  devices riding in the car is called "moved".
+- **The box under the router rule: cannot tell.** Two passes, one weak hearing each, 330 m
+  apart, 10 minutes apart, and nothing on the third lap. This replaces "very probably moved".
+- **A long wait must not count many times.** Without the rule of one hearing per 5 m of road,
+  two minutes at a red light 40 m short of a source drags its place 31 m towards the light
+  (worked out with the signal model of the made-up drive). With the rule it moves by about 1 m.
+- **A hearing is placed where the car is at that instant,** worked out between two position
+  fixes, and for Wi-Fi at the moment the radio heard it, which is seconds before the result
+  reaches the app.
+
+Limits. Home routers and home devices behind walls, one loop, one afternoon. Nothing for
+sources in the open or on vehicles, so for those the ranges are too narrow by an unknown
+amount, and "moved" is set by a guess. The Bluetooth ranges come from the two laps without
+audio streaming; with audio streaming the phone hears too little Bluetooth to place much.
+Bluetooth devices change their address every few minutes, so "met again" mostly works for
+routers. The 138 routers called "cannot tell" were not looked at one by one. The engine says
+nothing about distance off the road or side. It is not wired into the app and nothing is shown.
 
 ## Two faults the owner reported (23 December 2026, night)
 
@@ -782,6 +850,26 @@ both editions (691 and 695 tests, none failed).
   source code (web app, mobile app, and the job that builds its files) and its terms page; the
   taginfo counts.
 - **Bring back / next:** a camera layer on the app's map; a host of its own for a Play build.
+
+### 51. Every source pinned on the road the car drove
+
+- **What:** For each heard source, a pin on the road relative to the car: so many metres ahead
+  or behind, with a range that holds it in 8 cases of 10, tightened after the pass, and a word
+  on whether a source met again is at the same place.
+- **Where from:** The owner's goal of 24 December 2026, to place each alert source on a map
+  relative to the car, and that day's three laps of one loop, which let a source's place from
+  one lap be checked against another lap.
+- **Fate:** Built as an engine on 24 December 2026 (`SourcePlacer`), with 15 unit tests and a
+  replay of the recording. Every pass mark was met. Not wired into the app; nothing is shown.
+- **Reason:** The phone hears nearly every standing source only when the car is almost beside
+  it, so where the car was at the hearing is the source's place along the road: two laps agree
+  within 16 m in half the cases for a router and within 5 m for a Bluetooth device.
+- **Limits:** Along the road only. It cannot say how far off the road a source is or on which
+  side, and its numbers come from home routers and devices behind walls. See "What the placing
+  engine showed".
+- **Would improve with:** a test with a transmitter whose true position is known, in the open
+  and on a second car. That would give the ranges for the sources that matter, the distance at
+  which "moved" can be said, and a first measurement of distance off the road.
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 

@@ -21,8 +21,12 @@ Written 23 December 2026 for the session that takes this work further. Read
   with the car's Bluetooth disconnected. Pausing gives back about half. The app's own spoken
   alert, played through the car, cut hearing to a tenth for as long as it played. See IDEAS.md,
   "What the three-loop drive showed".
-- **Two engines are built and tested, and neither is wired into the app:** the radar source
-  tracker and the Bluetooth hearing meter, both below.
+- **Three engines are built and tested, and none is wired into the app:** the radar source
+  tracker, the Bluetooth hearing meter and the source placer, all below.
+- **The source placer is the first piece of the map (built 24 December 2026).** It pins every
+  heard source on the road the car drove, relative to the car, with an honest range. Two laps
+  of one loop put the same router within 16 m of itself in half the cases, and the same
+  Bluetooth device within 5 m. It says nothing yet about distance off the road or side.
 
 ## What is in the branch
 
@@ -32,9 +36,11 @@ Written 23 December 2026 for the session that takes this work further. Read
 | Its tests | `app/src/test/java/com/sentinelr8/engine/r8/RadarSourceTrackerTest.kt` | Run with `./gradlew :app:testLabDebugUnitTest --tests "com.sentinelr8.engine.r8.RadarSourceTrackerTest"` |
 | Bluetooth hearing meter | `app/src/main/java/com/sentinelr8/engine/scanner/BleHearingMeter.kt` | Pure Kotlin, 14 unit tests and a replay test pass. Not called from anywhere |
 | Its tests | `app/src/test/java/com/sentinelr8/engine/scanner/BleHearingMeterTest.kt` | Same command with `com.sentinelr8.engine.scanner.BleHearingMeterTest`. The replay reads `SENTINEL_BLE_REPLAY` |
+| Source placer | `app/src/main/java/com/sentinelr8/engine/location/SourcePlacer.kt` | Pure Kotlin, 15 unit tests and a replay test pass. Not called from anywhere |
+| Its tests | `app/src/test/java/com/sentinelr8/engine/location/SourcePlacerTest.kt` | Same command with `com.sentinelr8.engine.location.SourcePlacerTest`. The replay reads `SENTINEL_PLACE_REPLAY` |
 | Drive recorder | `engine/diagnostics/DriveProbe.kt` | In the lab app, active only in builds made with `-PdriveProbe=true`. It only listens |
 | Standalone recorder | `tools/rfprobe/` | Separate app, superseded by the built-in recorder |
-| The record | `docs/next-feature/IDEAS.md` | 49 ideas with fates and numbers, and the prior-art searches for the radar ideas |
+| The record | `docs/next-feature/IDEAS.md` | 51 ideas with fates and numbers, and the prior-art searches for the radar ideas |
 
 The owner's recordings are private and are kept outside the repository. The replay test reads
 one exported file named by the environment variable `SENTINEL_RADAR_REPLAY` and is skipped when
@@ -98,6 +104,53 @@ its data-field types and lengths). Call `onSpeed` once a second. Read `reading(n
 seconds and call `reset()` when a scan starts. Showing "Bluetooth hearing: poor" and the reason
 (audio is streaming to the car: `BluetoothA2dp` connected and `AudioManager.isMusicActive`)
 changes what the app shows, so it needs the owner's yes and a setting that is off by default.
+
+## The source placer
+
+What it gives. For each source, a `Pin`: a point on the road the car drove (or just ahead of
+the car), the metres along the road from the car to it (`alongM`, positive ahead), the range
+that held the source in 8 cases of 10 on the test drive (`lowM` to `highM`), the straight-line
+distance and direction from the car, the direction from the car's nose (`relativeDeg`), whether
+the pass is still going on (`LIVE`) or over (`PASSED`, with the tighter range), and a word on
+movement: `FIRST_PASS`, `SAME_PLACE`, `UNSURE`, `MOVED` or `WITH_CAR`.
+
+How it works, in three rules. It keeps its own count of metres driven, from the speed of each
+position fix. For each source it keeps the strongest hearing in every 5 m of road and puts the
+source at the average of those places weighted by signal strength. A pass ends when the car has
+driven 300 m without hearing the source; the place of a finished pass is remembered and the
+next pass is compared with it.
+
+What it cannot do. It places along the road only. Distance off the road and side are unknown,
+and on a straight road they cannot be known from one listener. Its ranges were measured on
+home routers and home devices behind walls; for a source in the open they are too narrow by an
+amount nobody has measured. "Moved" is said only beyond 900 m between two passes, which is a
+guess (IDEAS.md, "What the placing engine showed").
+
+How to feed it (not done):
+
+1. **Fixes.** Call `onFix(timeMs, lat, lon, speed)` for every location update, with the time
+   taken from `Location.getElapsedRealtimeNanos() / 1_000_000`.
+2. **Hearings.** Call `onLook(id, kind, rssi, heardAtMs)` for every Wi-Fi scan result and every
+   Bluetooth broadcast, on the same clock: `ScanResult.timestamp / 1000` for Wi-Fi (it is in
+   microseconds since the phone started, and is seconds older than the moment the result
+   arrives), `ScanResult.getTimestampNanos() / 1_000_000` for Bluetooth. Feeding every source,
+   not only alert sources, costs little and is what the table was measured with.
+3. **One box, two radios.** To ask whether one router box was met twice, pass
+   `SourcePlacer.boxKey(address)` as the id for Wi-Fi. The range table was measured with every
+   radio by itself, so keep the plain address for placing if both are wanted.
+4. **Read it.** `pinOf(id)` for the source behind an alert; `pins()` for everything the car is
+   within 500 m of, nearest first. Call `clear()` when a drive ends.
+5. **Showing it changes what the app shows,** so it needs the owner's yes, a new setting that
+   is off by default, and the design rules of the redesign (direction first, readable in a
+   glance, nothing to operate while moving). An honest display draws the range, not only the
+   dot, and never draws a source off the road.
+
+Do not store the places between drives for sources that moved. The engine remembers earlier
+passes only while it lives, and only to tell "same place" from "elsewhere". A kept trail of
+one vehicle is outside what this app is for.
+
+Replay: the private file is made by `make_replay.py` in the owner's private analysis folder
+(`analysis/drive_1224/`); run the test with `SENTINEL_PLACE_REPLAY=<file>` and `--rerun`.
 
 ## Plane alerts and the public camera map (built and installed 23 December 2026, not yet tried on a road)
 
@@ -163,12 +216,15 @@ the owner reported", has the findings and the numbered list of what was built.
    when nothing else is playing through the car, so that an alert does not cut hearing. Neither
    is built, and the owner has since said that work must serve the goal of placing each source
    on a map, so do not offer these first.
-3. **Place sources along the road (measured 24 December 2026, not built).** A standing source
-   is placed from one pass to about 15 m (router) or 5 m (Bluetooth device, car disconnected),
-   and at the first look it is already within a few tens of metres of the car. A source met
-   twice at places far apart is moving. See IDEAS.md, "What placing a source along the road
-   showed". Not measured: sources in the open on vehicles, distance off the road, side, and
-   movement. Those need a transmitter whose true position is known.
+3. **Place sources along the road: the engine is built (24 December 2026), nothing is shown.**
+   See "The source placer" above. Two things are open, in this order:
+   a. **A test with a transmitter whose true position is known,** in the open, then on a second
+   car. It gives the ranges for sources in the open, the distance beyond which "moved" can be
+   said (now a guess of 900 m), and the first measurement of distance off the road. It needs
+   the owner and a helper. A second phone with its hotspot on will do as the transmitter.
+   b. **Feed it and show it** (steps above), which needs the owner's yes.
+   Side and distance off the road stay open after that. One listener on a straight road cannot
+   tell them; a turn in the road, the map (a vehicle is on a road) or a second listener can.
 4. **Idea 5 (countdown) was tested again at full Bluetooth hearing and failed again.** The other
    Bluetooth ideas have not been tested on full hearing.
 5. **Seconds until a radar source is reached** (idea 37): 51% against 20% for guessing on 4
