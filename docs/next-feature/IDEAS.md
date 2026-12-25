@@ -607,6 +607,7 @@ both editions (691 and 695 tests, none failed).
 - **From:** Sonar target motion analysis, where a listener works out another vessel's course from its own manoeuvres.
 - **Fate:** Not tested yet. Signal strength alone looks too weak with one to three looks; the part that works while the car itself is stopped is the most promising.
 - **Bring back:** True range measurements (idea 9), or Bluetooth at full rate.
+- **Update (25 December 2026):** The first known moving source is in the recordings: a bus that drove ahead of the car. Its level stayed within a few dB while the car covered 1,740 ft, which no standing source did. See "One real vehicle router, seen by the owner" after idea 55.
 
 ### 7. Hearing range ("can I trust the quiet?")
 - **What:** Uses the ordinary routers passed in the last minute to measure how far the phone can hear right now, and shows it as a distance and as seconds of warning at the current speed. It also shows at once when the phone has gone deaf.
@@ -772,6 +773,7 @@ both editions (691 and 695 tests, none failed).
 - **What:** Two vehicles moving together see a steadier signal between them than a moving car sees from a roadside source, which could separate "travelling with you" from "far away and stationary" faster than waiting.
 - **Fate:** Not tested yet. No ground truth for moving sources in the logs.
 - **Bring back:** A recording with a known second vehicle.
+- **Update (25 December 2026):** There is one now, a bus that drove ahead of the car (after idea 55). What separated it was the level staying put over distance, not steadier fading; the fading itself was not looked at.
 
 ### 41. Ranging as a presence check for remembered addresses
 - **What:** A router acknowledges a frame addressed to it whenever it is in range, so the phone could ask for a remembered address several times a second instead of waiting to hear its broadcast once every 3.3 s.
@@ -1172,6 +1174,9 @@ back that afternoon with router, laptop and phone, both legs recorded by both):
 
 Written down, not marked: how closely the router alone puts one network from its two
 directions; idea 56 tried on that; every rule-matched source with its level curve.
+Added before the drive, after the owner named the bus: how many rule-matched routers carry an
+open or passenger-named second network from the same box (idea 57), and which sources hold
+their level within 8 dB over 1,500 ft or more of travel.
 
 ### 55. The phone's Wi-Fi time stamps run three seconds late
 
@@ -1246,46 +1251,64 @@ both heard (idea 54, "The router as the measure of truth along the road"), which
 roadside spot was for.
 
 One real vehicle router, seen by the owner (25 December 2026). On the way home the app spoke
-an alert for a source that matched its vehicle-router rule, and the owner saw what it was: a
-maintenance truck standing at a junction, waiting to turn, which the owner passed closely on
-the left while starting a right turn. It is the first rule-matched source in any recording
-whose place is known.
+an alert for a source that matched its vehicle-router rule, and the owner saw what carried
+it: a public bus. It drove ahead of the car along a straight road, stopped or crept at a
+junction waiting to go straight on, and the owner passed it down the turn lane on its right,
+about 20 ft away, and turned right. It is the first rule-matched source in any recording
+whose place is known, and the first known source that was moving.
 
-Where it stood. The owner gave a point on the map and said it was probably, not certainly,
-right. The phone had nine readings of the truck, the router 149. A standing source that
-explains the router's levels has to be within about 25 ft of the car's path, on its left, at
-the spot where the turn began (the levels then fit to 4.4 dB; the car's path bends there, so
-the levels place the source in two dimensions and give the side). That is what the owner saw.
-The map point lies 350 ft further on; the car never came within 164 ft of it, and the levels
-fit it only to 9 dB. The place from the levels is taken as the truth below, good to about
-30 ft.
+How this was reached, with two wrong readings on the way.
+
+1. From the phone alone (nine readings), with a point on the map that the owner gave for a
+   maintenance truck seen at the same junction and said to doubt: the engine came out 380 ft
+   short. The point was the wrong vehicle.
+2. From the router (149 readings): a standing source that explains the levels around the pass
+   has to be within about 25 ft of the car's path, on its left, where the turn began (fit to
+   4.4 dB, against 9 dB for the map point). Shown that place, the owner said a bus had been
+   exactly there. This part holds.
+3. The bus was then taken to have stood there for the whole approach, and three things were
+   reported from that: heard from 3,300 ft, the app's distance figure six to seven times too
+   small, and the engine's live pin wrong for a source heard from far. All three were wrong.
+   The owner said the bus had been in front of the car, and the levels say the same once the
+   assumption is dropped.
 
 | What | Figure |
 |---|---|
-| First heard | Router: 3,300 ft before the truck. Phone: 2,020 ft before it. Straight road, truck straight ahead |
-| Level during the approach (router) | -76 to -80 from 2,300 ft down to 200 ft: flat |
-| The last 130 ft | A rise of 24 dB in six seconds, to -51 beside the truck, and 20 dB down again eight seconds later |
-| The app's own distance figure | 277 ft when the truck was 1,810 ft away; 214 ft at 1,115 ft; 181 ft at 540 ft; then 28 ft at 77 ft |
-| The engine's finished place | Fed by the phone, corrected: 50 ft short. Fed by the phone as stamped: 17 ft past (the car was doing 14 mph, where three seconds is 60 ft). Fed by the router: 80 ft short. The stated range held in all three |
-| The engine's live pin during the approach | Behind the car for 50 seconds, by 270 to 800 ft, while the truck was 1,700 to 60 ft ahead. Right only from the second the level jumped |
+| Fall-off with distance, measured after the pass, bus standing, car driving away in view of it | 21 dB for each tenfold of distance (open air is 20): -52 at 25 ft, -71 at 200 ft |
+| Level on the approach | -82 to -78 for 70 seconds, a change of 3.5 dB, while the car covered 1,740 ft at 26 mph straight towards the place of the pass |
+| A bus standing at that place would have | Risen by 11 dB over that stretch, and started 12 dB weaker than it was |
+| So the bus was | Travelling ahead at a steady distance: 440 to 650 ft by its own fall-off, or 180 to 270 ft if the back of the bus costs 8 dB, which the last 100 ft suggest |
+| First heard | 88 seconds before the pass, 350 to 850 ft ahead |
+| The app's own distance figure | 277 ft falling to 181 ft over that time: inside the range above. It lagged at the end: 233 ft one second before the pass, with the bus 20 to 40 ft away |
+| The engine's finished place | 17 to 80 ft from where the car passed the bus, whichever way it was fed; the stated range held |
+| The engine's live pin on the approach | A place on the road behind the car. It means nothing: the engine takes every source to be standing |
 
 What it shows.
 
-- A vehicle router in the open is heard from very far, over half a mile by the router, where
-  an ordinary network on the same drive was first heard 176 ft before its place (middle of
-  264). For the sources the app warns about, "first heard" does not mean "near".
-- The app's distance figure, read off the level alone, was six to seven times too small for
-  as long as the truck was far, and about right only beside it.
-- The engine's finished place was right. Its live pin was not: it puts a source where it has
-  been heard so far, which for a source heard from far ahead is behind the car. It needs a
-  state for "ahead, not placed yet" while the level is weak and flat, and it should place
-  the source only when the level climbs. One pass is not enough to set those limits.
-- The router-fed place came out short because hundreds of weak hearings on the long approach
-  pull the average back. Counting only hearings within 10 dB of the strongest changed nothing
-  for the phone over 700 passes, so the engine is left alone until more such passes exist.
-- A first reading of this pass, from the phone alone and with the map point taken as true,
-  had the engine 380 ft short and the level falling while the car closed in. The truth was
-  wrong, not the engine. The owner had said to doubt the point.
+- **A source can travel with the car, and the mark is plain:** the level stays put while the
+  car covers ground. A standing source cannot do that on a road that leads to it. Of 265
+  other sources that came as strong as the bus, three were heard at all from 1,000 ft or
+  more before their place. Tried as a test (level within 8 dB over a stretch of travel, car
+  above 10 mph): on the phone the bus's box held it over 2,010 ft; of 243 boxes with five or
+  more readings on both legs, two held it over 1,500 ft and were ever as strong as -70, the
+  bus and one not identified. On the router (within 10 dB) the bus held it over 2,270 ft;
+  seven of 1,278 networks pass the same test, two of them the bus's. The others were not
+  looked into; devices in the owner's own car and other cars in the same traffic do travel
+  with the car and would pass. For such a source the engine should say "travelling with
+  you, about so far" and show no pin. Not built: one known example. Ideas 6 and 40 waited
+  for a known moving source, and this is the first.
+- **Ahead or behind is not in the level.** A bus the same distance behind would have looked
+  the same until the pass.
+- **The box sent two networks.** The one the rule matched has a hidden name and a password.
+  A second, from the same box (same address apart from the first byte), is open and has a
+  name of the passenger kind. The phone heard the second 15 times against 9. The engine's
+  box key joins addresses that differ in the last digit only, so it worked from 9 readings
+  where it could have had 24.
+- **The app spoke for a bus.** The second network is a way to tell: idea 57.
+- **Before saying a source was heard from far, measure its level against its own fall-off.**
+  A level that does not rise while the car closes in means the source is moving too. This
+  is the mirror of an earlier lesson (before saying a source moved, check how far apart a
+  standing source is heard on that road).
 
 ### 56. Side of the road from the two directions of travel
 
@@ -1303,6 +1326,13 @@ What it shows.
   except right at the roadside.
 - **Bring back:** With the router as the listener (several readings a second, level steady to
   2 dB) on a road driven both ways. The drive of 25 December had the router on one leg only.
+
+### 57. What kind of vehicle: a second network from the same box
+- **What:** When a rule-matched vehicle router is heard, look in the same scans for another network from the same box (the same address apart from the first byte or the last digit). If that one is open, or carries a name of the passenger kind (a generic word such as wifi, ride, bus, transit, guest, free, public, passenger), the vehicle offers Wi-Fi to the public: a bus or similar, not a patrol vehicle. The app could then show what it is and stay silent.
+- **From:** The bus of 25 December 2026, which the app spoke an alert for.
+- **Fate:** One example, known only because the owner saw the bus. On that drive nine routers matched a vehicle-router rule over both legs; only the bus had such a second network. Two fixed boxes had other radios of the same box, all with ordinary names. Not built. It would change which alerts speak, which is the owner's decision, and one example is not a rule.
+- **Limits:** It sorts by kind only. Nothing is remembered about any one vehicle.
+- **Bring back:** A drive through a city, where buses are many: count the rule-matched routers with and without such a network, and check against what the owner saw.
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 

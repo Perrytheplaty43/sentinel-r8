@@ -38,12 +38,14 @@ Written 23 December 2026 for the session that takes this work further. Read
   the earlier checks had, cannot show this. See IDEAS.md, idea 55. The corrected developer
   build also words its panel in feet, because the owner reads feet and not metres. It was
   built that day and is not on the phone until the owner says yes.
-- **One real vehicle router with a known place (25 December 2026):** a maintenance truck the
-  owner passed closely at a junction. The router in the car heard it from over half a mile
-  and the phone from 2,000 ft, at a level that stayed flat until the last 130 ft. The app's
-  distance figure was six to seven times too small while it was far. The engine's finished
-  place was within 50 ft; its live pin sat behind the car for the whole approach. IDEAS.md,
-  after idea 55.
+- **One real vehicle router with a known place (25 December 2026):** a public bus that drove
+  ahead of the owner's car for a minute and a half and was then passed at a junction. It is
+  the first known moving source. Its level stayed within a few dB while the car covered
+  1,740 ft; the app's own distance figure was about right; the engine's finished place was
+  within 80 ft of where the car passed it, and its live pin meant nothing, because the engine
+  takes every source to be standing. Two earlier readings of this pass were wrong and are
+  kept in the record. The app spoke for a bus; its box also sent an open passenger network,
+  which is a way to tell (idea 57). IDEAS.md, after idea 55.
 - **The router in the car is now the measure of truth along the road.** It takes about ten
   readings for each of the phone's and has its own clock, so where its level peaks is where
   the car passed the source. Against it, on 700 passes, the phone-fed engine was off by 134
@@ -355,10 +357,15 @@ the owner reported", has the findings and the numbered list of what was built.
    as the truth along the road. Three marks are written for the next drive with it (a drive
    to a city and back on the afternoon of 25 December, router on both legs): idea 54, "What
    has to hold on the next drive".
-   d. **The live pin for a source heard from far ahead.** The truck showed the engine putting
-   such a source behind the car for the whole approach. It needs a state for "ahead, not
-   placed yet" while the level is weak and flat. Not built: one pass is not enough to set the
-   limits, and the router's logs of further drives will supply more.
+   d. **A source that travels with the car.** The engine pins every source to the road. A
+   vehicle moving with the car has no place on the road; the engine should say "travelling
+   with you, about so far" and show no pin. The mark is a level that stays within about 8 dB
+   while the car covers 1,500 ft or more. Not built: one known example (the bus), and the
+   limits should come from more.
+   f. **Count a box's networks together.** The engine's box key joins addresses that differ
+   in the last digit. Vehicle routers also send a second network whose address differs in
+   the first byte; joining those gave the bus 24 readings on the phone where the engine used
+   9.
    e. **Measure the range table again against the router's peaks.** The table was fitted on
    laps driven one way with late stamps; against the router it holds in 73 of 100, not 80.
    Side and distance off the road stay open after that. One listener on a straight road cannot
