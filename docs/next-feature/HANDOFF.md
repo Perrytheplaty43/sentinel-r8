@@ -39,9 +39,17 @@ Written 23 December 2026 for the session that takes this work further. Read
   build also words its panel in feet, because the owner reads feet and not metres. It was
   built that day and is not on the phone until the owner says yes.
 - **One real vehicle router with a known place (25 December 2026):** a maintenance truck the
-  owner saw at a junction. It was heard from nearly half a mile, the app's distance figure
-  was wrong seven times over or more, and the engine put it 380 ft short, because the car
-  turned off before reaching it. IDEAS.md, after idea 55.
+  owner passed closely at a junction. The router in the car heard it from over half a mile
+  and the phone from 2,000 ft, at a level that stayed flat until the last 130 ft. The app's
+  distance figure was six to seven times too small while it was far. The engine's finished
+  place was within 50 ft; its live pin sat behind the car for the whole approach. IDEAS.md,
+  after idea 55.
+- **The router in the car is now the measure of truth along the road.** It takes about ten
+  readings for each of the phone's and has its own clock, so where its level peaks is where
+  the car passed the source. Against it, on 700 passes, the phone-fed engine was off by 134
+  ft as it stood and 51 ft with the three seconds taken off, and its stated range held in 73
+  of 100. The laptop's spoken check copies the router's log over the cable by itself, so the
+  router stays in the car. IDEAS.md, idea 54.
 
 ## What is in the branch
 
@@ -342,9 +350,17 @@ the owner reported", has the findings and the numbered list of what was built.
    folder, not in this repo.
    **The first drive with the router was made on 25 December 2026** (way home only, laptop
    along, eight clock ties). The phone's side of it is worked through (idea 55). The router's
-   log of that drive is still on the router and is the next thing to read: it grades the one
-   mark written for it, measures the phone's late stamp reading by reading, and has about ten
-   readings for each of the phone's on the pass of the truck.
+   log was read the same afternoon: the one mark written for it failed by 3.45 s, which is
+   the phone's late stamp seen by another device's clock, and the router's peaks now serve
+   as the truth along the road. Three marks are written for the next drive with it (a drive
+   to a city and back on the afternoon of 25 December, router on both legs): idea 54, "What
+   has to hold on the next drive".
+   d. **The live pin for a source heard from far ahead.** The truck showed the engine putting
+   such a source behind the car for the whole approach. It needs a state for "ahead, not
+   placed yet" while the level is weak and flat. Not built: one pass is not enough to set the
+   limits, and the router's logs of further drives will supply more.
+   e. **Measure the range table again against the router's peaks.** The table was fitted on
+   laps driven one way with late stamps; against the router it holds in 73 of 100, not 80.
    Side and distance off the road stay open after that. One listener on a straight road cannot
    tell them; a turn in the road, the map (a vehicle is on a road) or a second listener can.
 4. **Idea 5 (countdown) was tested again at full Bluetooth hearing and failed again.** The other
