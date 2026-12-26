@@ -79,13 +79,14 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
          */
         val withYouRiseDb: Int = 12,
         /**
-         * How late a listening box's readings lie against the phone's position fixes. Measured on the drive of
-         * 25 December 2026 from networks the box heard in both directions on one road: with no correction a
-         * network's two places lay 78 ft apart in the middle case and leaned forward by 0.7 to 1.0 s of driving
-         * at every speed, alike on both of the box's radios. Not yet known: whether the lag is the box's or the
-         * position fixes'. Experimental.
+         * How late a listening box's readings lie against the phone's position fixes: nothing to correct. On the
+         * first two drives on the live feed (25 and 26 December 2026; 1,884 and 2,265 networks seen from both
+         * directions) the places leaned 15 and 21 ft backward at every speed, which is not a time error; fitted
+         * as time it is a tenth of a second, early on one drive and late on the other. A value of 0.9 s stood
+         * here for a few hours: it came from a drive on which a laptop tied the two clocks, and was that tie's
+         * own lag. Kept as a setting for a listener that does stamp late.
          */
-        val listenerStampLateMs: Long = 900L,
+        val listenerStampLateMs: Long = 0L,
         /**
          * A listening box's source counts as not yet passed while the strongest level of its last
          * [approachRecentMs] is less than this far under the strongest of the pass. Until then its range is
@@ -578,21 +579,22 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         /**
          * Where a source heard by a listening box truly was against the car, metres along the road (behind,
          * ahead), while its level had not yet fallen from its top: the band that held 8 of 10, by the level
-         * of the last two seconds as a phone would hear it. Read off the way out of the drive of 25 December
-         * 2026 (4,685 passes) and judged on the way back: with it the range held the true place in 84 of 100
-         * seconds, against 68 without, and for sources passed closely in 92 of 100 at 100 ft short of them,
-         * against 13. At 200 ft short it still fails (27 of 100): that far ahead a source is as weak as
-         * the many that never come close. The band lies mostly behind the car at strong levels because a
-         * reading is about 1.3 s old when it reaches the map.
+         * of the last two seconds as a phone would hear it. Read off one recording of the first drive on the
+         * live feed (25 December 2026; 3,435 passes) and judged on the three other recordings of that night
+         * (10,830 passes): with it the range held the true place in 89 of 100 seconds, against 52 without,
+         * and for sources passed closely in 82 of 100 at 200 ft short of them and 94 of 100 at 100 ft,
+         * against 11 and 15. A strong level lies behind the car because the strongest reading of the last
+         * two seconds is a second old on average. Those drives were mostly fast road; in town the bands are
+         * probably shorter than this.
          */
         fun approachBand(rssi: Int): IntArray = when {
-            rssi >= -53 -> intArrayOf(-28, 0)
-            rssi >= -59 -> intArrayOf(-46, 6)
-            rssi >= -65 -> intArrayOf(-42, 20)
-            rssi >= -71 -> intArrayOf(-51, 20)
-            rssi >= -77 -> intArrayOf(-51, 41)
-            rssi >= -83 -> intArrayOf(-54, 60)
-            else -> intArrayOf(-24, 65)
+            rssi >= -53 -> intArrayOf(-47, 3)
+            rssi >= -59 -> intArrayOf(-46, 2)
+            rssi >= -65 -> intArrayOf(-52, 6)
+            rssi >= -71 -> intArrayOf(-47, 28)
+            rssi >= -77 -> intArrayOf(-41, 56)
+            rssi >= -83 -> intArrayOf(-40, 63)
+            else -> intArrayOf(-50, 157)
         }
 
         /**

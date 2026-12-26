@@ -378,7 +378,7 @@ class SourcePinBoardTest {
                 if (t % 1000L == 0L) { dense.onFix(t, p[0], p[1], 13.0, 90.0, 3.0); plain.onFix(t, p[0], p[1], 13.0, 90.0, 3.0) }
                 val level = (-45.0 - abs(400.0 - at) / 5.0).toInt().coerceAtLeast(-88)
                 dense.onListenerWifi(source, "", level, t, t)
-                plain.onWifi(source, "", level, t, t, false, 900L)
+                plain.onWifi(source, "", level, t, t, false, SourcePinBoard.Config().listenerStampLateMs)
             }
         }
         driveTo(225.0)

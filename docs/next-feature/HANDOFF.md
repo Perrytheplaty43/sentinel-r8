@@ -5,6 +5,16 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
+- **Newest: the first two drives on the live feed, graded (26 December 2026).** 630,000 router readings over 150
+  miles. The link itself held; the phone kept up; the clocks, tied by the phone, are right. Three things changed:
+  (1) the "0.9 s late" of the bullet below is **wrong** and is out of the engine again: it was the lag of the
+  laptop's tie of the clocks on the afternoon's drive, and on the live feed the readings need no correction
+  (`listenerStampLateMs = 0`); a backward lean of 10 to 30 ft at every speed is left, cause unknown. (2) The road
+  map stopped the app five times when it was given no room to draw in; fixed in `SourcePinsPanel.kt`. (3)
+  `approachBand` was made again from the live recordings and now passes all three of its marks. A place is good
+  to about 35 ft either way on fast road and 17 ft in town. The rules find about eight times as many alert sources
+  in the router's hearings as the phone alerts on, most of them far off. The fixed build is built and not yet on
+  the phone. Details under ideas 61 and 63 in IDEAS.md.
 - **Newest of all, 25 December 2026 (late night): the replay graded, and two faults of the router-fed map found
   by it and fixed on the branch.** (1) The router's readings lie 0.9 s late against the phone's position fixes;
   placed that much earlier, a strong network seen from both directions comes out 36 ft apart in the middle case

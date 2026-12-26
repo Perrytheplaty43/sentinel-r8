@@ -260,6 +260,10 @@ private fun RoadMap(snap: SourcePinBoard.Snapshot, upright: Boolean, modifier: M
     Box(modifier = modifier) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val edge = 4.dp.toPx()
+            // No room to draw in: the notices above can take the whole column on the sideways screen and leave the map
+            // no height. Keeping a point "inside" such a canvas is impossible and stopped the app (five times on 25 and
+            // 26 December 2026), so nothing is drawn until there is room again.
+            if (size.width <= 2 * edge + 1f || size.height <= 2 * edge + 1f) return@Canvas
             // 500 ft (152.4 m) behind the car to 300 ft (91.44 m) ahead. Places come in metres.
             val perM = (if (upright) size.height else size.width) / 243.84f
             val car = if (upright) Offset(size.width / 2f, 91.44f * perM) else Offset(152.4f * perM, size.height / 2f)

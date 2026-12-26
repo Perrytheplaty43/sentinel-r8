@@ -1426,6 +1426,14 @@ Written down, not marked: how many alert sources the app's rules find in the rou
 | Side of the road | **Not counted.** The fit named a side on both legs for 13 networks only (11 of them on opposite sides, as they must be); 30 were needed. Where it only leaned, without naming a side, the two legs agreed no better than chance: 374 of 643 |
 | Travelling with the car | **Failed.** The patrol car that overtook carried the label on 267 of its 365 seconds, which passes its half. But the bus that stood at the light carried it on 90 of its 108 seconds |
 
+**Corrected on 26 December 2026: point 2 below is wrong, and with it the "20 ft" at the end.** The first drive on
+the live feed, where the phone ties the two clocks itself, shows that the router's readings need no time
+correction (idea 61, "The first drive, graded"). The 0.9 s was the lag of the laptop's tie of the two clocks on
+this one drive. I had ruled the tie out by comparing it with plain reads of both clocks, but those went through
+the same laptop and carried the same lag. For this drive's data, taking the readings 0.9 s earlier was still the
+right repair, so the replay figures stand as figures; what does not stand is the cause, the engine setting built
+on it, and the accuracy claimed from a correction fitted on the same data it was judged on. Points 1 and 3 stand.
+
 **Why the place mark failed: three things, found by taking the lean apart by speed.** A lean that grows with speed is
 a time error; one that is the same at every speed is a matter of hearing.
 
@@ -1563,6 +1571,47 @@ judged on the late-night drive, which had no part in the fit: with it the lean t
 all networks and for strong ones heard through their whole rise and fall. My guess: readings stamped 0.2 s early,
 5 ft left at a standstill, and the late-night drive passes.
 
+**The first drive, graded (26 December 2026).** Two drives in one night on the first build: an evening one of 85
+miles in two and three-quarter hours, and a late one of 66 miles in an hour and a half; 630,000 router readings
+in all. The marks are graded on the evening drive, as written, with the late drive beside each.
+
+| Question | Result |
+|---|---|
+| Does the link hold? | **Failed as written:** readings in 79 of 100 seconds (late drive: 68). The link itself was not at fault. The count starts at the desk test, so it holds the five minutes of carrying the router to the car; it holds the last 27 minutes, when the phone's battery had run down to 5% and the hub came out for a charger; and on the late drive it holds 23 minutes in which the app was not running (below). Every other gap, 6 to 20 s long, lies on fast road where the phone's own radio heard nothing either: empty road. My guess (passes, one to three short gaps) was wrong on the count |
+| Does the phone keep up? | **Passed.** 99.4 of 100 map updates on time (late: 99.8). A reading is written 0.46 s after it was heard in the middle case, 99 of 100 within 1.4 s |
+| Enough readings? | **Passed.** 50 a second in the middle minute (my guess: 60 to 80). On the late drive, on emptier road, 20 |
+| Are the clocks tied rightly? | **Passed.** The phone's stamps lie 3.08 s later than the router's, with 8 ft left at a standstill; 2,945 shared passes. Late drive: 3.65 s and 29 ft, which is outside the mark for the offset. My first guess (3.0 to 3.4 s) held; my second ("about 1.7 s") did not |
+| Place along the road, both ways | **Failed by a hair, and the other way round from my guess.** 1,884 networks seen from both directions: a lean of 15.4 ft backward per direction (mark: 15), the two places 76 ft apart in the middle case. Strong ones heard through their whole rise and fall (108): 20 ft backward, 61 ft apart. Late drive: 21 and 29 ft backward, 78 and 72 ft apart |
+
+Written down, not marked. The app's rules found 122 alert sources in the router's hearings on the evening drive,
+where the phone alerted on 16 (late: 63 against 3). My guess was one and a half to three times as many; it is
+about eight times. Most are far off: the strongest level of such a source is -85 in the middle case, 17 of the 122
+came close (-70 or better), and the phone itself never heard 110 of them. The label "with you" stood on 204
+seconds of rows (late: 102) under the first build's rule; replayed under the rule of idea 59, on none. A side of
+the road was named surely on none of the 2,543 router rows.
+
+**What the drive overturned: the 0.9 s.** My second guess said the map would lean forward by 0.9 s of driving and
+that taking the readings 0.9 s earlier would cure it. The opposite happened: as the map ran the lean is 15 ft
+backward, and taken 0.9 s earlier it is 84 ft backward. So the lag found on the afternoon's replay belonged to the
+laptop's tie of the clocks, and the correction, which sat in the engine for a few hours and was never on a phone,
+is out again. Set by the rule written beforehand, the correction would be a tenth of a second the other way
+(fitted: 0.09 s early, between 0.17 and 0.01 in 9 of 10 tries); judged on the late drive it brings the lean to
+14 ft for all networks, which passes, and to 25 ft for the strong ones, which fails, so it is not adopted. The
+late drive's own fit has the other sign. What is left on both drives is a backward lean of 10 to 30 ft at every
+speed, which is not a time error; its cause is not known.
+
+**What this says about the place along the road.** Seen from the two directions, a network's two places lie 76 ft
+apart in the middle case on roads driven mostly at 60 mph and more, and 34 ft apart on the town part of the
+evening (231 networks). So a place is good to about 35 ft either way on fast road and about 17 ft in town, with
+nothing fitted on the data it is judged on. The "20 ft" of idea 59 was town speed and a fitted correction.
+
+**The app stopped five times, on this build and the one before it.** Each time the road map had been given no
+room to draw in and its drawing code could not cope: it tried to keep a point inside an area of no size. Most
+likely the notices above the map had taken the whole column on the sideways screen. Four times the app came back
+by itself within seconds; the fifth time it stayed down for 23 minutes and 14 miles of driving, with no alerts of
+any kind. Fixed: the map draws nothing while it has no room. This was a fault of the experimental map, not of
+the link or the engine; the engine's replay of both drives runs through without a fault.
+
 **A gap found in the earlier analysis while building this:** the router writes the channel of a wide 5 GHz network
 with its width after it, and the analysis scripts skipped such lines. The counts of idea 59 and the replay's feeds
 therefore lack the wide 5 GHz networks; the live feed reads them.
@@ -1695,6 +1744,31 @@ the truth is the place the whole pass gives, with the times as the feed stamps t
 evening's three recordings and judged on the other two and on the late-night drive. The same three marks. My
 guess: the bands move forward by about 0.9 s of driving and get no wider; the widened range holds the truth in
 about 84 of 100 seconds again; at 200 ft short of a source it still fails.
+
+*Made again, 26 December 2026.* From 3,435 passes of one recording, judged on 10,830 passes of the three others.
+
+| Question | Result |
+|---|---|
+| Does the widened range hold the truth before the level has fallen? | **Passed.** 89 of 100 seconds (mark: 75); as it stood, 52 |
+| Sources passed closely (4,121), at 200 ft and at 100 ft short | **Passed both.** 82 of 100 at 200 ft (mark: 70; as it stood, 11) and 94 of 100 at 100 ft (mark: 80; as it stood, 15) |
+| Still of use? | **Passed.** At -65 or stronger the range is 252 ft long in the middle case (mark: 400) |
+
+| Level | The source is between |
+|---|---|
+| -60 or stronger | about 160 ft behind and 15 ft ahead |
+| -71 to -66 | 154 ft behind and 91 ft ahead |
+| -77 to -72 | 135 ft behind and 182 ft ahead |
+| -83 to -78 | 133 ft behind and 207 ft ahead |
+| -84 or weaker | 164 ft behind and 516 ft ahead |
+
+My guesses: the range held in 89 of 100, not 84; at 200 ft short it now passes, where I said it would still
+fail; and the bands did not simply move forward. A strong level still means "beside the car or behind it", but
+for another reason than I gave: the strongest reading of the last two seconds is a second old on average, and
+these drives were fast. A weak level reaches much further ahead than on the afternoon's drive, because on fast
+road a source is first heard from further off. That is also why 200 ft short now passes. After a close pass the
+map knows the level has fallen 4.1 s later in the middle case, and the place it then gives is 8 ft from the
+truth in the middle case and within 60 ft in 93 of 100. The engine now carries this table. A band that scales
+with the car's speed would be shorter in town; not done.
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 
