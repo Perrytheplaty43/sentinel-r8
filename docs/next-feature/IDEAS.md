@@ -1444,6 +1444,13 @@ a time error; one that is the same at every speed is a matter of hearing.
 3. **Weak, far networks are heard better behind the car than ahead**, which puts them forward of where they are
    however well the clocks agree: with every network counted, 0.9 s still leaves 99 ft between the two places.
 
+**A test of where the 0.9 s comes from, fixed before looking (the same night).** The phone's Bluetooth hearings
+carry their own exact time and never went through the router. If standing Bluetooth sources seen from both
+directions lean forward by 0.6 s of driving or more, the lag is in the position fixes, and every hearing lies that
+much late, the phone's own included. If by 0.3 s or less, the lag is the router's. In between, with fewer than 30
+such sources, or with too little spread of speeds to fit a line: undecided. My guess: too few sources, because most
+Bluetooth devices change their address within minutes; if it can be decided, the position fixes.
+
 So, with a listener in the car and a source that is passed closely, the place along the road is good to about 20 ft
 either way in the middle case, judged by nothing but the same network seen from the two directions. The phone alone:
 about 40 ft, on the few networks it hears twice. This is fitted and judged on the same drive, so it is a
