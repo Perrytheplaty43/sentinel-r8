@@ -1552,6 +1552,17 @@ router's in the middle case. So the "about 1.7 s" above was loosely derived, and
 feed gives about the same two numbers as this afternoon, the 0.9 s lag is real and the laptop's tie was not at
 fault; if both come out about 0.9 s larger, the laptop's tie was late and the live feed needs no correction.
 
+**After the first look at the first drive (26 December 2026): how the time correction for the live feed is to be
+set, fixed before the fit is made.** As the map ran, with no correction, places lean backward by 15 to 20 ft, not
+forward by 0.9 s of driving; taking the readings 0.9 s earlier makes it far worse. So the 0.9 s is out. What is
+left is set like this: a line is fitted through lean against speed for the networks seen from both directions on
+the evening's drive; its slope is the correction in seconds and what remains at a standstill is a matter of
+hearing, not of time. The slope, rounded to a tenth of a second, becomes the correction if it lies between half a
+second early and half a second late; outside that, something else is wrong and nothing is corrected. It is then
+judged on the late-night drive, which had no part in the fit: with it the lean there must be 15 ft or less, for
+all networks and for strong ones heard through their whole rise and fall. My guess: readings stamped 0.2 s early,
+5 ft left at a standstill, and the late-night drive passes.
+
 **A gap found in the earlier analysis while building this:** the router writes the channel of a wide 5 GHz network
 with its width after it, and the analysis scripts skipped such lines. The counts of idea 59 and the replay's feeds
 therefore lack the wide 5 GHz networks; the live feed reads them.
