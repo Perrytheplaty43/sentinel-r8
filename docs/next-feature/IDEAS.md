@@ -1178,6 +1178,46 @@ Added before the drive, after the owner named the bus: how many rule-matched rou
 open or passenger-named second network from the same box (idea 57), and which sources hold
 their level within 8 dB over 1,500 ft or more of travel.
 
+**Graded on that drive (25 December 2026, evening).** Both legs were recorded by the phone and
+by the router, about 22 miles each way, mostly motorway. The laptop tied the clocks over the
+cables on the whole way out and on the first quarter of the way back, until its battery ran
+out. The marks are graded as they were written and were not moved.
+
+| Question | Result |
+|---|---|
+| Clocks tied without a laptop | **Failed.** Way out: 1,072 shared passes put the phone 1.30 s behind the router, where the mark needed 3.45 s give or take 0.3. Way back: 141 shared passes, under the 300 the mark asks for, so it is not counted |
+| The 3.0 s correction on a new drive, phone alone | **Passed.** 139 networks placed in both directions: a lean of 2 ft per leg (46 ft as recorded, without the correction). The one speed band with 50 or more pairs, under 25 mph, 96 pairs: 2 ft |
+| The correction against the router | **Failed on the lean, passed on the middle error.** 1,649 passes with boxes joined: a lean of 47 ft the other way (the engine now puts a source before the router's peak), middle error 59 ft, range held 69 of 100 |
+
+Why two marks failed while the phone-alone mark passed. This was worked out after grading and
+changes no grade. The first mark takes the middle of the time differences between the two
+receivers, which is right only if lateness is the one thing that differs between them. A late
+stamp shifts a place by seconds times speed; a receiver that hears better to the front or to
+the back shifts it by the same distance at every speed. Fitting the shift in feet against
+speed separates the two:
+
+| Measurement | Lateness | Fixed offset |
+|---|---|---|
+| Morning, phone against router | 3.3 s (2.7 to 3.7) | 1 ft |
+| Afternoon, phone against router | 2.3 s (2.0 to 2.6) | 36 ft before the router's peak |
+| Morning, phone alone, both directions | 3.7 s (3.0 to 3.9) | 10 ft before |
+| Afternoon, phone alone, both directions | 3.1 s (2.7 to 3.7) | 12 ft before |
+
+So the lateness is real and near three seconds on all four measurements, but it is not known
+to better than about half a second either way, which is 45 ft at 60 mph. And in the afternoon
+a fixed offset of some 36 ft stood between phone and router that was not there in the morning.
+Most passes on the way out were slow, and at 10 mph a 36 ft offset looks like two and a half
+seconds, which is what pulled the first mark's figure down to 1.30 s.
+
+The cause of that offset is not established. Checked and ruled out: the router's log format
+and look timing (the same on every power-up), the cable-tie code (the same in both versions,
+and the ties lie on a line within 4 ms), the phone's two clocks (the one the tie reads and the
+one the recording uses agree within 0.02 s), the phone's scan pattern (the same rate on both
+days, and one stamp per batch of results), and band and channel (about the same lateness on
+every group of channels). Left open: where the two receivers sat in the car that afternoon.
+The 3.0 s correction stays. Tying the clocks from shared passes without a laptop is not good
+enough as it stands; it would need the offset fitted along with the shift.
+
 ### 55. The phone's Wi-Fi time stamps run three seconds late
 
 - **What:** The placing engine (idea 51) puts a source where the car was when it heard the
@@ -1348,6 +1388,30 @@ What it shows.
 - **Also in the same build:** the label "WITH YOU?" for a source whose level holds over 1,000 ft of driving; the label "likely a bus" (idea 57); and the box key now joins networks that differ in the first byte as well as the last digit, which on the 700 passes with a true place made the pins better (off by 47 ft in the middle case and 147 ft in 9 of 10, range held in 78 of 100; counted singly 51 ft, 185 ft and 73).
 - **Made the main element the same afternoon, at the owner's ask:** in the experimental build the map stands where the circle stood on the main screen, heading-up (the car's arrow points up, left is left), with 800 ft of road top to bottom and about 270 ft to each side. Beside it, the nearest alert in three short lines: how far ahead or behind, which side, how far off the road. An alert that is showing but has too few hearings to be placed is a broken ring round the car and the words "no place yet". A long press on the map's title shows made-up sources for half a minute, to check every symbol at a standstill; nothing made up reaches the engine or the recording. The circle is still what the ordinary build shows. What the circle showed and the map does not: an alert that has no address to place, such as an aircraft or a report from other drivers, now appears only in the banner and the list.
 - **Bring back:** The owner's notes of where the map was wrong, and the second receiver's logs for the true place along the road. A true side needs something else: a known source beside a bend, or the two-direction method of idea 56.
+- **Graded against the owner's notes (25 December 2026):** The owner watched the map on the way out and wrote six notes, each with the side a source was on. The way out had 18 alerts. The map committed to a side on none of them. It showed one lean, to the left, for a source that was most likely on the right; that lean came from a 51-to-49 split of the fits, which is no evidence and should not be drawn as a lean. The "with you" and bus labels never showed. A distance off the road was drawn for every alert, from the phone's strongest level alone, and was too far: for a bus the car passed within a lane or two it said 272 ft. Note by note, with what the router's log adds:
+
+| The owner saw | The map drew | The router's log adds |
+|---|---|---|
+| A patrol car overtaking on the left on a motorway | Behind the car and falling away, no side, then a jump of 1,950 ft. No "with you" label: the phone heard it 3 times and the label needs 5 | Heard 87 times over two miles of driving, its level rising for 100 seconds to its strongest at the moment the owner saw it pass |
+| Something unseen on a bridge, probably oncoming | A Bluetooth source for 8 seconds, no side | Nothing: the router does not hear Bluetooth |
+| A bus standing on the right at a junction | Four fleet routers in 90 seconds: no side for three, the wrong lean for one. The phone heard them 1, 8, 4 and 3 times | Heard 81, 70, 120 and 74 times. One held its level while the car stood at the light and was then passed at a very strong level as the car pulled away, which is the owner's account of the bus; fed these readings, the side fit commits to the right for it. Two of the others changed level by 20 dB or more while the car stood, so they were moving |
+| A bus crossing in front and passing on the left while the car crawled | No alert | No radio of the alerting family was in the air for those five minutes on either receiver. The silence was right |
+| A patrol car on the left | Three alerts, no side. The phone heard them 2, 9 and 1 times | Two lean left at 58 and 53 of 100 fits, which commits to nothing |
+| Three standing in one junction, the nearest on the left | Seven alerts, no side. The phone heard them 1 to 7 times | The strongest leans left at 56 of 100 fits; two others commit to the right, which the note does not cover |
+
+### 59. The phone hears a close source once; a listener that never looks away hears it eighteen times
+- **What:** A count, per pass, of how many readings each receiver gets of a source the car drives close by, and what the map's engine can do with each.
+- **From:** Grading idea 58 against the owner's notes, 25 December 2026: the map had almost nothing to draw, and the router's log of the same seconds was full.
+- **Result:** On the way out there were 1,039 close passes (the router's strongest reading at -65 or better, car moving). Readings per pass: the router 18 in the middle case, the phone 1. The phone heard the network at all in 66 of 100 close passes. Its strongest reading was 15 to 17 dB under the router's strongest, although at the same moment the two differ by only 8 or 9 dB: the rest is the phone not looking at the moment the source is closest. The morning drive gives the same figures, so this is how a phone scans (one short look at each channel every 3.3 seconds) and not where it sat. Six or more readings of a pass, which the side fit needs: the router on all 1,039, the phone on 45.
+- **The side fit fed by each,** on 520 of those passes drawn at random. Straight passes (248), where the side cannot be known: fed the router's readings it commits on none, as it must; fed the phone's it makes no guess at all. Bent passes (173): the router's readings give a committed side on 49, the phone's on 3. Where the first commits and the second says anything, they name the same side 7 times of 7.
+- **What it means:** The engine is not the limit; the phone's hearing is. Place along the road, side, distance off the road, "travels with you" and "is moving" all come out when the engine gets 10 to 100 readings of a pass, and next to nothing comes out of one. Two ways on: a listener in the car that feeds the phone, which the router did here as a logger only; or more readings out of the phone itself, for which no way is known (a scan is one look per channel).
+- **Fate:** Measured. Not built: a live feed from the listener to the phone. Not yet done: a replay of the drive with the engine fed the router's readings, graded on place, side and labels.
+
+### 60. Moving or standing, and which way, from a dense log
+- **What:** Two readings of a source's motion that need many readings per minute. First, while the car stands, a standing source holds its level and a moving one does not. Second, a source that stays in range far longer than a roadside source could is travelling the same way as the car, and a slow rise in its level says the gap is closing.
+- **From:** The router's log of the stretches the owner wrote notes about, 25 December 2026.
+- **Result:** At a red light the standing bus held within 4 dB on 45 readings, while two fleet routers in the same stop moved through 20 dB or more. On five minutes of crawling traffic, 57 of 513 strong sources swung 15 dB or more while the car moved under 5 mph. The overtaking patrol car was in range for two miles at 60 to 70 mph, where a roadside source is in range for a few hundred feet.
+- **Fate:** Observed on the router's log, on a handful of cases with an eyewitness. The phone alone has too few readings for either, except when it stands for a long time. No pass mark was written beforehand, so this is a lead and not a result.
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 

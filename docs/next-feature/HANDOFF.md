@@ -5,6 +5,23 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
+- **Newest, 25 December 2026 (evening): what limits the map is the phone's hearing, not the
+  engine.** On a recorded drive of 22 miles each way, the phone got one reading of a source in
+  the middle case as the car passed close by, and a listening router in the same car got 18.
+  Fed the router's readings, the side fit commits on 28 of 100 bent passes and on no straight
+  one; fed the phone's, on 2 of 100. On the phone's map that drive, 18 alerts got no side, one
+  wrong lean and no labels. The three marks written before the drive: the phone-alone check of
+  the three-second lateness passed, both checks against the router failed (IDEAS.md, idea 54,
+  "Graded on that drive", and ideas 58 to 60). Next in line: replay the drive with the engine
+  fed the router's readings, then decide whether to build a live feed from a listener.
+- **Also seen on the way back that evening, not acted on:** for about 25 minutes the phone's
+  motion sensors reported at a quarter of their rate, the way they do with the screen off or
+  the app not in front, the phone was not on power, and in that time it got no fresh Wi-Fi scan
+  in most minutes (18 a minute before) and under a tenth of its usual Bluetooth hearings. The
+  recording does not log the screen, so the cause is inferred. No alert could have come from
+  Wi-Fi in that time.
+- **A lean must not be drawn from a near-even split.** The map brightens one side whenever the
+  fits favour it at all; at 51 to 49 that is noise. Not changed yet (a drawing change only).
 - **Nothing reached the owner's bar.** The closest candidate, timing the automatic replies of
   ordinary routers, failed its road test (2% of requests answered at speed; 50% was required).
 - **The owner then widened the goal:** as much true information about each signal source as the
