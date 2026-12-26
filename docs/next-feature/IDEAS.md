@@ -1675,6 +1675,16 @@ identical on all 580 recorded rows; on the router-fed map the range is longer on
 still coming up, shorter on none, and no other field moved. The share of the 1.3 s that is the 0.9 s lag might be recovered if the lag
 turns out to be in the position fixes and not in the router; that is not known.
 
+**To be made again from the first drive on the live feed (26 December 2026); fixed before it is made.** The table
+above was read off the afternoon's drive on the belief that a reading is 1.3 s old when it reaches the map. The
+first look at the live feed says otherwise: there the router's readings need no correction at all, so a reading
+is about half a second old, and the 0.9 s belonged to the laptop's tie of the two clocks (idea 61). So the table
+is made again from the recording itself: at each second only the readings already written by then count, and
+the truth is the place the whole pass gives, with the times as the feed stamps them. Made from the second of the
+evening's three recordings and judged on the other two and on the late-night drive. The same three marks. My
+guess: the bands move forward by about 0.9 s of driving and get no wider; the widened range holds the truth in
+about 84 of 100 seconds again; at 200 ft short of a source it still fails.
+
 ## Prior-art searches for the radar ideas (23 December 2026)
 
 Thirty-eight web searches. Two forums refused automated reading, so claims from them rest on
