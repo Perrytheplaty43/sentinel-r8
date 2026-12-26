@@ -1541,6 +1541,30 @@ fault; if both come out about 0.9 s larger, the laptop's tie was late and the li
 with its width after it, and the analysis scripts skipped such lines. The counts of idea 59 and the replay's feeds
 therefore lack the wide 5 GHz networks; the live feed reads them.
 
+### 62. Ahead of the car: how far before reaching a source can the map say where it is?
+
+**Status: marks written 25 December 2026 (late night), before anything was measured.**
+
+- **What:** The map's place for a source is good once the car has passed it. A live map needs it before: "200 ft
+  ahead", while there is still time to look. The phone alone cannot do this, with one reading per pass. A listener
+  in the car gets a dozen readings on the approach, and the level climbs as the car closes in.
+- **The method fixed beforehand.** A table read off one leg of the drive of 25 December and tried on the other. For
+  every second a source is in range: the strongest level of the last 2 s (in steps of 3 dB), and whether that is at
+  least 2 dB up, at least 2 dB down or neither against the 2 s before. For each such case the table holds where the
+  sources of the first leg truly were at that moment, along the road, ahead or behind: the middle, and the band that
+  holds 8 of 10. The truth is the place the whole pass gives afterwards, with the router's readings taken 0.9 s
+  earlier. The table is made on the way out and judged on the way back, and not changed after the first look.
+
+| Question | Pass mark | My guess beforehand |
+|---|---|---|
+| Is a source heard early enough at all? Sources passed closely (strongest level -70 or better, whole rise and fall heard, car at 10 mph or more) | 8 of 10 have been heard three times or more when the car is 200 ft short of them | 9 of 10 |
+| The place at 200 ft short of the source | Within 100 ft of the truth in 2 of 3 cases, and the table's band holds the truth in 75 of 100 | Within 100 ft in about half: fails narrowly. The band holds in 80 |
+| The place at 100 ft short | Within 60 ft in 2 of 3 cases | Passes |
+| False alarms: sources that are never passed closely (strongest level under -75, ten readings or more) | The table puts no more than 1 in 10 of them within 150 ft ahead of the car at any moment | About 15 in 100: fails |
+
+Written down, not marked: what the engine as it stands says at the same moments. My guess: at 200 ft short of the
+source it puts it about 150 ft too near, at the car or behind it, because it averages over the road already driven.
+
 ## Prior-art searches for the radar ideas (23 December 2026)
 
 Thirty-eight web searches. Two forums refused automated reading, so claims from them rest on
