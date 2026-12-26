@@ -1543,7 +1543,7 @@ therefore lack the wide 5 GHz networks; the live feed reads them.
 
 ### 62. Ahead of the car: how far before reaching a source can the map say where it is?
 
-**Status: marks written 25 December 2026 (late night), before anything was measured.**
+**Status: measured the same night. All four marks failed. The level cannot say how far ahead a source is.**
 
 - **What:** The map's place for a source is good once the car has passed it. A live map needs it before: "200 ft
   ahead", while there is still time to look. The phone alone cannot do this, with one reading per pass. A listener
@@ -1564,6 +1564,34 @@ therefore lack the wide 5 GHz networks; the live feed reads them.
 
 Written down, not marked: what the engine as it stands says at the same moments. My guess: at 200 ft short of the
 source it puts it about 150 ft too near, at the car or behind it, because it averages over the road already driven.
+
+**Graded (25 December 2026, late night).** The table was made of 4,685 passes of the way out and judged on 863
+sources passed closely on the way back. It was not changed after the first look.
+
+| Question | Result |
+|---|---|
+| Heard early enough? | **Failed.** At 200 ft short of the source, 50 of 100 had been heard three times or more (mark: 80). At 300 ft, 33; at 100 ft, 75. My guess of 9 in 10 was wrong |
+| The place at 200 ft short | **Failed.** Within 100 ft of the truth in 1 case of 863. In the middle case the table puts the source 295 ft too near, that is, at the car. Its band held the truth in 74 of 100 |
+| The place at 100 ft short | **Failed.** Within 60 ft in 7 cases of 863; 131 ft too near in the middle case |
+| False alarms | **Failed.** 92 of 100 sources that were never passed closely were at some moment put within 150 ft ahead |
+
+The engine as it stands, at the same moments: 255 ft too near at 200 ft short (my guess: 150), and its range held
+the truth in 6 of 100.
+
+**What the table itself says, and it is the finding.** Whatever the level and whether it is rising or steady, the
+middle of where the source truly is lies within about 40 ft of the car, and the band that holds 8 of 10 is 250 to
+500 ft wide. A source at -60 and rising: 3 ft behind in the middle case, between 122 ft behind and 91 ft ahead. The
+reason is the shape of a pass: a source is heard strongly only while it is nearly beside the car (a pass is about
+80 ft wide at 6 dB down), and at 200 ft short it is some 20 dB weaker, no stronger than a hundred others that will
+never come close. So the level of one receiver, however often it listens, tells "near me now", not "200 ft ahead".
+Only a falling level carries a direction: the source is then behind the car in about 9 cases of 10.
+
+**What this means for the map.** For a source met for the first time, a listener in the car gives the place as the
+car passes it, to about 20 ft, and not before. Before the pass the honest statement is "near, within about 250 ft,
+not yet passed", and the map should say that, not a place. Ways to see ahead that this does not rule out, none of
+them tried: a second listener at the other end of the car, since each end hears better on its own side; an
+antenna that hears forward; and, for sources that stand, remembering the place from an earlier pass, so that the
+next time it is drawn ahead from the position fix alone.
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 
