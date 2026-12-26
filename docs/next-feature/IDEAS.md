@@ -1780,6 +1780,52 @@ measure the map against a truth taken from the same pass. Against a truth it had
 the outside audit below.)* The engine now carries this table. A band that scales
 with the car's speed would be shorter in town; not done.
 
+### 64. Ahead or behind, from a receiver at each end of the car
+
+- **Where it comes from:** Idea 62 failed on one point: a single receiver cannot say how far ahead a source is, or
+  even whether it is ahead, because a level says "near" and not "where". Two leads pointed the same way: on the
+  afternoon drive of 25 December the phone heard sources ahead about 5 dB better than the router did, and the
+  outside audit found that advantage gone on the two night drives. Asked where the router sat, the owner
+  answered (26 December 2026): on the afternoon drive it lay on the shelf under the rear window, behind the back
+  seats of a small car; on the night drives it sat on the middle back seat of a larger car. So the afternoon
+  drive was, unplanned, the arrangement this idea needs: one receiver at the front (the phone) and one at the
+  very back, with the whole car and its passengers between the rear one and the road ahead.
+- **What it would give:** for a source that is not standing, the one thing a level cannot: whether it is ahead of
+  the car or behind it. A standing source gives that away by rising or falling. A vehicle that travels along does
+  not, and that is the case that matters most.
+- **Why it may be nothing:** the afternoon's clocks were tied by a laptop whose tie ran 0.9 s late (idea 61). A
+  receiver whose readings are placed late looks weaker than it was for a source being approached and stronger
+  for one being left behind, which is the same pattern. At 60 mph and 300 ft that is worth about 3 dB: as much
+  as the lead itself. The night drives, where the lead vanished, were also the drives with the clocks tied
+  rightly. So the test has to separate the car's body from the clock.
+
+**How it is tested, fixed before any of it is computed (26 December 2026).** The data lay on disk when this was
+written, and the average of about 5 dB is known from before; what is not known is whether it survives the clock
+correction, whether it is there at low speed, and whether it is of use for one source. On the way out of the
+afternoon drive: every network the router passed closely (strongest level -70 or better, heard through its rise
+and its fall, the car at 10 mph or more), its place taken from the router's own pass. The router's readings are
+taken 0.9 s earlier than the laptop's tie says and the phone's 3.0 s earlier than stamped. For every hearing by
+the phone while such a source is 100 to 500 ft ahead of the car or 100 to 500 ft behind it along the road: the
+phone's level minus the router's level of the same moment (the router's readings within three quarters of a
+second, as a phone would hear them).
+
+1. **Is it the car's body and not the clock?** The middle difference for sources ahead is at least 3 dB above
+   the middle difference for sources behind, and it is still at least 3 dB when only hearings at under 25 mph
+   are counted, where half a second of clock error is under 20 ft of road. Written down beside it: the same with
+   the router's readings not moved, and with the phone's taken 2.5 s and 3.5 s earlier.
+2. **Is it of use?** One cut on the difference, set on half of the sources, says "ahead" or "behind" rightly for
+   at least 70 of 100 hearings of the other half. Written down, not marked: the same for a source with five or
+   more hearings on one side, by their average.
+
+Written down, not marked: the same measure on the evening drive of that night (router on the middle back seat
+of the larger car, clocks tied by the phone); and the one moving source with a known course, the patrol car of
+the owner's note that came up from behind and overtook: whether its difference is lower before it passed than
+after.
+
+My guesses: about 3 dB over all, about 2 dB under 25 mph, so the first mark fails narrowly; 60 to 65 of 100 for
+single hearings, so the second fails; sources with five or more hearings, about 80 of 100; the evening drive
+under 1 dB; the overtaking car lower before than after, by 3 dB or more.
+
 ## An outside audit of the live-feed work (26 December 2026)
 
 After the first two drives on the live feed were graded, the owner had the whole of this work attacked by a
