@@ -110,7 +110,7 @@ object ListenerLink {
                 }
                 s.soTimeout = 5_000
                 val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8), 32 * 1024)
-                val hello = reader.readLine()
+                val hello = ListenerFeed.readLine(reader)
                 if (hello == null || !hello.startsWith("#hello,")) throw IllegalStateException("the far end is not the listening box")
                 feed.onLine(hello, SystemClock.elapsedRealtime())
                 DriveProbe.note("LSN", "live,boot=${feed.boot},late_ms=${DevPins.listenerLateMs}")
@@ -119,8 +119,9 @@ object ListenerLink {
                 var windowStart = SystemClock.elapsedRealtime()
                 shown.value = "ROUTER: live"
                 while (running) {
-                    val line = reader.readLine() ?: break
+                    val line = ListenerFeed.readLine(reader) ?: break
                     val now = SystemClock.elapsedRealtime()
+                    DevPins.onListenerAlive(now)
                     val h = feed.onLine(line, now)
                     if (h != null) {
                         count++

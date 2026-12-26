@@ -83,6 +83,14 @@ class SourcePlacer(private val config: Config = Config()) {
         val movedM: Double = 900.0,
         /** Heard without a break over this much road: it travels with the car. Same reasoning as [movedM]. */
         val withCarM: Double = 900.0,
+        /**
+         * The same for a source heard by a listening box in the car, which hears a standing source from much
+         * further off than a phone does: two miles. On the first two drives on the live feed (25 and 26 December
+         * 2026) the box heard a source without a break over more than 900 m of road 167 times, and at least 72 times it
+         * stood: the car met it again at the same place on the way back. Over more than two miles it was 19 times,
+         * and once it stood.
+         */
+        val withCarDenseM: Double = 3_219.0,
         /** The signal counts as falling when the latest hearing is this far below the strongest... */
         val fallingDb: Int = 6,
         /** ...and the strongest was at least this long ago. */
@@ -242,7 +250,7 @@ class SourcePlacer(private val config: Config = Config()) {
      * Returns the source's pin, or null when the car's position at that moment is not known.
      */
     @Synchronized
-    fun onLook(id: String, kind: Kind, rssi: Int, heardAtMs: Long): Pin? {
+    fun onLook(id: String, kind: Kind, rssi: Int, heardAtMs: Long, dense: Boolean = false): Pin? {
         val o = odoAt(heardAtMs) ?: return null
         val s = sources.getOrPut(id) { Source(kind) }
         var c = s.live
@@ -266,7 +274,7 @@ class SourcePlacer(private val config: Config = Config()) {
         c.lowOdo = min(c.lowOdo, o)
         c.highOdo = max(c.highOdo, o)
         if (rssi >= c.strongest) { c.strongest = rssi; c.strongestAtMs = heardAtMs }
-        if (!c.withCar && c.highOdo - c.lowOdo >= config.withCarM) {
+        if (!c.withCar && c.highOdo - c.lowOdo >= (if (dense) config.withCarDenseM else config.withCarM)) {
             c.withCar = true
             c.bins.clear()
             s.mover = true

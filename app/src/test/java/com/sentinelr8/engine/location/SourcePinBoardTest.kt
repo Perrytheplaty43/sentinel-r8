@@ -411,7 +411,66 @@ class SourcePinBoardTest {
             for (i in 0 until 20) board.onListenerWifi(address(s * 20 + i), "", -75, t + 900L, t + 900L)
             board.onBluetooth(address(s), -70, t)
         }
-        assertTrue(board.snapshot(t, emptyList()).placedNearby >= 0)
+        val snap = board.snapshot(t, emptyList())
+        assertTrue("the boxes just heard are on the map, was ${snap.placedNearby}", snap.placedNearby >= 20)
+        assertTrue("never more dots than the map has room for, was ${snap.dots.size}", snap.dots.size in 1..SourcePinBoard.Config().maxDots)
+        assertTrue("every dot within the map's stretch of road", snap.dots.all { it.alongM >= -152.4f && it.alongM <= 91.44f })
+        // Far more boxes were heard than the map shows: the ones left behind are not counted as nearby.
+        assertTrue("was ${snap.placedNearby}", snap.placedNearby < 1_000)
+    }
+
+    @Test
+    fun theMapSaysSoWhenTheCarsOwnPositionIsRoughOrMissing() {
+        val board = SourcePinBoard()
+        assertEquals("before the first fix there is nothing to say", "", board.snapshot(0L, emptyList()).fixNote)
+        val p = SourcePlacer.moved(40.0, -100.0, 90.0, 0.0)
+        board.onFix(1_000L, p[0], p[1], 20.0, 90.0, 4.0)
+        assertEquals("a good fix", "", board.snapshot(1_500L, emptyList()).fixNote)
+        board.onFix(2_000L, p[0], p[1], 20.0, 90.0, 86.0)
+        val rough = board.snapshot(2_500L, emptyList()).fixNote
+        assertTrue(rough, rough.startsWith("POSITION ROUGH") && rough.contains("280 ft"))
+        board.onFix(3_000L, p[0], p[1], 20.0, 90.0, 5.0)
+        assertEquals("good again", "", board.snapshot(3_500L, emptyList()).fixNote)
+        val none = board.snapshot(3_000L + 205_000L, emptyList()).fixNote
+        assertTrue(none, none.startsWith("NO POSITION for 205 s"))
+    }
+
+    @Test
+    fun aPassHeardOnlyByThePhoneAfterOneHeardByTheListeningBoxKeepsTheEnginesOwnRange() {
+        val both = SourcePinBoard()
+        val phoneOnly = SourcePinBoard()
+        val source = "00:11:22:33:44:80"
+        val alert = listOf(SourcePinBoard.Alert(source, true, "Patrol router"))
+        var t = 0L
+        var at = 0.0
+        fun fix() {
+            val p = SourcePlacer.moved(40.0, -100.0, 90.0, at)
+            both.onFix(t, p[0], p[1], 13.0, 90.0, 3.0); phoneOnly.onFix(t, p[0], p[1], 13.0, 90.0, 3.0)
+        }
+        // First pass, source at 400 m: the listening box hears it on one board, the phone on the other.
+        while (at < 700.0) {
+            t += 500L; at += 6.5
+            if (t % 1000L == 0L) fix()
+            val level = (-45.0 - abs(400.0 - at) / 5.0).toInt()
+            if (level >= -88) {
+                both.onListenerWifi(source, "", level, t, t)
+                phoneOnly.onWifi(source, "", level, t, t, false, 0L)
+            }
+        }
+        // Two silent minutes and a mile and a half later the cable is out: the phone alone hears it coming up again.
+        while (at < 2_900.0) {
+            t += 500L; at += 6.5
+            if (t % 1000L == 0L) fix()
+            val level = (-45.0 - abs(3_100.0 - at) / 5.0).toInt()
+            if (level >= -88) {
+                both.onWifi(source, "", level, t, t, false, 0L)
+                phoneOnly.onWifi(source, "", level, t, t, false, 0L)
+            }
+        }
+        val a = both.snapshot(t, alert).rows.first()
+        val b = phoneOnly.snapshot(t, alert).rows.first()
+        assertEquals("the wide range of a listening box is not carried over to a pass it did not hear", b.lowM, a.lowM)
+        assertEquals(b.highM, a.highM)
     }
 
     @Test

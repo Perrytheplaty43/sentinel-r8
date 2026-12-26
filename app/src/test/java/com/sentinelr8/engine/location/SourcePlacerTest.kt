@@ -246,6 +246,25 @@ class SourcePlacerTest {
     }
 
     @Test
+    fun aListeningBoxHearsAStandingSourceOverMoreThanAThousandMetresAndItKeepsItsPlace() {
+        // The same hearings, once from a phone and once from a listening box, which hears a standing source for a mile or more.
+        fun movementAfter(metres: Int, dense: Boolean): Movement {
+            val placer = SourcePlacer()
+            var last: SourcePlacer.Pin? = null
+            for (s in 0..metres / 20) {
+                val p = SourcePlacer.moved(40.0, -100.0, 90.0, 20.0 * s)
+                placer.onFix(s * 1000L, p[0], p[1], 20.0)
+                if (s > 0) last = placer.onLook("r", Kind.WIFI, -80, s * 1000L, dense)
+            }
+            return last!!.movement
+        }
+        assertEquals("a phone: 1,400 m without a break travels with the car", Movement.WITH_CAR, movementAfter(1_400, dense = false))
+        assertEquals("a listening box: 1,400 m is an ordinary standing source", Movement.FIRST_PASS, movementAfter(1_400, dense = true))
+        assertEquals("and so are 3,000 m", Movement.FIRST_PASS, movementAfter(3_000, dense = true))
+        assertEquals("beyond two miles it travels with the car", Movement.WITH_CAR, movementAfter(3_400, dense = true))
+    }
+
+    @Test
     fun afterATurnThePinIsOnTheRightSideOfTheCar() {
         val d = Drive()
         d.source("a", alongM = 400.0, kind = Kind.WIFI)

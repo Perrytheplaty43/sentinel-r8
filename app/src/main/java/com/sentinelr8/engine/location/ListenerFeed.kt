@@ -104,4 +104,26 @@ class ListenerFeed(private val config: Config = Config()) {
         recent.addLast(arrivedMs - boxSeconds * 1000.0)
         while (recent.size > config.ties) recent.removeFirst()
     }
+
+    companion object {
+        /** No line of the feed is nearly this long; see [readLine]. */
+        const val MAX_LINE = 600
+
+        /**
+         * One line of the feed, and never more than [max] characters of it. Whatever answers on the feed's port is
+         * not trusted to end its lines: a line longer than that is an error, so that the connection is closed and
+         * made afresh instead of the phone's memory filling up. Null at the end of the stream.
+         */
+        fun readLine(reader: java.io.Reader, max: Int = MAX_LINE): String? {
+            val sb = StringBuilder(96)
+            while (true) {
+                val c = reader.read()
+                if (c < 0) return if (sb.isEmpty()) null else sb.toString()
+                if (c == '\n'.code) return sb.toString()
+                if (c == '\r'.code) continue
+                if (sb.length >= max) throw java.io.IOException("a line without an end")
+                sb.append(c.toChar())
+            }
+        }
+    }
 }

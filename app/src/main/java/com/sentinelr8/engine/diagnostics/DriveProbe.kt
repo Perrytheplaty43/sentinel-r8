@@ -316,18 +316,25 @@ object DriveProbe {
         // ---- Bluetooth: a tap on the app's own scan, every broadcast with its full payload ----
         fun ble(r: android.bluetooth.le.ScanResult) {
             if (!running) return
-            DevPins.onBle(r.device.address, r.rssi, r.timestampNanos / 1_000_000L)
-            val rec = r.scanRecord
-            val raw = rec?.bytes
-            var n = raw?.size ?: 0
-            while (n > 0 && raw!![n - 1].toInt() == 0) n--
-            val name = (rec?.deviceName ?: "").replace(',', ';').replace('\n', ' ')
-            line(
-                "BLE",
-                "${r.device.address},${r.rssi},${r.txPower},${r.primaryPhy},${if (r.isConnectable) 1 else 0}," +
-                    "${r.periodicAdvertisingInterval},$name,${if (raw != null && n > 0) hex(raw.copyOf(n)) else ""}",
-                r.timestampNanos / 1_000_000L
-            )
+            // The app's scan hands its results over on the main thread, the one that draws the screen. The map and
+            // the file each have a lock that other work can hold for a moment, so the tap does its own work on the
+            // recorder's thread and the screen never waits for it. Each line carries the time the radio stamped.
+            handler.post {
+                safe("ble") {
+                    DevPins.onBle(r.device.address, r.rssi, r.timestampNanos / 1_000_000L)
+                    val rec = r.scanRecord
+                    val raw = rec?.bytes
+                    var n = raw?.size ?: 0
+                    while (n > 0 && raw!![n - 1].toInt() == 0) n--
+                    val name = (rec?.deviceName ?: "").replace(',', ';').replace('\n', ' ')
+                    line(
+                        "BLE",
+                        "${r.device.address},${r.rssi},${r.txPower},${r.primaryPhy},${if (r.isConnectable) 1 else 0}," +
+                            "${r.periodicAdvertisingInterval},$name,${if (raw != null && n > 0) hex(raw.copyOf(n)) else ""}",
+                        r.timestampNanos / 1_000_000L
+                    )
+                }
+            }
         }
 
         // ---- Sky view: every satellite's direction and signal strength, once a second ----

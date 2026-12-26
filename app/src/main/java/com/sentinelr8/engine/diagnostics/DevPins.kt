@@ -5,12 +5,14 @@ import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.util.Log
 import com.sentinelr8.BuildConfig
+import com.sentinelr8.Edition
 import com.sentinelr8.domain.model.DetectedThreat
 import com.sentinelr8.domain.model.RawSignalObservation
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
 import com.sentinelr8.domain.signatures.SignatureMatcher
+import com.sentinelr8.engine.location.ListenerAlerts
 import com.sentinelr8.engine.location.ListenerFeed
 import com.sentinelr8.engine.location.SourcePinBoard
 import com.sentinelr8.engine.location.SourcePlacer
@@ -32,7 +34,12 @@ import java.util.Locale
 object DevPins {
     private const val TAG = "DevPins"
 
-    val enabled: Boolean get() = BuildConfig.DRIVE_PROBE
+    /**
+     * Only in the owner's own edition. The map gives a patrol source a place at any speed, which the edition for
+     * the store must not do ([com.sentinelr8.engine.intelligence.PatrolCarPrivacy]); before the map moves there it
+     * has to go through that guard.
+     */
+    val enabled: Boolean get() = BuildConfig.DRIVE_PROBE && Edition.SHOWS_PATROL_CAR_DETAILS
 
     private val board = SourcePinBoard()
     private val shown = MutableStateFlow(SourcePinBoard.Snapshot())
@@ -65,8 +72,12 @@ object DevPins {
         }
     }
 
+    @Volatile private var lastSpeedMps = 0.0
+
     fun onFix(tMs: Long, lat: Double, lon: Double, speedMps: Double, bearingDeg: Double?, accuracyM: Double) {
-        if (enabled) board.onFix(tMs, lat, lon, speedMps, bearingDeg, accuracyM)
+        if (!enabled) return
+        lastSpeedMps = speedMps
+        board.onFix(tMs, lat, lon, speedMps, bearingDeg, accuracyM)
     }
 
     fun onWifi(address: String, name: String, rssi: Int, heardAtMs: Long, open: Boolean = false) {
@@ -84,14 +95,24 @@ object DevPins {
     private const val LISTENER_FRESH_MS = 5_000L
     private const val LISTENER_ALERT_HOLD_MS = 20_000L
     @Volatile private var listenerLastMs = 0L
-    private class Up(val address: String, val label: String, var lastMs: Long, var rssi: Int)
+    private class Up(val address: String, val label: String, val patrol: Boolean, var lastMs: Long, var rssi: Int)
     private val listenerUp = LinkedHashMap<String, Up>()
     private val openKnown = HashSet<String>()
-    private val ruleOf = object : LinkedHashMap<String, String>(512, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 6_000
+    private val noMatch = ListenerAlerts.Shown("", false)
+    private val ruleOf = object : LinkedHashMap<String, ListenerAlerts.Shown>(512, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ListenerAlerts.Shown>?): Boolean = size > 6_000
     }
 
     private fun listenerLive() = SystemClock.elapsedRealtime() - listenerLastMs <= LISTENER_FRESH_MS
+
+    /**
+     * The listening box is there: called for every line it sends, its time signals included. On an empty road it
+     * hears nothing for many seconds while the cable is as good as ever, and the map must not fall back to the
+     * phone's own, three seconds late, hearings in the middle of a pass because of that.
+     */
+    fun onListenerAlive(nowMs: Long) {
+        if (enabled) listenerLastMs = nowMs
+    }
 
     /** How much earlier the map places a listening box's readings; written into the recording so a drive can be graded as it ran. */
     val listenerLateMs: Long get() = SourcePinBoard.Config().listenerStampLateMs
@@ -106,23 +127,23 @@ object DevPins {
         listenerLastMs = arrivedMs
         val open = synchronized(openKnown) { h.address in openKnown }
         board.onListenerWifi(h.address, h.name, h.rssi, h.heardAtMs, arrivedMs, open)
-        val label = synchronized(ruleOf) {
+        val match = synchronized(ruleOf) {
             ruleOf.getOrPut(h.address + "|" + h.name) {
                 try {
                     val seen = RawSignalObservation(macOrId = h.address, nameOrSsid = h.name.ifEmpty { null }, rssi = h.rawRssi, source = SignalSource.WIFI)
-                    SignatureMatcher.matchDetailed(seen, DefaultSignatureCatalog.defaultRules)?.let { label(it.rule.category) } ?: ""
+                    SignatureMatcher.matchDetailed(seen, DefaultSignatureCatalog.defaultRules)?.let { ListenerAlerts.of(it) } ?: noMatch
                 } catch (_: Throwable) {
-                    ""
+                    noMatch
                 }
             }
         }
-        if (label.isEmpty()) return
+        if (match.label.isEmpty()) return
         synchronized(listenerUp) {
             val key = SourcePlacer.boxKey(h.address)
             val u = listenerUp[key]
             if (u == null) {
-                listenerUp[key] = Up(h.address, label, arrivedMs, h.rssi)
-                DriveProbe.note("LAL", "$key,${clean(label)},${h.rawRssi}")
+                listenerUp[key] = Up(h.address, match.label, match.patrol, arrivedMs, h.rssi)
+                DriveProbe.note("LAL", "$key,${clean(match.label)},${h.rawRssi}")
             } else {
                 u.lastMs = arrivedMs
                 u.rssi = h.rssi
@@ -149,7 +170,8 @@ object DevPins {
         synchronized(listenerUp) {
             listenerUp.values.removeAll { now - it.lastMs > LISTENER_ALERT_HOLD_MS }
             val have = list.filter { it.wifi }.map { SourcePlacer.boxKey(it.address) }.toHashSet()
-            for (u in listenerUp.values.sortedByDescending { it.rssi }) {
+            // The map has room for few rows: those about patrol first, then the strongest.
+            for (u in listenerUp.values.sortedWith(compareByDescending<Up> { it.patrol }.thenByDescending { it.rssi })) {
                 if (SourcePlacer.boxKey(u.address) !in have) all += SourcePinBoard.Alert(u.address, true, u.label + " (router)")
             }
         }
@@ -184,6 +206,8 @@ object DevPins {
      * Nothing made up reaches the engine or the recording, which go on as before underneath.
      */
     fun sample(on: Boolean) {
+        // Only at a standstill: a made-up map must never come up under a driver's eyes because the title was touched.
+        if (on && lastSpeedMps > 1.5) return
         sampleOn = on
         shown.value = if (!on) SourcePinBoard.Snapshot() else SourcePinBoard.Snapshot(
             placedNearby = 8, withYou = 1, sample = true,
@@ -224,6 +248,20 @@ object DevPins {
     }
 
     private fun clean(s: String) = s.replace(',', ';').replace('\n', ' ')
+
+    @Volatile private var drawFaultAtMs = 0L
+
+    /**
+     * The map could not be drawn. It is left out for that frame and the fault goes into the recording, at most
+     * once in half a minute; the app and its alerts go on.
+     */
+    fun drawFault(e: Exception) {
+        val now = SystemClock.elapsedRealtime()
+        if (drawFaultAtMs != 0L && now - drawFaultAtMs < 30_000L) return
+        drawFaultAtMs = now
+        Log.w(TAG, "the map could not be drawn", e)
+        try { DriveProbe.note("FAULT", "map,${e.javaClass.simpleName},${clean(e.message ?: "").take(120)}") } catch (_: Throwable) { }
+    }
 
     private fun say(text: String) {
         val v = voice ?: return

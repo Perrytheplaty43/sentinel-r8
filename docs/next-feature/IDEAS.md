@@ -206,7 +206,7 @@ Android logged 5 to 18 such changes a minute with the link idle and none after s
 
 ### What the three-loop drive has to show
 
-Written on 23 December 2026 at 19:15, before the drive's recording was read. The owner drives the
+Written on the evening of 23 December 2026, before the drive's recording was read. The owner drives the
 same loop three times: audio streaming to the car; audio paused with the car still connected;
 the car's Bluetooth disconnected. Only stretches at 10 mph or more are compared.
 
@@ -296,7 +296,7 @@ waited 20 seconds of standing before ending a lap, so the driver ended each lap 
 
 ### What placing a source along the road has to show
 
-Written on 24 December 2026 at 16:30, after counting the looks in that day's recording and before
+Written on the afternoon of 24 December 2026, after counting the looks in that day's recording and before
 any place was worked out from it. The owner's goal is to put each alert source on a map relative
 to the car. That takes three things for each source: where along the road it is, how far off the
 road and on which side, and whether and how it moves. The three laps of one loop give a check on
@@ -547,7 +547,7 @@ the fixes; what was built is under "What was built for the two faults" below.
 ### What was built for the two faults (23 December 2026, late evening)
 
 The owner's words: "implement all fixes for both". Built on `next-feature`, with unit tests.
-Installed on the phone at 21:34 that evening with the owner's yes (settings kept, 59 stored keys
+Installed on the phone that evening with the owner's yes (settings kept, 59 stored keys
 unchanged). Not yet tried on a road.
 
 1. **Planes make no sound unless switched on.** New stored setting `aircraft_sound_enabled`, off
@@ -624,7 +624,7 @@ both editions (691 and 695 tests, none failed).
 ### 9. Echo ranging: true distance by timing radio replies
 - **What:** The phone sends a short frame to a router it has just heard and times the automatic acknowledgement. That gives real distance several times a second, and from it closing speed, time to pass, and parked or moving.
 - **From:** Aircraft distance-measuring equipment. The app already uses this in a small way for closing speed.
-- **Fate:** Killed by its road test (see "What the road test showed"). It passed standing still at home on the Pixel 10a and failed from a moving car: 2% of requests answered where 50% was required.
+- **Fate:** Killed by its road test (see "What the road test showed"). It passed standing still at home on the owner's phone and failed from a moving car: 2% of requests answered where 50% was required.
 - **Bring back:** A way to ask a router within a fraction of a second of first hearing it, which Android's scan timing does not allow; or use at a standstill only, where 31% of requests were answered and the closing-speed reading was still too noisy (35% of stretches within 3 mph, 90% required).
 - **Measured standing still:** ordinary routers that support nothing special answer; about 3 readings a second on one router with 2 m between readings (1.6 a second while scanning runs flat out); no answer from routers heard weaker than about -84 dBm; the raw reading carries a fixed reply delay of 2,800 to 3,300 m that is the same to within about 7 m for routers of one maker and band. Following two routers at once more than halved the rate per router, so the design follows one.
 - **What it would give the driver:** (a) parked, oncoming or travelling the same way, and the other vehicle's speed, from how fast the distance changes compared with the car's own speed. This needs only differences between readings, so the reply delay drops out. (b) True distance and seconds to reach it, which needs the reply delay of that router model, learned from ordinary routers of the same maker passed earlier.
@@ -1590,7 +1590,9 @@ what the phone missed, though for the 23 minutes without the app there are no po
 
 Written down, not marked. The app's rules found 122 alert sources in the router's hearings on the evening drive,
 where the phone alerted on 16 (late: 63 against 3). My guess was one and a half to three times as many; it is
-about eight times. Most are far off: the strongest level of such a source is -85 in the middle case, 17 of the 122
+about eight times. *(Corrected the same day by the outside audit below: most of these are fleet, fire and
+ambulance routers that the app shows and never speaks; counted as the app itself would alert, it is three times.)*
+Most are far off: the strongest level of such a source is -85 in the middle case, 17 of the 122
 came close (-70 or better), and the phone itself never heard 110 of them. The label "with you" stood on 204
 seconds of rows (late: 102) under the first build's rule; replayed under the rule of idea 59, on none. A side of
 the road was named surely on none of the 2,543 router rows.
@@ -1608,7 +1610,8 @@ speed, which is not a time error; its cause is not known.
 **What this says about the place along the road.** Seen from the two directions, a network's two places lie 76 ft
 apart in the middle case on roads driven mostly at 60 mph and more, and 34 ft apart on the town part of the
 evening (231 networks). So a place is good to about 35 ft either way on fast road and about 17 ft in town, with
-nothing fitted on the data it is judged on. The "20 ft" of idea 59 was town speed and a fitted correction.
+nothing fitted on the data it is judged on. *(Too kind, as the outside audit below showed: halving the distance
+is right only if all of it were lean. About 45 ft in the middle case, 30 ft under 45 mph and 60 ft over.)* The "20 ft" of idea 59 was town speed and a fitted correction.
 
 **The app stopped five times, on this build and the one before it.** Each time the road map had been given no
 room to draw in and its drawing code could not cope: it tried to keep a point inside an area of no size. Most
@@ -1772,8 +1775,138 @@ for another reason than I gave: the strongest reading of the last two seconds is
 these drives were fast. A weak level reaches much further ahead than on the afternoon's drive, because on fast
 road a source is first heard from further off. That is also why 200 ft short now passes. After a close pass the
 map knows the level has fallen 4.1 s later in the middle case, and the place it then gives is 8 ft from the
-truth in the middle case and within 60 ft in 93 of 100. The engine now carries this table. A band that scales
+truth in the middle case and within 60 ft in 93 of 100. *(These two figures, and the 82 and 94 of 100 above,
+measure the map against a truth taken from the same pass. Against a truth it had no part in they are lower: see
+the outside audit below.)* The engine now carries this table. A band that scales
 with the car's speed would be shorter in town; not done.
+
+## An outside audit of the live-feed work (26 December 2026)
+
+After the first two drives on the live feed were graded, the owner had the whole of this work attacked by a
+second AI system from another maker, told to act as a hostile reviewer: the code, this record, the numbers and
+the recordings, with a free hand to propose improvements. Its report has 20 findings and 17 ideas. It is another
+machine's work, so nothing in it was acted on before it was checked here. Most of it held. Its most alarming
+finding rested on code that does not exist. What follows is what held, what did not, and what was changed.
+
+### What held, with the check made here
+
+1. **Most of the router's "patrol" alerts were not about patrol.** The app's rules also match a router of a
+   common make whose network name is a fleet's, a fire engine's or an ambulance's, but only to show it: the app
+   never speaks such a match. The map worded every match by its category, so all of them read "Patrol router".
+   Counted here by running every router hearing of both drives through the app's own rules: 73 of the 122 boxes
+   matched on the evening drive and 45 of the 63 on the late one are of the show-only kind. So "about eight times
+   as many alert sources as the phone" was wrong as a statement about patrol: counted as the app would alert it
+   is 49 against 16, three times. *Changed:* a row now says what the rule says ("Fleet router, not patrol",
+   "Fire or EMS router, not patrol"), and rows about patrol come first (`ListenerAlerts`).
+2. **A place was called better than it is.** "Good to about 35 ft on fast road and 17 ft in town" halved the
+   distance between the places the two directions of travel give one source. Halving is right only if all of
+   that distance were a lean; the part that is chance must be divided by 1.4. Made again here from the 589
+   sources passed closely that were also passed in the opposite direction: the two places lie 66 ft apart in the
+   middle case (91 ft over 45 mph, 56 ft under), of which a backward lean is 11 ft per pass on the evening drive
+   and 27 ft on the late one. That makes one pass's place wrong by about 45 ft in the middle case: about 30 ft
+   under 45 mph, about 60 ft over. Against the point half way between the two directions the place is within
+   60 ft in 72 of 100. All of this is along the road, after the pass; nothing here measures the side.
+3. **The approach range was graded against itself.** The range that is shown while a source is still coming up
+   (idea 63) was judged against the place the same pass gives in the end. For the same 589 sources, at 200 ft
+   short the range held that place in 70 of 100; the place the opposite pass gives, which the range had no part
+   in, in 58 of 100; the point half way, in 68 of 100. At 100 ft short: 90, 78 and 87. So the mark of 70 at
+   200 ft is not safely met, and "82 of 100" was too high. The range is still far better than none (11 of 100
+   without it), and it holds roughly two times in three at 200 ft and six times in seven at 100 ft.
+4. **The late drive was not a blind test, and its last twenty minutes had no good positions.** Its grades were
+   computed before the rule it was to be judged by was committed. And in its last recording the phone's own
+   position was good to 281 ft in the middle case, 98 of 100 fixes worse than 164 ft, with three and a half
+   minutes at motorway speed without any fix: the sky's signal was 10 to 15 dB down, as if the phone had not been
+   back at the windscreen after the app was restarted by hand. The map drew places through all of it and said
+   nothing. *Changed:* the map now says "POSITION ROUGH" with the figure, or "NO POSITION", above the road
+   (`roughFixM`). The late drive's worse figures in the tables above are partly this.
+5. **Why the fifth stop of the app lasted 23 minutes.** The first four came after long runs, and the system
+   started the app again within seconds. The fifth came 24 seconds after the fourth; an app that stops twice in
+   a row is not started again until its owner opens it. *Changed:* besides drawing nothing without room, the
+   map's drawing now runs inside a guard, so a fault in it costs one frame and a line in the recording, never the
+   app.
+6. **"Live" meant "a reading in the last five seconds".** On empty road the router hears nothing for longer
+   than that while the cable is as good as ever, and each time the map fell back on the phone's own hearings,
+   which are three seconds late, in the middle of a pass. *Changed:* every line the router sends counts, its
+   time signals too. One gap of 18 s on the evening drive, at 5 mph shortly before the hub was unplugged, was a
+   real drop of the link and not empty road, as the table above has it.
+7. **"Travels with you" is not reliable either way.** The older rule, heard without a break over 900 m, was
+   written for a phone. The router heard a source without a break over more than 900 m 167 times on the two
+   drives, and at least 72 of those stood: the car met them again at the same place on the way back. Such a
+   source lost its place and its dot. None of the rows shown as alerts was hit, by luck. *Changed:* for the
+   router's hearings the rule needs two miles (`withCarDenseM`); beyond that, 19 passes, one of which stood.
+   The newer rule, a mile of steady level, the audit found to miss 10 of 11 vehicles that truly rode along for
+   a mile or more, and to name four standing sources at the edge of hearing among its eight labels on the late
+   drive. Not checked again here and not changed: the row carries a question mark, and the label should be
+   treated as a guess until it is replaced (see the ideas below).
+8. **The router's own storage.** Left listening on the desk for eight hours, its built-in storage filled, the
+   script that saves the log stopped, and with it the trimming of the copy in memory, which would have filled in
+   a few more hours. *Changed on the router:* saving stops when storage is nearly full but trimming goes on, and
+   room for a new power-up is made by deleting the oldest power-up's logs by number, since the router has no
+   clock and file dates say nothing.
+9. **Smaller faults, all changed.** The recorder handled every Bluetooth broadcast on the thread that draws the
+   screen, behind two locks; it now does that work on its own thread. A line from the feed could be of any
+   length; it is cut off at 600 characters and the connection made afresh (`ListenerFeed.readLine`). A source
+   once heard by the router kept the router's wide range on later passes heard by the phone alone. The made-up
+   sample map could be switched on by a long press at any speed; now only at a standstill. One test asserted
+   something that is always true. The developer's map exists only in the owner's own edition now: the edition
+   for the store withholds a patrol source's distance below 10 mph, and the map must go through that guard
+   before it moves there.
+10. **A gap in the earlier analysis, wider than the one already noted.** The script that reads the router's own
+    log skipped every reading whose channel is written with a letter (a 40 MHz network), 6 to 7 of 100 readings,
+    besides the wide 5 GHz ones. The app's own reader never skipped either. The counts of idea 59 and the check
+    of the link against the router's log were made with that script. Fixed in the script; the earlier counts
+    were not made again.
+11. **On how the marks were set.** Several marks in this record were written when the recording they are judged
+    on already lay on disk. "Written before" here has always meant before the result was computed, never before
+    the data existed. A reader should weigh those marks accordingly; the audit is right that this is weaker.
+
+Not checked here and taken as the audit's word: that the phone's advantage of about 5 dB towards the front over
+the router (ideas 59 and 62) was there on the afternoon drive and gone on the two night drives, which points to
+where the router sat in the car. That would also explain the backward lean: a router that hears better towards
+the front puts a source behind where it is. The owner is asked where the router sat.
+
+### What did not hold
+
+- **"The map silently threw away 98 of 100 positions in the last recording through a gate at 164 ft."** There is
+  no such gate in the code. The fault was the opposite one (4 above): the map used every rough position without
+  a word.
+- **"Trim the channels the router cannot use from its scan list."** The list already holds none.
+- **"The router's own networks may send for eight seconds at every start-up."** Both radios are switched off in
+  the router's stored settings and stay off until the listening script puts them into listen-only mode; checked
+  on the router.
+- **The cause it gave for the poor reception**, the power supply in the car: the same power state was present
+  earlier that night with normal reception.
+
+### A test made on the way, with its rule written first
+
+If the backward lean were a fixed length it could simply be taken out. Rule, written before the split was read:
+take the lean from the evening drive, move every place of the late drive forward by it, and adopt it only if the
+late drive's lean then comes within 15 ft of nothing and its two directions come closer together. My guess: a
+lean of about 23 ft, and it passes. **Failed.** The evening's lean is 11 ft and the late drive's 27 ft; with 11 ft
+taken out the late drive still leans 16 ft per pass. The lean is real and not one number, so nothing was put
+into the engine for it.
+
+### The audit's ideas, as they stand
+
+Recorded as proposed; none is built. In each case the question is what it would add to knowing where a source is.
+
+| Idea | Adds | Judgement here |
+|---|---|---|
+| A second receiver at the other end of the car, or the router moved to the back on a longer cable | Ahead or behind, before the pass | **The strongest lead.** It is the one thing the approach cannot be given by one receiver (idea 62 failed on exactly this), and the afternoon's 5 dB says the car's body does the work. Needs the owner to say where the router sat, then one ordinary drive |
+| Standing, coming towards you, or riding along: one rule from how fast the level rises and falls against the car's speed | Replaces both "with you" rules; says which sources are worth a place | Worth building next; can be made and judged on the recordings in hand |
+| Weigh the hearings near the top of a pass more, and take the place from a fitted curve | Takes out part of the lean and of the chance error | Worth trying on the recordings in hand; the failed test above says a plain shift is not it |
+| A range that shortens with the car's speed | A shorter, truer range in town | Small; noted under idea 63 already |
+| After a drop of the link, the router sends what was missed | No holes in a pass | Small and safe |
+| Side of the road from the two directions of travel (idea 56) | Left or right, for sources passed twice | The audit found it works on straight road; only for the way back |
+| Read how long a source has been switched on, and how many devices are joined to it, from its broadcasts | What kind of thing it is: a vehicle started minutes ago against a building's router | New information of the kind the owner asked for. Needs a capture program on the router that it does not have |
+| One tool in the app's own language for all grading | No more differences between the scripts and the engine | Would have prevented four of the faults above |
+| One display to glance at | Safe use | Belongs to the screen redesign |
+| Power into the hub, so the phone charges while linked | Longer drives | The owner's choice of hardware |
+| A faster listening loop | More hearings per pass | The loop is already near what the radio allows; small |
+| A five-minute loop with a second phone as a known source | Ground truth | Only if nothing else decides a question |
+| Road shape from a public map; height from the air-pressure sensor | Which road a source is on; which level | Larger; the app has a road lookup to build on |
+| More small receivers; antennas set apart | Direction directly | Hardware |
+| Direction from the phase of the signal; shadows cast by vehicles; listening to raw radio energy | Direction, presence | Not possible with this router's radio as it is driven; recorded as wild |
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 

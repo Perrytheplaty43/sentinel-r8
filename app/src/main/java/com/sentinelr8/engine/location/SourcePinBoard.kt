@@ -111,7 +111,14 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
          * starts with an empty road. The places of earlier passes are for telling "same place"
          * from "elsewhere" within one outing, never a record of where a source was on other days.
          */
-        val forgetAfterMs: Long = 30 * 60_000L
+        val forgetAfterMs: Long = 30 * 60_000L,
+        /**
+         * A position fix the phone itself calls worse than this (164 ft) is still used, since a rough place beats
+         * none, but the map says so. On the last recording of 26 December 2026 the fixes were good to 281 ft in
+         * the middle case for twenty minutes, and for three and a half of them there was none at all, while the
+         * map drew its places as if nothing were wrong.
+         */
+        val roughFixM: Double = 50.0
     )
 
     /** A source the app is showing as an alert right now. */
@@ -166,7 +173,9 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         val canMark: Boolean = false,
         val marking: Boolean = false,
         /** True while the panel shows made-up sources, asked for by a long press on its title, to check the symbols. */
-        val sample: Boolean = false
+        val sample: Boolean = false,
+        /** Says so when the car's own position is rough or missing, since every place on the map hangs on it; otherwise empty. */
+        val fixNote: String = ""
     )
 
     /** A transmitter whose true place the driver marked. */
@@ -213,6 +222,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     private var speed = 0.0
     private var heading: Double? = null
     private var lastFixMs = 0L
+    private var fixAccuracyM = 0.0
     private var passesSaid = 0
     private var wasOver = false
     private var lastMovingMs = 0L
@@ -245,6 +255,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         this.lon = lon
         speed = speedMps
         lastFixMs = tMs
+        fixAccuracyM = accuracyM
         if (bearingDeg != null && speedMps >= 2.0) heading = bearingDeg
         trail.addLast(Fix(tMs, lat, lon, heading, odoM))
         while (tMs - trail.first().atMs > 180_000L) trail.removeFirst()
@@ -272,7 +283,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     ) {
         val key = SourcePlacer.boxKey(address)
         val atMs = heardAtMs - stampLateMs
-        placer.onLook(key, SourcePlacer.Kind.WIFI, rssi, atMs)
+        placer.onLook(key, SourcePlacer.Kind.WIFI, rssi, atMs, dense)
         hear(key, rssi, atMs, dense)
         if (open || passengerName(name)) publicSeen[key] = arrivedAtMs
         val looks = heard.getOrPut(key) { ArrayDeque() }
@@ -304,6 +315,8 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             p.steadyM = 0.0
             p.steadyTop = -200
             p.top = -200
+            // A new pass is judged by who hears it now, not by who heard the one before.
+            p.dense = dense
         }
         if (rssi > p.top) p.top = rssi
         val h = Heard(f.lat, f.lon, f.heading, f.odoM, rssi, atMs)
@@ -464,8 +477,17 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         }
         return Snapshot(
             placedNearby = nearby, withYou = withYou, rows = rows, unplaced = unplaced, dots = dots, test = test, message = message,
-            canMark = pending == null && !lat.isNaN() && speed <= config.standingMps, marking = pending != null
+            canMark = pending == null && !lat.isNaN() && speed <= config.standingMps, marking = pending != null,
+            fixNote = fixNote(nowMs)
         )
+    }
+
+    /** Whether the car's own position can be trusted just now; see [Config.roughFixM]. */
+    private fun fixNote(nowMs: Long): String = when {
+        lastFixMs == 0L -> ""
+        nowMs - lastFixMs > 5_000L -> "NO POSITION for ${((nowMs - lastFixMs) / 1000L).coerceAtMost(999L)} s: nothing can be placed"
+        fixAccuracyM > config.roughFixM -> "POSITION ROUGH (good to ${feet(fixAccuracyM.roundToInt())} ft): places are rough"
+        else -> ""
     }
 
     private fun finishMark(nowMs: Long) {
@@ -585,7 +607,9 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
          * and for sources passed closely in 82 of 100 at 200 ft short of them and 94 of 100 at 100 ft,
          * against 11 and 15. A strong level lies behind the car because the strongest reading of the last
          * two seconds is a second old on average. Those drives were mostly fast road; in town the bands are
-         * probably shorter than this.
+         * probably shorter than this. Those figures judge the range against the place the same pass gives in
+         * the end. Against the place a pass in the opposite direction gives, which the range had no part in, it
+         * held about two times in three at 200 ft short and six in seven at 100 ft (outside audit, 26 December 2026).
          */
         fun approachBand(rssi: Int): IntArray = when {
             rssi >= -53 -> intArrayOf(-47, 3)

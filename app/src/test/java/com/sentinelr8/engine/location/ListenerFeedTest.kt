@@ -61,4 +61,21 @@ class ListenerFeedTest {
         assertEquals(0L, feed.hearings)
         assertEquals(5L, feed.dropped)
     }
+
+    @Test
+    fun aLineWithoutAnEndIsRefusedInsteadOfFillingThePhonesMemory() {
+        val good = java.io.StringReader("#now,11.00\r\n101.00,101.60,aa:bb:cc:dd:ee:ff,6,-60,-92,6,name\nlast")
+        assertEquals("#now,11.00", ListenerFeed.readLine(good))
+        assertEquals("101.00,101.60,aa:bb:cc:dd:ee:ff,6,-60,-92,6,name", ListenerFeed.readLine(good))
+        assertEquals("a last line without its end still counts", "last", ListenerFeed.readLine(good))
+        assertNull(ListenerFeed.readLine(good))
+        // Something else answers on the feed's port and never sends a line end.
+        val endless = java.io.StringReader("x".repeat(100_000))
+        try {
+            ListenerFeed.readLine(endless)
+            org.junit.Assert.fail("an endless line must end the connection")
+        } catch (e: java.io.IOException) {
+            // as it should
+        }
+    }
 }

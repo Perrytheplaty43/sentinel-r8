@@ -5,7 +5,22 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
-- **Newest: the first two drives on the live feed, graded (26 December 2026).** 630,000 router readings over 150
+- **Newest: an outside audit of the live-feed work, checked and acted on (26 December 2026).** A second AI system
+  attacked the code, the record and the numbers; see "An outside audit" in IDEAS.md for all of it. Read the
+  bullet below this one with these corrections: (1) a place along the road is good to about 45 ft in the middle
+  case (30 ft under 45 mph, 60 ft over), not 35 and 17; (2) most of the router's "alert sources" were fleet, fire
+  and ambulance routers that the app only shows: about patrol it is three times the phone's count, not eight;
+  (3) the approach range holds an independent truth about two times in three at 200 ft short and six in seven at
+  100 ft, which does not safely meet its mark at 200 ft; (4) the late drive was not a blind test and its last
+  twenty minutes had no good positions. Changed in code: the map's drawing cannot stop the app; the map says
+  when the car's own position is rough or missing; rows are worded as what the rule says (`ListenerAlerts`); the
+  link counts as live on every line; a source heard by the router keeps its place up to two miles without a
+  break (`withCarDenseM`); the recorder's Bluetooth work is off the screen's thread; feed lines are bounded. Not
+  changed and not to be trusted: the "with you" label. A fixed correction for the backward lean was tested by a
+  rule written first and failed (11 ft on one drive, 27 ft on the other). The strongest lead for the next step
+  is a receiver at each end of the car, for "ahead or behind" before the pass. The build with these changes is
+  built and not yet on the phone.
+- **Before that: the first two drives on the live feed, graded (26 December 2026).** 630,000 router readings over 150
   miles. The link itself held; the phone kept up; the clocks, tied by the phone, are right. Three things changed:
   (1) the "0.9 s late" of the bullet below is **wrong** and is out of the engine again: it was the lag of the
   laptop's tie of the clocks on the afternoon's drive, and on the live feed the readings need no correction
@@ -277,7 +292,7 @@ test phone against it and taps MARK TEST, which works only at a standstill. The 
 the strongest Wi-Fi source of the last 60 seconds (it must read -30 or stronger, which takes
 the two phones held together, so that another network is not taken by mistake; both numbers
 come from the desk check of 24 December 2026, IDEAS.md idea 54; this version went onto the
-phone the same evening at 20:03 with the owner's yes, over the existing app, and the 62
+phone the same evening with the owner's yes, over the existing app, and the 62
 stored settings were compared before and after: none changed) and the average of ten
 seconds of position fixes
 as the true place, and says the network's name aloud so a wrong pick is heard. Then the owner
@@ -359,7 +374,7 @@ the owner reported", has the findings and the numbered list of what was built.
 ## Open work, in the order I would take it
 
 0. **Try the plane and camera changes on a road.** They were installed on the phone on 23
-   December 2026 at 21:34 local, with the owner's yes. The installed build is the long-drive
+   December 2026, with the owner's yes. The installed build is the long-drive
    build (the scratch folder `sentinel-r8-drive-build`, which has the drive recorder and fixes
    that are not on this branch) with this branch's commit f6398ab applied to `app/src` as a
    patch, uncommitted in that folder. Its tests pass (671). Stored settings were compared before
