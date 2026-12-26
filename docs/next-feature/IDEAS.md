@@ -1593,6 +1593,39 @@ them tried: a second listener at the other end of the car, since each end hears 
 antenna that hears forward; and, for sources that stand, remembering the place from an earlier pass, so that the
 next time it is drawn ahead from the position fix alone.
 
+**Looked at afterwards, with no mark written first: do the two receivers hear the same way ahead and behind?** For
+1,542 sources passed closely (2.4 GHz, both legs), the phone's level was set against the router's at the same
+stretch of road. With the source ahead of the car the phone is 6 to 8 dB under the router; with the source 100 to
+400 ft behind, 11 to 13 dB under. So the phone, at the windscreen, hears about 5 dB better forward than backward,
+measured against the router. Counts say the same: beyond 100 ft the phone has 372 hearings ahead and 175 behind,
+the router 10,846 ahead and 14,522 behind. It also explains the 39 ft by which the phone's places sit before the
+router's in the clock check of idea 61. A difference of 5 dB is small against the scatter of single readings, so
+this is a lead and not a method: two receivers at the two ends of a car do carry "ahead or behind".
+
+### 63. An honest range while a source is still being approached
+
+**Status: marks written 25 December 2026 (late night), before the table is made or anything is measured.**
+
+- **What:** Idea 62 showed that before a source is passed the map's range holds the true place in 6 cases of 100:
+  it draws the source at the car with a short range when it is still 200 ft ahead. The place cannot be known then,
+  but the range can be honest. For a listener's hearings, while the level of a source has not yet fallen from its
+  top, the range is widened to where such sources truly were.
+- **The method fixed beforehand.** At each second, only readings the phone would have by then count: a reading
+  reaches the map about 1.3 s after it was heard (0.9 s late, 0.4 s on the way). "Not yet fallen" means the
+  strongest level of the last 2 s of readings is less than 6 dB under the strongest of the pass so far. For such
+  seconds, by the level of the last 2 s in steps of 6 dB: where the source truly was against the car, the band that
+  holds 8 of 10 (way out). The engine's range is stretched to cover that band and never shortened; once the level
+  has fallen it is the engine's own. Judged on the way back, all sources with ten readings or more.
+
+| Question | Pass mark | My guess beforehand |
+|---|---|---|
+| Does the widened range hold the truth, at every second before the level has fallen? | 75 of 100 or more (the range as it stands is written down beside it) | 77; as it stands about 30 |
+| For sources passed closely, at 200 ft and at 100 ft short of them | 70 of 100 at 200 ft, 80 of 100 at 100 ft | 70 and 85 |
+| Is the range still of use? For a source at -65 or stronger (as the phone would hear it) | No longer than 400 ft in the middle case | About 350 ft |
+
+Written down, not marked: how soon after the car has passed a source the level has fallen 6 dB, and how far the
+engine's place is from the truth at that moment. My guess: 3 s after, and within 60 ft.
+
 ## Prior-art searches for the radar ideas (23 December 2026)
 
 Thirty-eight web searches. Two forums refused automated reading, so claims from them rest on
