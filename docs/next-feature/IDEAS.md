@@ -1454,6 +1454,24 @@ reached at all; its cause was not found, and the link came back by itself.
 **Not known yet:** whether the phone accepts the wired adapter in the car; how the map behaves on the road with
 twenty times the hearings; how often the link drops.
 
+**What the first drive has to show (written 25 December 2026 at night, while the car was out and before any of its
+data was seen).** Everything is graded from the phone's own recording of that drive.
+
+| Question | Pass mark | My guess beforehand |
+|---|---|---|
+| Does the link hold? | From the first moment it is live to the end of the drive, the router's readings arrive in at least 95 of 100 seconds | Passes, with one to three short gaps |
+| Does the phone keep up with twenty times the hearings? | The map's once-a-second update is on time (no more than 1.5 s after the one before) for 99 of 100 updates, and the position fixes keep coming once a second | Passes |
+| Enough readings | While the car moves, at least 40 readings a second from the router in the middle minute | 60 to 80 |
+| Are the two clocks tied rightly? Networks heard by both the phone and the router, the shift between their strongest moments fitted against speed, as on the earlier drives | The phone's stamps come out 2.7 to 3.7 s late and the fixed offset within 15 ft. This afternoon, with the clocks tied through a laptop, the same fit gave 2.3 to 2.45 s and an unexplained 36 ft; if the live tie gives about 3.3 s and no offset, the laptop's tie was the odd one. Fewer than 300 shared passes: not counted | 3.0 to 3.4 s, offset under 15 ft |
+| Place along the road, if the route has stretches driven both ways | Networks the router-fed engine places in both directions: a lean of 15 ft or less per direction. Fewer than 50 such networks: not counted | Not enough both-way road to count |
+
+Written down, not marked, because nobody is noting what is really there: how many alert sources the rules raise from
+the router's hearings against the phone's own alerts (guess: one and a half to three times as many); on what share
+of their seconds such a row has a place, a side, or the "with you" label. One thing is expected to look wrong on
+the screen, found on this afternoon's replay while the car was out: the "with you" label fires for ordinary
+standing sources heard from far away (see idea 59, graded below), so the map's count of sources "with you" will
+be well above the true number, most of all on fast roads.
+
 **A gap found in the earlier analysis while building this:** the router writes the channel of a wide 5 GHz network
 with its width after it, and the analysis scripts skipped such lines. The counts of idea 59 and the replay's feeds
 therefore lack the wide 5 GHz networks; the live feed reads them.
