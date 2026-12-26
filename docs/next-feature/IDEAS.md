@@ -1583,6 +1583,11 @@ in all. The marks are graded on the evening drive, as written, with the late dri
 | Are the clocks tied rightly? | **Passed.** The phone's stamps lie 3.08 s later than the router's, with 8 ft left at a standstill; 2,945 shared passes. Late drive: 3.65 s and 29 ft, which is outside the mark for the offset. My first guess (3.0 to 3.4 s) held; my second ("about 1.7 s") did not |
 | Place along the road, both ways | **Failed by a hair, and the other way round from my guess.** 1,884 networks seen from both directions: a lean of 15.4 ft backward per direction (mark: 15), the two places 76 ft apart in the middle case. Strong ones heard through their whole rise and fall (108): 20 ft backward, 61 ft apart. Late drive: 21 and 29 ft backward, 78 and 72 ft apart |
 
+Checked against the router's own log of each drive, copied off it afterwards: while the link was up the phone
+received 443,970 of the 444,128 readings the router wrote down on the evening drive, and 162,890 of 163,009 on the
+late one. The link loses nothing worth counting. The router kept listening through both holes, so its log has
+what the phone missed, though for the 23 minutes without the app there are no position fixes to place it by.
+
 Written down, not marked. The app's rules found 122 alert sources in the router's hearings on the evening drive,
 where the phone alerted on 16 (late: 63 against 3). My guess was one and a half to three times as many; it is
 about eight times. Most are far off: the strongest level of such a source is -85 in the middle case, 17 of the 122
