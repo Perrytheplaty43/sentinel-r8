@@ -1826,6 +1826,34 @@ My guesses: about 3 dB over all, about 2 dB under 25 mph, so the first mark fail
 single hearings, so the second fails; sources with five or more hearings, about 80 of 100; the evening drive
 under 1 dB; the overtaking car lower before than after, by 3 dB or more.
 
+**Graded (26 December 2026).** 1,242 sources passed closely on the way out; the phone heard them 546 times while
+they were 100 to 500 ft off along the road, 396 times ahead and 150 times behind.
+
+| Question | Result |
+|---|---|
+| Is it the car's body and not the clock? | **Passed.** For a source ahead the phone reads 0.5 dB under the router in the middle case, for a source behind 5.0 dB under: ahead is 4.5 dB higher. Under 25 mph it is 4.5 dB as well (302 and 72 hearings), at 25 to 45 mph 3.0, above 45 mph 4.0. With the router's readings not moved it is 6.5; with the phone's taken 2.5 s and 3.5 s earlier, 3.0 and 5.5. Never under 3 |
+| Is it of use? | **Passed as written, and flattered by an uneven mix.** A cut at -3.5 dB, set on 322 hearings, is right for 74 of 100 of the other 224. But it is right for 79 of 100 of the hearings ahead and 59 of 100 of those behind; with the two weighed alike, 69. Sources with five or more hearings on one side: three, all three right, which is too few to say anything |
+
+Written down. The evening drive of the first night, router on the middle back seat of the larger car: ahead is
+1.0 dB *lower* than behind (3.0 dB lower under 25 mph; 569 and 480 hearings). So there is no front advantage
+there, and the effect belongs to where the rear receiver sits and to what stands between it and the road ahead,
+as the owner's answer suggested. The overtaking patrol car: the router heard it 151 times over six and a half
+minutes; the phone's Wi-Fi heard it three times with a router reading beside it, 14.5 dB under the router before
+it passed (two hearings) and 11.0 dB under after (one). That is the direction guessed, and at three hearings it
+is no evidence.
+
+My guesses: I said the first mark would fail narrowly, with about 3 dB over all and 2 dB at low speed; it passed
+with 4.5 and 4.5, so the clock was not the cause. For single hearings I said 60 to 65 of 100; it is 74 as written
+and 69 with the two kinds weighed alike. For the evening I said under 1 dB; it is 1.0 the other way.
+
+**What this says.** A receiver at the very back of the car and one at the front do carry "ahead or behind", by
+about 4.5 dB, with the hardware already in hand. Two things limit it. The cut belongs to one car and one pair of
+places: on another car with the router on a seat there was nothing. And the front receiver is the phone, which
+hears a passing source once where the router hears it eighteen times (idea 59): one hearing decides rightly
+three times in four, and there is seldom a second to average with. A front receiver that hears as often as the
+rear one would let the difference be averaged over a few seconds. Not built: the hint on the map, and keeping
+the phone's own hearings while the router is live, which it needs.
+
 ## An outside audit of the live-feed work (26 December 2026)
 
 After the first two drives on the live feed were graded, the owner had the whole of this work attacked by a
@@ -1906,9 +1934,9 @@ finding rested on code that does not exist. What follows is what held, what did 
     on already lay on disk. "Written before" here has always meant before the result was computed, never before
     the data existed. A reader should weigh those marks accordingly; the audit is right that this is weaker.
 
-Not checked here and taken as the audit's word: that the phone's advantage of about 5 dB towards the front over
+Not checked at first and taken as the audit's word: that the phone's advantage of about 5 dB towards the front over
 the router (ideas 59 and 62) was there on the afternoon drive and gone on the two night drives, which points to
-where the router sat in the car. That would also explain the backward lean: a router that hears better towards
+where the router sat in the car. *(Checked the same day, once the owner had answered: idea 64. It holds.)* That would also explain the backward lean: a router that hears better towards
 the front puts a source behind where it is. The owner is asked where the router sat.
 
 ### What did not hold
@@ -1938,7 +1966,7 @@ Recorded as proposed; none is built. In each case the question is what it would 
 
 | Idea | Adds | Judgement here |
 |---|---|---|
-| A second receiver at the other end of the car, or the router moved to the back on a longer cable | Ahead or behind, before the pass | **The strongest lead.** It is the one thing the approach cannot be given by one receiver (idea 62 failed on exactly this), and the afternoon's 5 dB says the car's body does the work. Needs the owner to say where the router sat, then one ordinary drive |
+| A second receiver at the other end of the car, or the router moved to the back on a longer cable | Ahead or behind, before the pass | **The strongest lead; now idea 64, tested on the afternoon drive.** It is the one thing the approach cannot be given by one receiver (idea 62 failed on exactly this), and the afternoon's 5 dB says the car's body does the work. Needs the owner to say where the router sat, then one ordinary drive |
 | Standing, coming towards you, or riding along: one rule from how fast the level rises and falls against the car's speed | Replaces both "with you" rules; says which sources are worth a place | Worth building next; can be made and judged on the recordings in hand |
 | Weigh the hearings near the top of a pass more, and take the place from a fitted curve | Takes out part of the lean and of the chance error | Worth trying on the recordings in hand; the failed test above says a plain shift is not it |
 | A range that shortens with the car's speed | A shorter, truer range in town | Small; noted under idea 63 already |

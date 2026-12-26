@@ -5,7 +5,15 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
-- **Newest: an outside audit of the live-feed work, checked and acted on (26 December 2026).** A second AI system
+- **Newest of all: "ahead or behind" from a receiver at each end of the car (idea 64, 26 December 2026).** The owner
+  said where the router sat: at the very back under the rear window on the afternoon drive, on a back seat of
+  another car on the night drives. Tested on the afternoon drive by a rule committed first: for a source 100 to
+  500 ft ahead the phone reads 4.5 dB stronger against the router than for one behind, at low speed too, so it
+  is the car's body and not the clock; on the night drive there is nothing. One hearing by the phone decides
+  rightly about three times in four. Limits: the cut belongs to one car and one pair of places, and the phone
+  hears a source once per pass. Not built: a hint on the map (needs the phone's own hearings kept while the
+  router is live). The build with the audit's fixes is on the phone since 26 December.
+- **Before that: an outside audit of the live-feed work, checked and acted on (26 December 2026).** A second AI system
   attacked the code, the record and the numbers; see "An outside audit" in IDEAS.md for all of it. Read the
   bullet below this one with these corrections: (1) a place along the road is good to about 45 ft in the middle
   case (30 ft under 45 mph, 60 ft over), not 35 and 17; (2) most of the router's "alert sources" were fleet, fire
@@ -18,8 +26,7 @@ Written 23 December 2026 for the session that takes this work further. Read
   break (`withCarDenseM`); the recorder's Bluetooth work is off the screen's thread; feed lines are bounded. Not
   changed and not to be trusted: the "with you" label. A fixed correction for the backward lean was tested by a
   rule written first and failed (11 ft on one drive, 27 ft on the other). The strongest lead for the next step
-  is a receiver at each end of the car, for "ahead or behind" before the pass. The build with these changes is
-  built and not yet on the phone.
+  is a receiver at each end of the car, for "ahead or behind" before the pass.
 - **Before that: the first two drives on the live feed, graded (26 December 2026).** 630,000 router readings over 150
   miles. The link itself held; the phone kept up; the clocks, tied by the phone, are right. Three things changed:
   (1) the "0.9 s late" of the bullet below is **wrong** and is out of the engine again: it was the lag of the
