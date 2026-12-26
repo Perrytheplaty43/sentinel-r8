@@ -1465,6 +1465,15 @@ data was seen).** Everything is graded from the phone's own recording of that dr
 | Are the two clocks tied rightly? Networks heard by both the phone and the router, the shift between their strongest moments fitted against speed, as on the earlier drives | The phone's stamps come out 2.7 to 3.7 s late and the fixed offset within 15 ft. This afternoon, with the clocks tied through a laptop, the same fit gave 2.3 to 2.45 s and an unexplained 36 ft; if the live tie gives about 3.3 s and no offset, the laptop's tie was the odd one. Fewer than 300 shared passes: not counted | 3.0 to 3.4 s, offset under 15 ft |
 | Place along the road, if the route has stretches driven both ways | Networks the router-fed engine places in both directions: a lean of 15 ft or less per direction. Fewer than 50 such networks: not counted | Not enough both-way road to count |
 
+**Added the same night, still before any of that drive's data was seen.** Grading this afternoon's replay (idea 59)
+showed that the router's readings lie about 0.9 s late against the phone's position fixes, and the build that is out
+on this drive corrects nothing. So two more guesses are written down now. On the both-way mark, the map as it ran
+(no correction) will lean forward by 0.9 s of driving, 40 ft at 30 mph and 80 ft at 60 mph, and fail; the same
+readings placed 0.9 s earlier will pass it. And on the clock mark, the phone's stamps will come out about 1.7 s later
+than the router's, not 2.7 to 3.7 s, because that fit measures the phone against the router, and both are late: the
+phone by about 2.6 s and the router by about 0.9 s. If so, the clock mark as written fails, and the tie itself is
+not at fault. Both numbers come from this afternoon's drive, so tonight's drive is their first test on new data.
+
 Written down, not marked, because nobody is noting what is really there: how many alert sources the rules raise from
 the router's hearings against the phone's own alerts (guess: one and a half to three times as many); on what share
 of their seconds such a row has a place, a side, or the "with you" label. One thing is expected to look wrong on
