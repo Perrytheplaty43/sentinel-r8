@@ -113,7 +113,7 @@ object ListenerLink {
                 val hello = reader.readLine()
                 if (hello == null || !hello.startsWith("#hello,")) throw IllegalStateException("the far end is not the listening box")
                 feed.onLine(hello, SystemClock.elapsedRealtime())
-                DriveProbe.note("LSN", "live,boot=${feed.boot}")
+                DriveProbe.note("LSN", "live,boot=${feed.boot},late_ms=${DevPins.listenerLateMs}")
                 Log.i(TAG, "listening box answers, power-up ${feed.boot}")
                 var count = 0
                 var windowStart = SystemClock.elapsedRealtime()

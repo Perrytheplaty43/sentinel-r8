@@ -93,6 +93,9 @@ object DevPins {
 
     private fun listenerLive() = SystemClock.elapsedRealtime() - listenerLastMs <= LISTENER_FRESH_MS
 
+    /** How much earlier the map places a listening box's readings; written into the recording so a drive can be graded as it ran. */
+    val listenerLateMs: Long get() = SourcePinBoard.Config().listenerStampLateMs
+
     /**
      * One reading of the listening box, already on the phone's clock. It feeds the map in place of the phone's own
      * Wi-Fi hearings. The app's built-in rules are applied to it too: a match is shown on the map as an alert of
