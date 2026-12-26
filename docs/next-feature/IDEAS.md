@@ -1451,6 +1451,14 @@ much late, the phone's own included. If by 0.3 s or less, the lag is the router'
 such sources, or with too little spread of speeds to fit a line: undecided. My guess: too few sources, because most
 Bluetooth devices change their address within minutes; if it can be decided, the position fixes.
 
+*Result: undecided by the rule, 21 sources where 30 were needed.* Of 1,254 Bluetooth sources with a pass on the
+way out and 869 on the way back, 41 kept their address, and 21 of those were seen from opposite directions on one
+road. What there is points away from the position fixes: those 21 lean 11 ft backward, not forward (fitted: 0.56 s
+early, between 1.07 s early and 0.03 s late in 9 of 10 tries), and their two places lie 27 ft apart in the middle
+case. A backward lean is what a phone that hears better ahead than behind would give (idea 62). So my second guess
+looks wrong, and the lag is more likely the router's own or the laptop's tie of the two clocks. The first drive on
+the live feed can tell those two apart, because there the phone ties the clocks itself (idea 61, last note).
+
 So, with a listener in the car and a source that is passed closely, the place along the road is good to about 20 ft
 either way in the middle case, judged by nothing but the same network seen from the two directions. The phone alone:
 about 40 ft, on the few networks it hears twice. This is fitted and judged on the same drive, so it is a
