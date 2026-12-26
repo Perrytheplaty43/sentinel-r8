@@ -175,6 +175,7 @@ object DriveProbe {
             running = true
             startedMs = SystemClock.elapsedRealtime()
             DevPins.start(ctx)
+            ListenerLink.start(ctx)
             line(
                 "HEADER",
                 "wall_ms=${System.currentTimeMillis()},embedded=1,cycle_ms=$CYCLE_MS,search_ms=$SEARCH_MS," +
@@ -191,6 +192,7 @@ object DriveProbe {
 
         fun stop() {
             running = false
+            ListenerLink.stop()
             handler.removeCallbacksAndMessages(null)
             safe("stop") { ctx.unregisterReceiver(scanReceiver) }
             safe("stop") { locationManager?.removeUpdates(gpsListener) }

@@ -5,6 +5,12 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
+- **Newest, 25 December 2026 (night): the listening router feeds the map live, with no laptop.**
+  The router hands its readings to the phone over a network cable as they happen (`ListenerFeed`,
+  `ListenerLink`, idea 61 in IDEAS.md). While the link is live the map's Wi-Fi hearings come from
+  the router; the app's rules applied to them give rows marked "(router)" on the map only, without
+  sound. Passed at the desk, not yet driven. The replay of the afternoon drive reproduces the
+  phone's own rows exactly (580 of 580); its marks on the router's readings are not graded yet.
 - **Newest, 25 December 2026 (evening): what limits the map is the phone's hearing, not the
   engine.** On a recorded drive of 22 miles each way, the phone got one reading of a source in
   the middle case as the car passed close by, and a listening router in the same car got 18.

@@ -1423,6 +1423,41 @@ Written down, not marked: how many alert sources the app's rules find in the rou
 - **Result:** At a red light the standing bus held within 4 dB on 45 readings, while two fleet routers in the same stop moved through 20 dB or more. On five minutes of crawling traffic, 57 of 513 strong sources swung 15 dB or more while the car moved under 5 mph. The overtaking patrol car was in range for two miles at 60 to 70 mph, where a roadside source is in range for a few hundred feet.
 - **Fate:** Observed on the router's log, on a handful of cases with an eyewitness. The phone alone has too few readings for either, except when it stands for a long time. No pass mark was written beforehand, so this is a lead and not a result.
 
+### 61. The listening router feeds the phone's map live, over a cable, with no laptop
+
+**Status: built and installed in the experimental build on 25 December 2026 (night); passed at the desk; not yet driven.**
+
+Idea 59 showed that the map is limited by how seldom the phone hears a source, and that a spare router that only
+listens hears the same source about eighteen times as often. Until now its readings reached the map only afterwards,
+through a laptop. Now the router sends each reading down a network cable to the phone as it happens, the phone's map
+engine is fed from it, and no laptop is in the car.
+
+- **The router's side** is a small program that hands every new line of its log to whoever is connected on the cable,
+  and states its own clock about once a second. It sends nothing over the air: both radios still only listen.
+- **The phone's side** (`ListenerFeed`, pure Kotlin with tests, and `ListenerLink`) reads those lines over a wired
+  network adapter only. It ties the two clocks from the router's clock lines: a line can arrive late but never early,
+  so the smallest difference of the last half minute is the true one. A reading is placed at the middle of its
+  channel's share of the look, as in the analysis. Eight decibels (2.4 GHz) or five (5 GHz) are taken off, because the
+  router reads that much stronger than a phone and the map's tables were measured on a phone.
+- **While the link is live** the map takes its Wi-Fi hearings from the router and none from the phone's own scans
+  (Bluetooth still comes from the phone), with no correction for a late stamp, since the router stamps a hearing when
+  it happens. If the link is silent for five seconds the phone's own hearings feed the map again.
+- **The app's rules are applied to the router's hearings too.** A match is shown on the map as a row of its own,
+  marked "(router)". It makes no sound, and the app's own alerts are unchanged.
+- **Every reading goes into the recording** (lines of kind RTR, with LSN for the state of the link and LAL for a
+  row the rules raised), so a drive can be graded without a second log.
+
+At the desk the phone took about 76 readings a second from the router, each about a third of a second old (2.4 GHz)
+to two thirds (5 GHz), with none dropped. One gap of about twenty seconds was seen in which the router could not be
+reached at all; its cause was not found, and the link came back by itself.
+
+**Not known yet:** whether the phone accepts the wired adapter in the car; how the map behaves on the road with
+twenty times the hearings; how often the link drops.
+
+**A gap found in the earlier analysis while building this:** the router writes the channel of a wide 5 GHz network
+with its width after it, and the analysis scripts skipped such lines. The counts of idea 59 and the replay's feeds
+therefore lack the wide 5 GHz networks; the live feed reads them.
+
 ## Prior-art searches for the radar ideas (23 December 2026)
 
 Thirty-eight web searches. Two forums refused automated reading, so claims from them rest on

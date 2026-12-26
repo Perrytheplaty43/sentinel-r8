@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sentinelr8.engine.diagnostics.DevPins
+import com.sentinelr8.engine.diagnostics.ListenerLink
 import com.sentinelr8.engine.location.SourcePinBoard
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -94,6 +95,9 @@ fun SourcePinsMap(modifier: Modifier = Modifier, upright: Boolean = true) {
                     "${snap.placedNearby} placed" + if (snap.withYou > 0) " · ${snap.withYou} with you" else "",
                     color = Dim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
+                // The cable to the listening box in the car: off, no cable, connecting, no answer, or live with its readings a minute.
+                val router by ListenerLink.status.collectAsStateWithLifecycle()
+                Text(router, color = if (router.startsWith("ROUTER: live")) Ink else AlertColor, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             MarkButton(snap)
         }

@@ -6,9 +6,14 @@ import android.speech.tts.TextToSpeech
 import android.util.Log
 import com.sentinelr8.BuildConfig
 import com.sentinelr8.domain.model.DetectedThreat
+import com.sentinelr8.domain.model.RawSignalObservation
 import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
+import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
+import com.sentinelr8.domain.signatures.SignatureMatcher
+import com.sentinelr8.engine.location.ListenerFeed
 import com.sentinelr8.engine.location.SourcePinBoard
+import com.sentinelr8.engine.location.SourcePlacer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
@@ -65,7 +70,61 @@ object DevPins {
     }
 
     fun onWifi(address: String, name: String, rssi: Int, heardAtMs: Long, open: Boolean = false) {
-        if (enabled) board.onWifi(address, name.removeSurrounding("\""), rssi, heardAtMs, SystemClock.elapsedRealtime(), open)
+        if (!enabled) return
+        if (open) synchronized(openKnown) {
+            if (openKnown.size > 20_000) openKnown.clear()
+            openKnown.add(address.uppercase(Locale.US))
+        }
+        // One source of Wi-Fi hearings at a time: while the listening box is live it hears the same networks far more often.
+        if (listenerLive()) return
+        board.onWifi(address, name.removeSurrounding("\""), rssi, heardAtMs, SystemClock.elapsedRealtime(), open)
+    }
+
+    // ---- The listening box in the car (see ListenerLink) ----
+    private const val LISTENER_FRESH_MS = 5_000L
+    private const val LISTENER_ALERT_HOLD_MS = 20_000L
+    @Volatile private var listenerLastMs = 0L
+    private class Up(val address: String, val label: String, var lastMs: Long, var rssi: Int)
+    private val listenerUp = LinkedHashMap<String, Up>()
+    private val openKnown = HashSet<String>()
+    private val ruleOf = object : LinkedHashMap<String, String>(512, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 6_000
+    }
+
+    private fun listenerLive() = SystemClock.elapsedRealtime() - listenerLastMs <= LISTENER_FRESH_MS
+
+    /**
+     * One reading of the listening box, already on the phone's clock. It feeds the map in place of the phone's own
+     * Wi-Fi hearings. The app's built-in rules are applied to it too: a match is shown on the map as an alert of
+     * its own, marked as the router's. That makes no sound and leaves the app's own alerts as they are.
+     */
+    fun onListener(h: ListenerFeed.Hearing, arrivedMs: Long) {
+        if (!enabled) return
+        listenerLastMs = arrivedMs
+        val open = synchronized(openKnown) { h.address in openKnown }
+        board.onWifi(h.address, h.name, h.rssi, h.heardAtMs, arrivedMs, open, 0L)
+        val label = synchronized(ruleOf) {
+            ruleOf.getOrPut(h.address + "|" + h.name) {
+                try {
+                    val seen = RawSignalObservation(macOrId = h.address, nameOrSsid = h.name.ifEmpty { null }, rssi = h.rawRssi, source = SignalSource.WIFI)
+                    SignatureMatcher.matchDetailed(seen, DefaultSignatureCatalog.defaultRules)?.let { label(it.rule.category) } ?: ""
+                } catch (_: Throwable) {
+                    ""
+                }
+            }
+        }
+        if (label.isEmpty()) return
+        synchronized(listenerUp) {
+            val key = SourcePlacer.boxKey(h.address)
+            val u = listenerUp[key]
+            if (u == null) {
+                listenerUp[key] = Up(h.address, label, arrivedMs, h.rssi)
+                DriveProbe.note("LAL", "$key,${clean(label)},${h.rawRssi}")
+            } else {
+                u.lastMs = arrivedMs
+                u.rssi = h.rssi
+            }
+        }
     }
 
     fun onBle(address: String, rssi: Int, heardAtMs: Long) {
@@ -82,7 +141,16 @@ object DevPins {
                 else -> null
             }
         }
-        val snap = board.snapshot(SystemClock.elapsedRealtime(), list)
+        val now = SystemClock.elapsedRealtime()
+        val all = ArrayList(list)
+        synchronized(listenerUp) {
+            listenerUp.values.removeAll { now - it.lastMs > LISTENER_ALERT_HOLD_MS }
+            val have = list.filter { it.wifi }.map { SourcePlacer.boxKey(it.address) }.toHashSet()
+            for (u in listenerUp.values.sortedByDescending { it.rssi }) {
+                if (SourcePlacer.boxKey(u.address) !in have) all += SourcePinBoard.Alert(u.address, true, u.label + " (router)")
+            }
+        }
+        val snap = board.snapshot(now, all)
         if (!sampleOn) shown.value = snap
         // What the panel showed for each alert, once a second, so that its guesses can be graded afterwards:
         // box, label, metres along (and its range), live or passed, metres of steady level ("moves with you"),

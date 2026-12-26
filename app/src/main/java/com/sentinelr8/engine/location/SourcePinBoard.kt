@@ -230,9 +230,13 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
      * [open] says the network asks for no password.
      */
     @Synchronized
-    fun onWifi(address: String, name: String, rssi: Int, heardAtMs: Long, arrivedAtMs: Long, open: Boolean = false) {
+    fun onWifi(
+        address: String, name: String, rssi: Int, heardAtMs: Long, arrivedAtMs: Long, open: Boolean = false,
+        /** How late this hearing's stamp runs: a phone's scan about three seconds, a listening box that stamps a hearing as it happens none. */
+        stampLateMs: Long = config.wifiStampLateMs
+    ) {
         val key = SourcePlacer.boxKey(address)
-        val atMs = heardAtMs - config.wifiStampLateMs
+        val atMs = heardAtMs - stampLateMs
         placer.onLook(key, SourcePlacer.Kind.WIFI, rssi, atMs)
         hear(key, rssi, atMs)
         if (open || passengerName(name)) publicSeen[key] = arrivedAtMs
