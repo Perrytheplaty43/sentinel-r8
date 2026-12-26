@@ -61,6 +61,14 @@ object DevPins {
             say("Pass $n saved.")
         }
         board.onFarEnough = { say("Far enough.") }
+        // The raw material of every "ahead or behind" guess: box, network, the phone's level, the listening box's level
+        // of the same moment and on how many readings, their difference, and when it was heard.
+        board.onEnds = { c ->
+            DriveProbe.note(
+                "END",
+                String.format(Locale.US, "%s,%s,%d,%.1f,%d,%.1f,%d", c.key, c.address, c.phoneRssi, c.routerDb, c.routerReadings, c.diffDb, c.atMs)
+            )
+        }
     }
 
     fun start(context: Context) {
@@ -86,8 +94,12 @@ object DevPins {
             if (openKnown.size > 20_000) openKnown.clear()
             openKnown.add(address.uppercase(Locale.US))
         }
-        // One source of Wi-Fi hearings at a time: while the listening box is live it hears the same networks far more often.
-        if (listenerLive()) return
+        // One source of Wi-Fi hearings for the places at a time: while the listening box is live it hears the same
+        // networks far more often. The phone's own hearing is then only set beside the box's, for "ahead or behind".
+        if (listenerLive()) {
+            board.onPhoneWifiBeside(address, rssi, heardAtMs)
+            return
+        }
         board.onWifi(address, name.removeSurrounding("\""), rssi, heardAtMs, SystemClock.elapsedRealtime(), open)
     }
 
@@ -185,6 +197,8 @@ object DevPins {
                 "ROW",
                 "${r.key},${clean(r.label)},${r.alongM},${r.lowM},${r.highM},${if (r.passed) "passed" else "live"},${r.withYouM},${r.side},${r.sidePct},${r.offM},${clean(r.tag)},${clean(r.note)}"
             )
+            // The guess of ahead or behind as it was shown: box, +1 ahead or -1 behind, hearings, age in seconds, average difference.
+            if (r.ends != 0) DriveProbe.note("EHINT", "${r.key},${r.ends},${r.endsHearings},${r.endsAgeS},${r.endsDiffDb}")
         }
         // The raw readings of the transmitter test, once a second while the car is near the marked place:
         // where the engine put it and how sure it was, beside where it truly is.
@@ -212,7 +226,7 @@ object DevPins {
         shown.value = if (!on) SourcePinBoard.Snapshot() else SourcePinBoard.Snapshot(
             placedNearby = 8, withYou = 1, sample = true,
             rows = listOf(
-                SourcePinBoard.Row("Sample alert A", alongM = 46, lowM = 30, highM = 61, passed = false, note = "made up", side = -1, sidePct = 82, sideSure = true, offM = 21),
+                SourcePinBoard.Row("Sample alert A", alongM = 46, lowM = 30, highM = 61, passed = false, note = "made up", side = -1, sidePct = 82, sideSure = true, offM = 21, ends = 1, endsHearings = 2, endsAgeS = 4, endsDiffDb = 1),
                 SourcePinBoard.Row("Sample alert B", alongM = -61, lowM = -79, highM = -43, passed = true, note = "made up", tag = SourcePinBoard.BUS_TAG, side = 1, sidePct = 58, offM = 37)
             ),
             dots = listOf(

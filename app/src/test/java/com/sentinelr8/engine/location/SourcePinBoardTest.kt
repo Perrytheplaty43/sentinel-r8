@@ -420,6 +420,48 @@ class SourcePinBoardTest {
     }
 
     @Test
+    fun aHearingOfThePhoneBesideTheListeningBoxGivesTheRowAheadOrBehindAndPlacesNothing() {
+        val with = SourcePinBoard()
+        val without = SourcePinBoard()
+        val source = "00:11:22:33:44:90"
+        val alert = listOf(SourcePinBoard.Alert(source, true, "Patrol router (router)"))
+        val compared = ArrayList<EndsGuess.Compared>()
+        with.onEnds = { compared += it }
+        var t = 0L
+        // The car drives east at 13 m/s towards a source 400 m down the road; the box at the back hears it twice a second.
+        while (t < 24_000L) {
+            t += 500L
+            val at = t / 1000.0 * 13.0
+            val p = SourcePlacer.moved(40.0, -100.0, 90.0, at)
+            if (t % 1000L == 0L) { with.onFix(t, p[0], p[1], 13.0, 90.0, 3.0); without.onFix(t, p[0], p[1], 13.0, 90.0, 3.0) }
+            val level = (-45.0 - abs(400.0 - at) / 5.0).toInt().coerceAtLeast(-88)
+            with.onListenerWifi(source, "", level, t, t)
+            without.onListenerWifi(source, "", level, t, t)
+            // The phone at the front hears it once, at 18 s, as well as the box does (-78); its stamp runs three seconds late and it arrives later still.
+            if (t == 22_000L) with.onPhoneWifiBeside(source, -78, 18_000L + 3_000L)
+        }
+        val row = with.snapshot(t, alert).rows.first()
+        val plain = without.snapshot(t, alert).rows.first()
+        assertEquals("one hearing of the phone was set beside the box", 1, compared.size)
+        assertEquals(18_000L, compared.first().atMs)
+        assertEquals("the box's level of that moment, not of now", -77.7, compared.first().routerDb, 0.1)
+        assertEquals("as strong on the phone as at the back: ahead", 1, row.ends)
+        assertEquals(1, row.endsHearings)
+        assertEquals("heard at 18 s, shown at 24 s", 6, row.endsAgeS)
+        assertTrue(SourcePinBoard.endsWords(row), SourcePinBoard.endsWords(row).startsWith("AHEAD? "))
+        assertEquals("no guess without the phone", 0, plain.ends)
+        assertEquals("", SourcePinBoard.endsWords(plain))
+        assertEquals("the phone's hearing places nothing", plain.alongM, row.alongM)
+        assertEquals(plain.lowM, row.lowM)
+        assertEquals(plain.highM, row.highM)
+        // A second hearing, at 22 s, 14 dB weaker on the phone than at the back (-81 against -67).
+        with.onPhoneWifiBeside(source, -81, 22_000L + 3_000L)
+        val both = with.snapshot(t, alert).rows.first()
+        assertEquals("two hearings, on average well under the box: behind", -1, both.ends)
+        assertEquals(2, both.endsHearings)
+    }
+
+    @Test
     fun theMapSaysSoWhenTheCarsOwnPositionIsRoughOrMissing() {
         val board = SourcePinBoard()
         assertEquals("before the first fix there is nothing to say", "", board.snapshot(0L, emptyList()).fixNote)

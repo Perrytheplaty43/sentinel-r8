@@ -131,12 +131,15 @@ fun SourcePinsReadout(modifier: Modifier = Modifier) {
             title = snap.unplaced.first(); big = "NO PLACE YET"; lines = listOf("too few readings", "to put it on the road")
         }
         r.withYouM > 0 -> {
-            title = r.label; big = "WITH YOU?"; lines = listOf("moves along with you,", "ahead or behind")
+            // A source that rides along has no place on the road; ahead or behind is all there is to say of it.
+            title = r.label; big = "WITH YOU?"; lines = listOf("moves along with you,", SourcePinBoard.endsWords(r).ifEmpty { "ahead or behind" })
         }
         else -> {
             title = r.label
             big = SourcePinBoard.where(r.alongM)
-            lines = listOf(
+            lines = listOfNotNull(
+                // Ahead or behind by the phone against the rear receiver, when both heard it: first, it is the newest thing the map knows.
+                SourcePinBoard.endsWords(r).takeIf { it.isNotEmpty() },
                 when {
                     r.side != 0 && r.sideSure -> "${if (r.side < 0) "LEFT" else "RIGHT"}?  ${r.sidePct}%"
                     r.side != 0 -> "side ?  leans ${if (r.side < 0) "left" else "right"} ${r.sidePct}%"
@@ -204,10 +207,11 @@ private fun MarkButton(snap: SourcePinBoard.Snapshot) {
 private fun PinRows(snap: SourcePinBoard.Snapshot, compact: Boolean) {
     for (r in if (compact) snap.rows.take(1) else snap.rows) {
         val tag = if (r.tag.isEmpty()) "" else "${r.tag}  "
+        val ends = SourcePinBoard.endsWords(r).let { if (it.isEmpty()) "" else "$it  " }
         if (r.withYouM > 0) {
             PinRow(
                 "WITH YOU?", AlertColor, r.label,
-                "${tag}level steady over ${SourcePinBoard.feet(r.withYouM)} ft of driving: it moves along with you, ahead or behind. No place on the road."
+                "$ends${tag}level steady over ${SourcePinBoard.feet(r.withYouM)} ft of driving: it moves along with you${if (ends.isEmpty()) ", ahead or behind" else ""}. No place on the road."
             )
         } else {
             val side = when {
@@ -222,7 +226,7 @@ private fun PinRows(snap: SourcePinBoard.Snapshot, compact: Boolean) {
             }
             PinRow(
                 SourcePinBoard.where(r.alongM), AlertColor, r.label,
-                "$tag${if (r.passed) "passed" else "coming up"}  $side  $off  range ${SourcePinBoard.range(r.lowM, r.highM)}  ${r.note}"
+                "$ends$tag${if (r.passed) "passed" else "coming up"}  $side  $off  range ${SourcePinBoard.range(r.lowM, r.highM)}  ${r.note}"
             )
         }
     }

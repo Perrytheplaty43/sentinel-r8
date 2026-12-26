@@ -11,8 +11,13 @@ Written 23 December 2026 for the session that takes this work further. Read
   500 ft ahead the phone reads 4.5 dB stronger against the router than for one behind, at low speed too, so it
   is the car's body and not the clock; on the night drive there is nothing. One hearing by the phone decides
   rightly about three times in four. Limits: the cut belongs to one car and one pair of places, and the phone
-  hears a source once per pass. Not built: a hint on the map (needs the phone's own hearings kept while the
-  router is live). The build with the audit's fixes is on the phone since 26 December.
+  hears a source once per pass. Built as a crude hint: `engine/location/EndsGuess.kt` (pure; `EndsGuessTest`),
+  fed by `SourcePinBoard` (`onListenerWifi` for the rear receiver, `onPhoneWifiBeside` for the phone while the
+  box is live), shown on the alert's row as "AHEAD?" or "BEHIND?" with its difference, hearings and age
+  (`SourcePinBoard.endsWords`), recorded as `END` (each comparison) and `EHINT` (each guess shown). It places
+  nothing. Not done: a drive with it; any check that the rear receiver really is at the back (the hint shows
+  whatever the difference says); the guard for the store edition, which the whole map still needs. The build
+  with the audit's fixes is on the phone since 26 December; the one with the hint is built and not installed.
 - **Before that: an outside audit of the live-feed work, checked and acted on (26 December 2026).** A second AI system
   attacked the code, the record and the numbers; see "An outside audit" in IDEAS.md for all of it. Read the
   bullet below this one with these corrections: (1) a place along the road is good to about 45 ft in the middle

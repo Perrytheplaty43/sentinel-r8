@@ -1851,8 +1851,22 @@ about 4.5 dB, with the hardware already in hand. Two things limit it. The cut be
 places: on another car with the router on a seat there was nothing. And the front receiver is the phone, which
 hears a passing source once where the router hears it eighteen times (idea 59): one hearing decides rightly
 three times in four, and there is seldom a second to average with. A front receiver that hears as often as the
-rear one would let the difference be averaged over a few seconds. Not built: the hint on the map, and keeping
-the phone's own hearings while the router is live, which it needs.
+rear one would let the difference be averaged over a few seconds.
+
+**Built the same day, as a crude hint in the experimental build.** `EndsGuess` (pure Kotlin, six tests) keeps
+the rear receiver's readings of the last 12 s for each network and sets every hearing of the phone, 3.0 s taken
+off its stamp, beside the readings within three quarters of a second of it. Their difference, averaged over
+the phone's hearings of the last 20 s and held against the cut of -3.5 dB, puts "AHEAD?" or "BEHIND?" on the
+alert's row, with the difference, the number of hearings and the age of the newest written beside it: a guess
+that rests on one hearing 12 s old is seen to be that. While the listening box is live the phone's own hearings
+still place nothing on the road. Every comparison goes into the recording (lines of kind END) and every guess
+as it was shown (EHINT), so the next drive grades the hint against the place the pass gives afterwards.
+
+Checked: fed the afternoon drive in the order the readings would have arrived, the class gives the script's
+figures to the hearing (396 ahead, 150 behind, 117 without a reading of the rear receiver; the same middles).
+Not checked: on the road. What the hint does not guard against: it shows whatever the difference says wherever
+the rear receiver lies, so with the box on a seat it means nothing; within 100 ft and beyond 500 ft the
+difference was never measured; and a source the phone heard once carries its guess for up to 20 s.
 
 ## An outside audit of the live-feed work (26 December 2026)
 

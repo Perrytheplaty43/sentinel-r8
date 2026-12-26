@@ -139,7 +139,13 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         val sidePct: Int = 0,
         val sideSure: Boolean = false,
         /** The guessed distance off the car's path, metres; 0 when there is none. */
-        val offM: Int = 0
+        val offM: Int = 0,
+        /** Ahead of the car or behind it, by the phone against a receiver at the back of the car ([EndsGuess]): +1 ahead, -1 behind, 0 no guess. */
+        val ends: Int = 0,
+        /** The hearings of the phone that guess rests on, the age of the newest in seconds, and their average difference in dB. */
+        val endsHearings: Int = 0,
+        val endsAgeS: Int = 0,
+        val endsDiffDb: Int = 0
     )
 
     /**
@@ -208,6 +214,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     }
 
     private val trail = ArrayDeque<Fix>()
+    private val endsGuess = EndsGuess()
     private val passesHeard = HashMap<String, HeardPass>()
     private val publicSeen = HashMap<String, Long>()
     private var odoM = 0.0
@@ -229,6 +236,9 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
 
     /** Called with every new mark, to write it into the recording. */
     var onMark: ((Mark) -> Unit)? = null
+
+    /** Called with every hearing of the phone that could be set beside the listening box's readings of the same moment, to write it into the recording. */
+    var onEnds: ((EndsGuess.Compared) -> Unit)? = null
 
     /** Called when the car has finished another pass of the marked transmitter, with the number of passes so far. */
     var onPassSaved: ((Mark, Int) -> Unit)? = null
@@ -285,6 +295,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         val atMs = heardAtMs - stampLateMs
         placer.onLook(key, SourcePlacer.Kind.WIFI, rssi, atMs, dense)
         hear(key, rssi, atMs, dense)
+        if (dense) endsGuess.onRouter(address, rssi, atMs) else endsGuess.onPhone(address, rssi, atMs)?.let { onEnds?.invoke(it) }
         if (open || passengerName(name)) publicSeen[key] = arrivedAtMs
         val looks = heard.getOrPut(key) { ArrayDeque() }
         looks.addLast(Look(name, rssi, arrivedAtMs))
@@ -296,6 +307,16 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     @Synchronized
     fun onListenerWifi(address: String, name: String, rssi: Int, heardAtMs: Long, arrivedAtMs: Long, open: Boolean = false) {
         onWifi(address, name, rssi, heardAtMs, arrivedAtMs, open, config.listenerStampLateMs, dense = true)
+    }
+
+    /**
+     * A Wi-Fi hearing of the phone itself while a listening box feeds the map. It places nothing: the box hears the
+     * same network far more often and on time. It is set beside the box's readings of the same moment, which with
+     * the box at the very back of the car says whether the source is ahead or behind ([EndsGuess]).
+     */
+    @Synchronized
+    fun onPhoneWifiBeside(address: String, rssi: Int, heardAtMs: Long) {
+        endsGuess.onPhone(address, rssi, heardAtMs - config.wifiStampLateMs)?.let { onEnds?.invoke(it) }
     }
 
     @Synchronized
@@ -398,6 +419,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     @Synchronized
     fun clearPlaces() {
         placer.clear()
+        endsGuess.clear()
         heard.clear()
         passesHeard.clear()
         publicSeen.clear()
@@ -428,7 +450,9 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             if (!used.add(key)) continue
             val pin = placer.pinOf(key)
             if (pin == null) {
-                if (unplaced.size < config.maxRows) unplaced += a.label
+                // No place on the road yet; ahead or behind may be known all the same.
+                val ends = if (a.wifi) endsGuess.guess(key, nowMs)?.let { if (it.ahead) "  AHEAD?" else "  BEHIND?" } ?: "" else ""
+                if (unplaced.size < config.maxRows) unplaced += a.label + ends
                 continue
             }
             if (rows.size < config.maxRows) rows += row(a.label, pin, key, a.wifi, nowMs)
@@ -576,9 +600,14 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
                 high = maxOf(high, band[1].toDouble())
             }
         }
+        val g = if (wifi && key.isNotEmpty()) endsGuess.guess(key, nowMs) else null
         return Row(
             label, pin.alongM.roundToInt(), low.roundToInt(), high.roundToInt(), pin.state == SourcePlacer.State.PASSED, note,
-            key, steady, tag, side, sidePct, sideSure, off
+            key, steady, tag, side, sidePct, sideSure, off,
+            ends = if (g == null) 0 else if (g.ahead) 1 else -1,
+            endsHearings = g?.hearings ?: 0,
+            endsAgeS = if (g == null) 0 else ((nowMs - g.lastAtMs) / 1000L).toInt().coerceAtLeast(0),
+            endsDiffDb = g?.diffDb?.roundToInt() ?: 0
         )
     }
 
@@ -649,6 +678,13 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             alongM < -2 -> "${feet(alongM)} ft behind"
             else -> "beside you"
         }
+
+        /**
+         * A row's guess of ahead or behind in a few words, with what it rests on: the phone's level against the rear
+         * receiver's, on how many hearings, and how old the newest is. Empty when there is no guess.
+         */
+        fun endsWords(r: Row): String = if (r.ends == 0) "" else
+            "${if (r.ends > 0) "AHEAD?" else "BEHIND?"} ${if (r.endsDiffDb >= 0) "+" else ""}${r.endsDiffDb} dB x${r.endsHearings}, ${r.endsAgeS} s ago"
 
         /** Takes metres, says feet: "80 ft behind to 180 ft ahead". */
         fun range(lowM: Int, highM: Int): String {
