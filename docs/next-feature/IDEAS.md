@@ -1604,7 +1604,7 @@ this is a lead and not a method: two receivers at the two ends of a car do carry
 
 ### 63. An honest range while a source is still being approached
 
-**Status: marks written 25 December 2026 (late night), before the table is made or anything is measured.**
+**Status: measured the same night and built into the engine. Two marks passed, one passed in part. Not yet on the phone.**
 
 - **What:** Idea 62 showed that before a source is passed the map's range holds the true place in 6 cases of 100:
   it draws the source at the car with a short range when it is still 200 ft ahead. The place cannot be known then,
@@ -1625,6 +1625,40 @@ this is a lead and not a method: two receivers at the two ends of a car do carry
 
 Written down, not marked: how soon after the car has passed a source the level has fallen 6 dB, and how far the
 engine's place is from the truth at that moment. My guess: 3 s after, and within 60 ft.
+
+**Graded (25 December 2026, late night).** The table was read off 4,685 passes of the way out and judged on 4,008
+passes of the way back, unchanged after the first look.
+
+| Question | Result |
+|---|---|
+| Does the widened range hold the truth before the level has fallen? | **Passed.** 84 of 100 seconds (mark: 75). As it stood: 68, so my guess of 30 was far too low: most sources in range are never passed closely, and for those "at the car" is roughly right |
+| Sources passed closely, at 200 ft and at 100 ft short | **Failed at 200 ft:** 27 of 100 (mark: 70; as it stood, 9). **Passed at 100 ft:** 92 of 100 (mark: 80; as it stood, 13). At 200 ft short the map has a row at all for 509 of the 863 sources, at 100 ft for 694 |
+| Still of use? | **Passed.** At -65 or stronger the range is 238 ft long in the middle case (mark: 400) |
+
+The band, by the level of the last two seconds as a phone would hear it (feet against the car; minus is behind):
+
+| Level | The source is between |
+|---|---|
+| -53 or stronger | 93 ft behind and the car |
+| -59 to -54 | 151 ft behind and 20 ft ahead |
+| -71 to -60 | about 160 ft behind and 65 ft ahead |
+| -77 to -72 | 167 ft behind and 134 ft ahead |
+| -83 to -78 | 178 ft behind and 198 ft ahead |
+| -84 or weaker | 80 ft behind and 212 ft ahead |
+
+**What it says.** A strong level means the source is beside the car or already behind it, never ahead, because a
+reading is 1.3 s old when it reaches the map, and at 60 mph the car drives 115 ft in that time. A weak level means
+"within about 200 ft either way". After a close pass the map knows the level has fallen 5.3 s later in the middle
+case (my guess: 3 s), and the place it then gives is 9 ft from the truth in the middle case and within 60 ft in 89
+of 100. So the order of events for a source met for the first time, with a listener in the car: "near, somewhere
+in this band" during the approach, honest but wide; a firm place about five seconds after passing it.
+
+**Built:** `SourcePinBoard.approachBand` and two settings beside it; a row heard by a listening box has its range
+stretched to the band until its level has fallen 6 dB from its top. The place itself and everything fed by the
+phone's own hearings are unchanged. Checked by replaying the afternoon's drive: the phone-fed map still comes out
+identical on all 580 recorded rows; on the router-fed map the range is longer on 1,652 of 3,222 rows that are
+still coming up, shorter on none, and no other field moved. The share of the 1.3 s that is the 0.9 s lag might be recovered if the lag
+turns out to be in the position fixes and not in the router; that is not known.
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 

@@ -363,6 +363,41 @@ class SourcePinBoardTest {
     }
 
     @Test
+    fun aListeningBoxSourceStillBeingApproachedHasARangeThatReachesAheadUntilItsLevelFalls() {
+        val dense = SourcePinBoard()
+        val plain = SourcePinBoard()
+        val source = "00:11:22:33:44:70"
+        val alert = listOf(SourcePinBoard.Alert(source, true, "Patrol router"))
+        var t = 0L
+        // The car drives east at 13 m/s past a source 400 m down the road; heard twice a second, 1 dB weaker per 5 m.
+        fun driveTo(carM: Double) {
+            while (t / 1000.0 * 13.0 < carM) {
+                t += 500L
+                val at = t / 1000.0 * 13.0
+                val p = SourcePlacer.moved(40.0, -100.0, 90.0, at)
+                if (t % 1000L == 0L) { dense.onFix(t, p[0], p[1], 13.0, 90.0, 3.0); plain.onFix(t, p[0], p[1], 13.0, 90.0, 3.0) }
+                val level = (-45.0 - abs(400.0 - at) / 5.0).toInt().coerceAtLeast(-88)
+                dense.onListenerWifi(source, "", level, t, t)
+                plain.onWifi(source, "", level, t, t, false, 900L)
+            }
+        }
+        driveTo(225.0)
+        val coming = dense.snapshot(t, alert).rows.first()
+        val asBefore = plain.snapshot(t, alert).rows.first()
+        assertTrue("175 m short and still rising: the range reaches well ahead of the car, was ${coming.highM}", coming.highM >= 60)
+        assertTrue("and behind it, was ${coming.lowM}", coming.lowM <= -24)
+        assertTrue("the same hearings from a phone keep the engine's own range", asBefore.highM < coming.highM)
+        assertEquals("the place itself is the engine's", asBefore.alongM, coming.alongM)
+        driveTo(460.0)
+        val gone = dense.snapshot(t, alert).rows.first()
+        val goneBefore = plain.snapshot(t, alert).rows.first()
+        assertEquals("60 m past and 12 dB down: the range is the engine's own again", goneBefore.lowM, gone.lowM)
+        assertEquals(goneBefore.highM, gone.highM)
+        assertTrue("and it is short, was ${gone.lowM}..${gone.highM}", gone.highM - gone.lowM <= 45)
+        assertTrue("around where the source is", gone.lowM - 15 <= -60 && -60 <= gone.highM + 15)
+    }
+
+    @Test
     fun thousandsOfBoxesHeardByAListeningBoxBeforeAndAfterTheFirstFixDoNoHarm() {
         val board = SourcePinBoard()
         fun address(i: Int) = String.format("00:11:22:%02X:%02X:00", i / 256, i % 256)

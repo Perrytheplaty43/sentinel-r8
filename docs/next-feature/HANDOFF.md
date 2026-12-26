@@ -13,6 +13,14 @@ Written 23 December 2026 for the session that takes this work further. Read
   build on the phone has neither fix: it was installed before the replay was graded. Details under idea 59 in
   IDEAS.md. Still open: the phone's own correction looks like 2.6 s, not 3.0 s (my measuring script added half a
   second to every lean it reported); the side of the road is named too seldom to grade (13 networks).
+- **Also that night: what a listener can and cannot say before a source is reached (ideas 62 and 63).** It cannot
+  say how far ahead a source is: all four marks of idea 62 failed, because a source 200 ft ahead is as weak as
+  the many that never come close. It can give an honest range: `approachBand` stretches a row's range during the
+  approach, and that range held the true place in 84 of 100 seconds on the leg it was not made from (68 before),
+  92 of 100 at 100 ft short of a source passed closely (13 before), 27 of 100 at 200 ft short. A firm place
+  comes about five seconds after the pass. Leads not followed: the phone hears about 5 dB better ahead than
+  behind against the router, so two receivers at the two ends of a car carry "ahead or behind"; and a standing
+  source can be drawn ahead from memory of an earlier pass.
 - **Newest, 25 December 2026 (night): the listening router feeds the map live, with no laptop.**
   The router hands its readings to the phone over a network cable as they happen (`ListenerFeed`,
   `ListenerLink`, idea 61 in IDEAS.md). While the link is live the map's Wi-Fi hearings come from

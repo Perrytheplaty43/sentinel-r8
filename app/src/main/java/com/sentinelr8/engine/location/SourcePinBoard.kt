@@ -86,6 +86,13 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
          * position fixes'. Experimental.
          */
         val listenerStampLateMs: Long = 900L,
+        /**
+         * A listening box's source counts as not yet passed while the strongest level of its last
+         * [approachRecentMs] is less than this far under the strongest of the pass. Until then its range is
+         * stretched to [approachBand]. Experimental.
+         */
+        val approachFallenDb: Int = 6,
+        val approachRecentMs: Long = 2_000L,
         /** Hearings of one source further apart than this belong to different passes. */
         val passGapMs: Long = 20_000L,
         /** An open or passenger-named network of the same box counts for this long. */
@@ -186,6 +193,8 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         var guessAt = -1
         var guess: SideGuess.Guess? = null
         var strongest = -200
+        /** The strongest level of the pass so far, kept apart from [looks], which holds only the latest of them. */
+        var top = -200
     }
 
     private val trail = ArrayDeque<Fix>()
@@ -293,7 +302,9 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             p.level.clear()
             p.steadyM = 0.0
             p.steadyTop = -200
+            p.top = -200
         }
+        if (rssi > p.top) p.top = rssi
         val h = Heard(f.lat, f.lon, f.heading, f.odoM, rssi, atMs)
         p.looks.addLast(h)
         p.added++
@@ -528,8 +539,22 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             SourcePlacer.Movement.MOVED -> "it moves"
             SourcePlacer.Movement.WITH_CAR -> "travels with you"
         }
+        // A listening box hears a source long before the car reaches it, at a level that says "near" and not
+        // where. Until the level has fallen from its top, the range covers where such sources truly were.
+        var low = pin.lowM
+        var high = pin.highM
+        if (p != null && p.dense && steady == 0 && p.looks.isNotEmpty() && pin.state == SourcePlacer.State.LIVE && pin.movement != SourcePlacer.Movement.WITH_CAR) {
+            val from = p.looks.last().atMs - config.approachRecentMs
+            var recent = -200
+            for (h in p.looks) if (h.atMs >= from && h.rssi > recent) recent = h.rssi
+            if (recent > p.top - config.approachFallenDb) {
+                val band = approachBand(recent)
+                low = minOf(low, band[0].toDouble())
+                high = maxOf(high, band[1].toDouble())
+            }
+        }
         return Row(
-            label, pin.alongM.roundToInt(), pin.lowM.roundToInt(), pin.highM.roundToInt(), pin.state == SourcePlacer.State.PASSED, note,
+            label, pin.alongM.roundToInt(), low.roundToInt(), high.roundToInt(), pin.state == SourcePlacer.State.PASSED, note,
             key, steady, tag, side, sidePct, sideSure, off
         )
     }
@@ -548,6 +573,26 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         fun passengerName(name: String): Boolean {
             val n = name.lowercase()
             return n.isNotBlank() && PASSENGER_WORDS.any { it in n }
+        }
+
+        /**
+         * Where a source heard by a listening box truly was against the car, metres along the road (behind,
+         * ahead), while its level had not yet fallen from its top: the band that held 8 of 10, by the level
+         * of the last two seconds as a phone would hear it. Read off the way out of the drive of 25 December
+         * 2026 (4,685 passes) and judged on the way back: with it the range held the true place in 84 of 100
+         * seconds, against 68 without, and for sources passed closely in 92 of 100 at 100 ft short of them,
+         * against 13. At 200 ft short it still fails (27 of 100): that far ahead a source is as weak as
+         * the many that never come close. The band lies mostly behind the car at strong levels because a
+         * reading is about 1.3 s old when it reaches the map.
+         */
+        fun approachBand(rssi: Int): IntArray = when {
+            rssi >= -53 -> intArrayOf(-28, 0)
+            rssi >= -59 -> intArrayOf(-46, 6)
+            rssi >= -65 -> intArrayOf(-42, 20)
+            rssi >= -71 -> intArrayOf(-51, 20)
+            rssi >= -77 -> intArrayOf(-51, 41)
+            rssi >= -83 -> intArrayOf(-54, 60)
+            else -> intArrayOf(-24, 65)
         }
 
         /**
