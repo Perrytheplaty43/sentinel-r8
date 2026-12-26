@@ -5,6 +5,14 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
+- **Newest of all, 25 December 2026 (late night): the replay graded, and two faults of the router-fed map found
+  by it and fixed on the branch.** (1) The router's readings lie 0.9 s late against the phone's position fixes;
+  placed that much earlier, a strong network seen from both directions comes out 36 ft apart in the middle case
+  with no lean (`listenerStampLateMs`). (2) The "with you" rule fired for standing sources heard from afar; for a
+  listener's hearings it now needs a mile and is taken back on a pass (`withYouDenseM`, `withYouRiseDb`). The
+  build on the phone has neither fix: it was installed before the replay was graded. Details under idea 59 in
+  IDEAS.md. Still open: the phone's own correction looks like 2.6 s, not 3.0 s (my measuring script added half a
+  second to every lean it reported); the side of the road is named too seldom to grade (13 networks).
 - **Newest, 25 December 2026 (night): the listening router feeds the map live, with no laptop.**
   The router hands its readings to the phone over a network cable as they happen (`ListenerFeed`,
   `ListenerLink`, idea 61 in IDEAS.md). While the link is live the map's Wi-Fi hearings come from

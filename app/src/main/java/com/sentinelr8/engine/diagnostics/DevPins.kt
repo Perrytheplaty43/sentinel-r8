@@ -102,7 +102,7 @@ object DevPins {
         if (!enabled) return
         listenerLastMs = arrivedMs
         val open = synchronized(openKnown) { h.address in openKnown }
-        board.onWifi(h.address, h.name, h.rssi, h.heardAtMs, arrivedMs, open, 0L)
+        board.onListenerWifi(h.address, h.name, h.rssi, h.heardAtMs, arrivedMs, open)
         val label = synchronized(ruleOf) {
             ruleOf.getOrPut(h.address + "|" + h.name) {
                 try {

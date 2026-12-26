@@ -340,6 +340,67 @@ class SourcePinBoardTest {
     }
 
     @Test
+    fun heardByAListeningBoxASourceNeedsAMileOfSteadyLevelNotAThousandFeet() {
+        val board = SourcePinBoard()
+        val far = "00:11:22:33:44:60"
+        val alert = listOf(SourcePinBoard.Alert(far, true, "Patrol router"))
+        var t = 0L
+        // The car drives east at 27 m/s (60 mph); the box hears the source twice a second, always within 3 dB.
+        fun drive(seconds: Int) = repeat(seconds * 2) {
+            t += 500L
+            val p = SourcePlacer.moved(40.0, -100.0, 90.0, t / 1000.0 * 27.0)
+            if (t % 1000L == 0L) board.onFix(t, p[0], p[1], 27.0, 90.0, 3.0)
+            board.onListenerWifi(far, "", -84 + ((t / 500L) % 3).toInt(), t, t)
+        }
+        drive(30)
+        val early = board.snapshot(t, alert)
+        assertEquals("half a mile of steady level: a standing source far off the road does that too", 0, early.rows.first().withYouM)
+        assertEquals(0, early.withYou)
+        drive(40)
+        val late = board.snapshot(t, alert)
+        assertTrue("over a mile it travels with the car", late.rows.first().withYouM >= 1609)
+        assertEquals(1, late.withYou)
+    }
+
+    @Test
+    fun thousandsOfBoxesHeardByAListeningBoxBeforeAndAfterTheFirstFixDoNoHarm() {
+        val board = SourcePinBoard()
+        fun address(i: Int) = String.format("00:11:22:%02X:%02X:00", i / 256, i % 256)
+        // Before the first position fix nothing can be kept; afterwards the list of boxes is thinned as it grows.
+        for (i in 0 until 1700) board.onListenerWifi(address(i), "", -80, 1_000L + i, 1_000L + i)
+        var t = 10_000L
+        repeat(200) { s ->
+            t += 1000L
+            val p = SourcePlacer.moved(40.0, -100.0, 90.0, s * 12.0)
+            board.onFix(t, p[0], p[1], 12.0, 90.0, 3.0)
+            for (i in 0 until 20) board.onListenerWifi(address(s * 20 + i), "", -75, t + 900L, t + 900L)
+            board.onBluetooth(address(s), -70, t)
+        }
+        assertTrue(board.snapshot(t, emptyList()).placedNearby >= 0)
+    }
+
+    @Test
+    fun aSourceThatHeldItsLevelAndThenRisesFarAboveItIsBeingPassedAndLosesTheLabel() {
+        val board = SourcePinBoard(config = SourcePinBoard.Config(wifiStampLateMs = 0L))
+        val bus = "00:11:22:33:44:70"
+        val alert = listOf(SourcePinBoard.Alert(bus, true, "Patrol router"))
+        var t = 0L
+        fun step(rssi: Int) {
+            t += 1000L
+            val p = SourcePlacer.moved(40.0, -100.0, 90.0, t / 1000.0 * 12.0)
+            board.onFix(t, p[0], p[1], 12.0, 90.0, 3.0)
+            board.onWifi(bus, "", rssi, t, t)
+        }
+        repeat(40) { step(-86 + it % 3) }
+        assertTrue("held its level over 1,000 ft: taken to move with the car", board.snapshot(t, alert).rows.first().withYouM >= 305)
+        // Then the car reaches it: the level climbs 30 dB in a few seconds, as it does only for a source that is passed.
+        for (rssi in listOf(-78, -70, -62, -55, -60, -70)) step(rssi)
+        val after = board.snapshot(t, alert)
+        assertEquals("it stood after all", 0, after.rows.first().withYouM)
+        assertEquals(0, after.withYou)
+    }
+
+    @Test
     fun aStandingSourceIsNotTakenToMoveWithTheCar() {
         val s = Street()
         s.x = -300.0

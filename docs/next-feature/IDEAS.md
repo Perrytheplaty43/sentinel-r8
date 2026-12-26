@@ -1417,6 +1417,54 @@ What it shows.
 
 Written down, not marked: how many alert sources the app's rules find in the router's log against the number the phone alerted on; how often an alert row gets a side; how far off the road the two legs put the same network; the six noted moments drawn both ways. The alerts of the router-fed replay are simplified: an alert is up from the first hearing that matches a rule until 20 seconds after the last, with none of the app's other conditions.
 
+**The replay, graded (25 December 2026, night).** The marks stand as written above.
+
+| Question | Result |
+|---|---|
+| Is the replay faithful? | **Passed.** All 580 rows the phone recorded come out identical in every field. It first came out at 94.5 of 100; the cause was the feed's order, not the engine: a position fix carries its own time, which is up to a tenth of a second before the app receives it, so a feed sorted by time fed fixes to the engine before updates that in the car ran first. Fed in the recording's written order, it is exact |
+| Place along the road | **Failed, badly.** 4,178 networks placed on both legs: the two places 235 ft apart in the middle case (mark: 50), 9 of 10 within 602 ft (mark: 200), a lean of 112 ft forward per leg (mark: 15). My guess of about 40 ft was far too kind |
+| Side of the road | **Not counted.** The fit named a side on both legs for 13 networks only (11 of them on opposite sides, as they must be); 30 were needed. Where it only leaned, without naming a side, the two legs agreed no better than chance: 374 of 643 |
+| Travelling with the car | **Failed.** The patrol car that overtook carried the label on 267 of its 365 seconds, which passes its half. But the bus that stood at the light carried it on 90 of its 108 seconds |
+
+**Why the place mark failed: three things, found by taking the lean apart by speed.** A lean that grows with speed is
+a time error; one that is the same at every speed is a matter of hearing.
+
+1. **Half a second was my own measuring.** The script that turns a place on the road into a map point took the next
+   position fix, not the point between two fixes. That adds half a second of driving to every lean it has ever
+   reported, the phone's included: the phone's stamps are about 2.6 s late by this check, not 3.1, and the app's
+   correction of 3.0 s is a little too much. Left as it is until a second both-way drive says the same.
+2. **The router's readings lie 0.9 s late against the phone's position fixes.** With the measuring put right, strong
+   networks whose whole rise and fall was heard still leaned forward by 0.7 to 1.0 s of driving at every speed, alike
+   on both radios. Placed 0.9 s earlier, 393 such networks come out 36 ft apart in the middle case and within 138 ft
+   in 9 of 10, with a lean of 3 ft; 0.6 s leaves a lean and 1.2 s leans the other way. Ruled out as the cause: the
+   tie between the clocks (it agrees with plain reads of both clocks to a few tenths of a second), old readings
+   repeated by the router (a level repeats from one look to the next in 30 of 100 cases, as fresh measurements do),
+   and a level smoothed over time (a pass is as wide on the road at 60 mph as at 16: 92 ft against 77). Not known:
+   whether the lag is in the router's readings or in the position fixes; for the map it is the same.
+3. **Weak, far networks are heard better behind the car than ahead**, which puts them forward of where they are
+   however well the clocks agree: with every network counted, 0.9 s still leaves 99 ft between the two places.
+
+So, with a listener in the car and a source that is passed closely, the place along the road is good to about 20 ft
+either way in the middle case, judged by nothing but the same network seen from the two directions. The phone alone:
+about 40 ft, on the few networks it hears twice. This is fitted and judged on the same drive, so it is a
+measurement to be confirmed, not yet a result.
+
+**Why the "with you" mark failed.** A listener hears a standing source from far off, at a level that hardly changes
+for a long stretch of road. Fed the router's readings, the rule (level within 8 dB over 1,000 ft of road) labelled
+186 of the 6,337 boxes heard on the way out, nearly all of them on fast roads, and the bus, whose level stayed weak
+and flat for 1,250 ft of approach and then rose 40 dB in the last 200 ft. Level alone cannot tell a traveller from
+a far standing source: the patrol car that followed was as weak as they are. What differs is how long it lasts, and
+what happens next. The rule for a listener's hearings is now a mile of steady level, and the label is taken back
+when the level then rises 12 dB above it, because that is a pass. Replayed: on the way out only the patrol car
+carries the label (on 83 of its 365 seconds: it needs its mile first, and loses the label while it overtakes), the
+bus never; on the way back nothing does, where five sources did before. The rule was changed after seeing this
+drive, so this is not a test of it. The phone-fed map is unchanged: all 580 recorded rows still come out identical.
+
+Also written down: the app's rules find 33 alert sources in the router's hearings of the way out, where the phone
+alerted on 18. A gap in my own analysis, found the same night: the router writes the channel of a wide 5 GHz
+network with its width after it, and my scripts skipped such lines, so the counts above in this idea and the first
+replay lack those networks (one reading in five). The second replay and the place figures under point 2 have them.
+
 ### 60. Moving or standing, and which way, from a dense log
 - **What:** Two readings of a source's motion that need many readings per minute. First, while the car stands, a standing source holds its level and a moving one does not. Second, a source that stays in range far longer than a roadside source could is travelling the same way as the car, and a slow rise in its level says the gap is closing.
 - **From:** The router's log of the stretches the owner wrote notes about, 25 December 2026.
@@ -1440,8 +1488,10 @@ engine is fed from it, and no laptop is in the car.
   channel's share of the look, as in the analysis. Eight decibels (2.4 GHz) or five (5 GHz) are taken off, because the
   router reads that much stronger than a phone and the map's tables were measured on a phone.
 - **While the link is live** the map takes its Wi-Fi hearings from the router and none from the phone's own scans
-  (Bluetooth still comes from the phone), with no correction for a late stamp, since the router stamps a hearing when
-  it happens. If the link is silent for five seconds the phone's own hearings feed the map again.
+  (Bluetooth still comes from the phone). If the link is silent for five seconds the phone's own hearings feed the
+  map again. The first build, the one driven on 25 December, corrected nothing for a late stamp; the replay graded
+  the same night (idea 59) showed the router's readings lie 0.9 s late, and the engine now places them that much
+  earlier. That change is on the branch and not yet on the phone.
 - **The app's rules are applied to the router's hearings too.** A match is shown on the map as a row of its own,
   marked "(router)". It makes no sound, and the app's own alerts are unchanged.
 - **Every reading goes into the recording** (lines of kind RTR, with LSN for the state of the link and LAL for a
@@ -1480,6 +1530,12 @@ of their seconds such a row has a place, a side, or the "with you" label. One th
 the screen, found on this afternoon's replay while the car was out: the "with you" label fires for ordinary
 standing sources heard from far away (see idea 59, graded below), so the map's count of sources "with you" will
 be well above the true number, most of all on fast roads.
+
+**One more note before the data, after trying the grader on a stand-in made of this afternoon's drive.** There the
+clock mark's fit gives 2.57 s and an offset of 39 ft, and the phone's strongest moment comes 1.20 s after the
+router's in the middle case. So the "about 1.7 s" above was loosely derived, and the fair test is this: if the live
+feed gives about the same two numbers as this afternoon, the 0.9 s lag is real and the laptop's tie was not at
+fault; if both come out about 0.9 s larger, the laptop's tie was late and the live feed needs no correction.
 
 **A gap found in the earlier analysis while building this:** the router writes the channel of a wide 5 GHz network
 with its width after it, and the analysis scripts skipped such lines. The counts of idea 59 and the replay's feeds

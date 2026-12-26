@@ -65,6 +65,27 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         val withYouBandDb: Int = 8,
         val withYouM: Double = 305.0,
         val withYouMinLooks: Int = 5,
+        /**
+         * The same rule for a source heard by a listening box in the car, which hears much farther and many times
+         * as often as the phone: there it needs a mile, not 1,000 ft. On the drive of 25 December 2026, replayed
+         * on the box's readings, 1,000 ft labelled 186 of 6,337 boxes on one leg, nearly all of them standing
+         * sources heard from far off on a fast road, and a bus that stood at a light. A mile labelled 5, among
+         * them the one known true case, a patrol car that followed for two miles and then overtook.
+         */
+        val withYouDenseM: Double = 1_609.0,
+        /**
+         * A source that has held its level and then rises this far above it is being passed after all: it was
+         * a standing source heard from afar, and the label is taken back.
+         */
+        val withYouRiseDb: Int = 12,
+        /**
+         * How late a listening box's readings lie against the phone's position fixes. Measured on the drive of
+         * 25 December 2026 from networks the box heard in both directions on one road: with no correction a
+         * network's two places lay 78 ft apart in the middle case and leaned forward by 0.7 to 1.0 s of driving
+         * at every speed, alike on both of the box's radios. Not yet known: whether the lag is the box's or the
+         * position fixes'. Experimental.
+         */
+        val listenerStampLateMs: Long = 900L,
         /** Hearings of one source further apart than this belong to different passes. */
         val passGapMs: Long = 20_000L,
         /** An open or passenger-named network of the same box counts for this long. */
@@ -159,6 +180,8 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         val looks = ArrayDeque<Heard>()
         val level = ArrayDeque<Heard>()
         var steadyM = 0.0
+        var steadyTop = -200
+        var dense = false
         var added = 0
         var guessAt = -1
         var guess: SideGuess.Guess? = null
@@ -233,17 +256,25 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     fun onWifi(
         address: String, name: String, rssi: Int, heardAtMs: Long, arrivedAtMs: Long, open: Boolean = false,
         /** How late this hearing's stamp runs: a phone's scan about three seconds, a listening box that stamps a hearing as it happens none. */
-        stampLateMs: Long = config.wifiStampLateMs
+        stampLateMs: Long = config.wifiStampLateMs,
+        /** Heard by a listening box, which hears far more often and much farther than a phone. */
+        dense: Boolean = false
     ) {
         val key = SourcePlacer.boxKey(address)
         val atMs = heardAtMs - stampLateMs
         placer.onLook(key, SourcePlacer.Kind.WIFI, rssi, atMs)
-        hear(key, rssi, atMs)
+        hear(key, rssi, atMs, dense)
         if (open || passengerName(name)) publicSeen[key] = arrivedAtMs
         val looks = heard.getOrPut(key) { ArrayDeque() }
         looks.addLast(Look(name, rssi, arrivedAtMs))
         while (arrivedAtMs - looks.first().atMs > config.markFreshMs) looks.removeFirst()
         if (heard.size > 600) heard.values.removeAll { arrivedAtMs - it.last().atMs > config.markFreshMs }
+    }
+
+    /** A Wi-Fi hearing of a listening box in the car: its own lateness, and the longer "with you" rule of a dense feed. */
+    @Synchronized
+    fun onListenerWifi(address: String, name: String, rssi: Int, heardAtMs: Long, arrivedAtMs: Long, open: Boolean = false) {
+        onWifi(address, name, rssi, heardAtMs, arrivedAtMs, open, config.listenerStampLateMs, dense = true)
     }
 
     @Synchronized
@@ -253,13 +284,15 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     }
 
     /** Keeps a hearing with where the car was at that moment, for the guesses across the road and for "moves with you". */
-    private fun hear(key: String, rssi: Int, atMs: Long) {
+    private fun hear(key: String, rssi: Int, atMs: Long, dense: Boolean = false) {
         val f = fixAt(atMs) ?: return
         val p = passesHeard.getOrPut(key) { HeardPass() }
+        if (dense) p.dense = true
         if (p.looks.isNotEmpty() && atMs - p.looks.last().atMs > config.passGapMs) {
             p.looks.clear()
             p.level.clear()
             p.steadyM = 0.0
+            p.steadyTop = -200
         }
         val h = Heard(f.lat, f.lon, f.heading, f.odoM, rssi, atMs)
         p.looks.addLast(h)
@@ -269,9 +302,19 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         p.level.addLast(h)
         if (p.level.size > 150) p.level.removeFirst()
         while (p.level.maxOf { it.rssi } - p.level.minOf { it.rssi } > config.withYouBandDb) p.level.removeFirst()
-        if (p.level.size >= config.withYouMinLooks) p.steadyM = maxOf(p.steadyM, p.level.last().odoM - p.level.first().odoM)
-        if (passesHeard.size > 1500) passesHeard.values.removeAll { atMs - it.looks.last().atMs > 120_000L }
+        // Held its level and now rises far above it: it is being passed, so it stood. The label is taken back.
+        if (p.steadyM > 0.0 && rssi >= p.steadyTop + config.withYouRiseDb) p.steadyM = 0.0
+        if (p.level.size >= config.withYouMinLooks) {
+            val run = p.level.last().odoM - p.level.first().odoM
+            if (run > p.steadyM) {
+                p.steadyM = run
+                p.steadyTop = p.level.maxOf { it.rssi }
+            }
+        }
+        if (passesHeard.size > 1500) passesHeard.values.removeAll { it.looks.isEmpty() || atMs - it.looks.last().atMs > 120_000L }
     }
+
+    private fun withYouNeed(p: HeardPass) = if (p.dense) config.withYouDenseM else config.withYouM
 
     private class Across(val offM: Int, val side: Int, val pct: Int, val sure: Boolean)
 
@@ -365,7 +408,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             }
             if (rows.size < config.maxRows) rows += row(a.label, pin, key, a.wifi, nowMs)
         }
-        val withYou = passesHeard.values.count { it.steadyM >= config.withYouM && it.looks.isNotEmpty() && nowMs - it.looks.last().atMs <= 30_000L }
+        val withYou = passesHeard.values.count { it.steadyM >= withYouNeed(it) && it.looks.isNotEmpty() && nowMs - it.looks.last().atMs <= 30_000L }
         var test: Test? = null
         if (mark != null) {
             used += mark.key
@@ -460,7 +503,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         var sideSure = false
         var off = 0
         val p = passesHeard[key]
-        if (p != null && p.steadyM >= config.withYouM) {
+        if (p != null && p.steadyM >= withYouNeed(p)) {
             steady = p.steadyM.roundToInt()
         } else {
             across(key, !wifi)?.let { a ->

@@ -41,12 +41,17 @@ class SourcePinBoardReplayTest {
         val path = System.getenv("SENTINEL_PINS_REPLAY")
         assumeTrue("no private recording configured", !path.isNullOrBlank() && File(path!!).isFile)
         val out = File(System.getenv("SENTINEL_PINS_OUT")?.takeIf { it.isNotBlank() } ?: "$path.rows.csv")
-        val lateMs = System.getenv("SENTINEL_PINS_LATE_MS")?.toLongOrNull() ?: 3_000L
+        val lateEnv = System.getenv("SENTINEL_PINS_LATE_MS")?.toLongOrNull()
+        // SENTINEL_PINS_LISTENER=1: the feed's Wi-Fi hearings are a listening box's, and take the path the live feed takes.
+        val listener = System.getenv("SENTINEL_PINS_LISTENER") == "1"
         val maxRows = System.getenv("SENTINEL_PINS_MAX_ROWS")?.toIntOrNull() ?: 2
         val byRules = System.getenv("SENTINEL_PINS_ALERTS") == "rules"
         val snapAt = (System.getenv("SENTINEL_PINS_SNAP_AT") ?: "").split(';').mapNotNull { it.trim().toLongOrNull() }
 
-        val board = SourcePinBoard(config = SourcePinBoard.Config(wifiStampLateMs = lateMs, maxRows = maxRows))
+        val base = SourcePinBoard.Config(maxRows = maxRows)
+        val board = SourcePinBoard(
+            config = if (listener) base.copy(listenerStampLateMs = lateEnv ?: base.listenerStampLateMs) else base.copy(wifiStampLateMs = lateEnv ?: 3_000L)
+        )
         val rules = DefaultSignatureCatalog.defaultRules
         class Up(val address: String, val label: String, var lastMs: Long)
         val up = LinkedHashMap<String, Up>()
@@ -73,7 +78,8 @@ class SourcePinBoardReplayTest {
                         val rssi = f[3].toInt()
                         val heard = f[4].toLong()
                         val name = if (f.size > 6) f[6] else ""
-                        board.onWifi(address, name, rssi, heard, arrived, f[5] == "1")
+                        if (listener) board.onListenerWifi(address, name, rssi, heard, arrived, f[5] == "1")
+                        else board.onWifi(address, name, rssi, heard, arrived, f[5] == "1")
                         if (byRules) {
                             val seen = RawSignalObservation(
                                 macOrId = address.uppercase(Locale.US), nameOrSsid = name.ifEmpty { null }, rssi = rssi,
