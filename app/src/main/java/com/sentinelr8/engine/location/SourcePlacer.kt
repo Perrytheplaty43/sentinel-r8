@@ -307,6 +307,19 @@ class SourcePlacer(private val config: Config = Config()) {
 
     /** Metres driven at the point where the car last turned round; null if it has not. */
     private var turnOdo: Double? = null
+    private var turnsFound = 0
+    private var turnFoundAtMs = 0L
+
+    /**
+     * How often the car has been found to turn round since the engine started, and the clock of the fix at which
+     * the latest was found (0: never). For the developer's screen and the recording, so that a turn-round found at
+     * an ordinary corner can be seen as it happens; nothing is placed by them.
+     */
+    val turnRounds: Int @Synchronized get() = turnsFound
+    val lastTurnAtMs: Long @Synchronized get() = turnFoundAtMs
+
+    /** Sources whose place is kept from an earlier pass of this drive and may be drawn from it when they are heard again. */
+    val memoryPlaces: Int @Synchronized get() = sources.values.count { s -> !s.mover && s.past.any { memorable(it) } }
     private val sources = object : LinkedHashMap<String, Source>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Source>?): Boolean = size > config.maxSources
     }
@@ -451,6 +464,8 @@ class SourcePlacer(private val config: Config = Config()) {
         lastSpeed = 0.0
         keptCourse = Double.NaN
         turnOdo = null
+        turnsFound = 0
+        turnFoundAtMs = 0L
     }
 
     private fun close(s: Source, c: Live) {
@@ -629,6 +644,8 @@ class SourcePlacer(private val config: Config = Config()) {
         // The same turn is found again at every fix while the car drives back along the road it came by.
         if (before != null && apex - before < config.turnMinM) return
         turnOdo = apex
+        turnsFound++
+        turnFoundAtMs = car.tMs
         for (s in sources.values) {
             val c = s.live ?: continue
             if (!c.withCar) splitAt(s, c, apex)

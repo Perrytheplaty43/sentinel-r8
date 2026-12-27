@@ -311,27 +311,15 @@ fun HudScreen(
 
             if (com.sentinelr8.engine.diagnostics.DevPins.enabled) {
                 // The experimental build (the one with the drive recorder): the developer's road map is the
-                // main element, heading-up, in place of the circle. Nothing else on the screen changes.
-                Row(
+                // screen. It has the full width and all the height that can be spared; the speed, what is
+                // scanning and a plate for each alert float over its right, clear of the road. The app's own
+                // banner, notices and controls are as they were; its list of alerts is one line while empty.
+                com.sentinelr8.ui.dev.SourcePinsStage(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(360.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    com.sentinelr8.ui.dev.SourcePinsMap(
-                        modifier = Modifier
-                            .weight(0.57f)
-                            .fillMaxHeight()
-                    )
-                    SpeedAndHeartbeatColumn(
-                        hudState = hudState,
-                        onOpenDevOptions = openThrottleGuide,
-                        modifier = Modifier
-                            .weight(0.43f)
-                            .fillMaxHeight(),
-                        middle = { com.sentinelr8.ui.dev.SourcePinsReadout() }
-                    )
-                }
+                        .weight(2.4f),
+                    corner = { DevCorner(hudState = hudState, onOpenDevOptions = openThrottleGuide) }
+                )
             } else
             Row(
                 modifier = Modifier
@@ -367,7 +355,18 @@ fun HudScreen(
                 onTriggerTestAlert = onTriggerTestAlert
             )
 
-            com.sentinelr8.ui.dev.SourcePinsRows()
+            // The alerts on the map have their plates on it; under it only the test transmitter and the last message.
+            com.sentinelr8.ui.dev.SourcePinsRows(alerts = false)
+            if (com.sentinelr8.engine.diagnostics.DevPins.enabled && combinedThreats.isEmpty()) {
+                // Nothing to list: one line, so that the map above has the height.
+                Text(
+                    text = HudStatusText.feedHeader(combinedThreats) + (if (hudState.isScanning) "  ·  nothing matched in range" else "  ·  scanner idle"),
+                    style = SentinelTextStyles.PillLabel,
+                    color = SentinelColors.TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else
             ActiveThreatsFeed(
                 quietBelowMph = hudState.settings.quietRideMph.takeIf { hudState.settings.quietRideEnabled },
                 threats = combinedThreats,
@@ -1529,6 +1528,91 @@ private fun SpeedAndHeartbeatColumn(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * The experimental build's corner of the map: speed, course and what is scanning, as small as it stays readable,
+ * so that the map has the screen. The same facts as [SpeedAndHeartbeatColumn], without the cards.
+ */
+@Composable
+private fun DevCorner(hudState: SentinelHudState, onOpenDevOptions: () -> Unit) {
+    val counters by SentinelServiceController.scanCounters.collectAsStateWithLifecycle()
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = HudStatusText.speedLabel(hudState.speedMph),
+                style = SentinelTextStyles.SpeedReadout.copy(fontSize = 30.sp, lineHeight = 32.sp),
+                color = SentinelColors.TextPrimary,
+                maxLines = 1,
+                softWrap = false
+            )
+            Text(
+                text = "MPH",
+                style = SentinelTextStyles.SpeedUnit.copy(fontSize = 10.sp),
+                color = SentinelColors.TextMuted,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(bottom = 5.dp)
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = if (hudState.headingValid) HudStatusText.cardinal(hudState.headingDegrees) else "—",
+                style = SentinelTextStyles.TelemetryMonoSmall,
+                color = SentinelColors.FixedAlprCyan,
+                maxLines = 1,
+                modifier = Modifier.padding(bottom = 5.dp)
+            )
+        }
+        HudStatusText.roadLabel(hudState.currentRoadName)?.let { road ->
+            Text(text = road, style = SentinelTextStyles.TelemetryMonoSmall.copy(fontSize = 10.sp), color = SentinelColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (hudState.quietRideActive) {
+            Text(text = "QUIET RIDE <${hudState.settings.quietRideMph}", style = SentinelTextStyles.PillLabel.copy(fontSize = 10.sp), color = SentinelColors.FixedAlprCyan, maxLines = 1)
+        }
+        // What is scanning, as words: green while it runs.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "BLE ${HudStatusText.compactCount(counters.blePackets)}",
+                style = SentinelTextStyles.PillLabel.copy(fontSize = 10.sp),
+                color = if (hudState.bleActive) SentinelColors.ArmedGreen else SentinelColors.TextMuted,
+                maxLines = 1, softWrap = false
+            )
+            Text(
+                text = "WIFI ${HudStatusText.compactCount(counters.wifiScans)}",
+                style = SentinelTextStyles.PillLabel.copy(fontSize = 10.sp),
+                color = if (hudState.wifiActive) SentinelColors.ArmedGreen else SentinelColors.TextMuted,
+                maxLines = 1, softWrap = false
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (Edition.HAS_R8_BRIDGE) {
+                val r8 = HudStatusText.withVoltage(HudStatusText.r8Pill(hudState.settings.unidenR8Enabled, hudState.unidenR8Status), hudState.r8Voltage)
+                Text(
+                    text = r8.label,
+                    style = SentinelTextStyles.PillLabel.copy(fontSize = 10.sp),
+                    color = if (r8.level == PillLevel.OFF) SentinelColors.TextMuted else pillColor(r8.level, okColor = SentinelColors.ArmedGreen),
+                    maxLines = 1, softWrap = false
+                )
+            }
+            val air = HudStatusText.airPill(hudState.settings.adsbEnabled, hudState.adsbStatus)
+            Text(
+                text = air.label,
+                style = SentinelTextStyles.PillLabel.copy(fontSize = 10.sp),
+                color = if (air.level == PillLevel.OFF) SentinelColors.TextMuted else pillColor(air.level, okColor = SentinelColors.AviationViolet),
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (showsWifiSpeed(hudState)) {
+            Text(
+                text = wifiSpeedText,
+                style = SentinelTextStyles.PillLabel.copy(fontSize = 9.sp),
+                color = wifiSpeedColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable(onClick = onOpenDevOptions)
+            )
         }
     }
 }

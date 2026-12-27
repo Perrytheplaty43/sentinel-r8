@@ -38,9 +38,32 @@ Written 23 December 2026 for the session that takes this work further. Read
   **Ready for that drive:** a route is drawn and sent to the owner as a picture (a horseshoe of four streets
   driven out and back, 4.9 miles, 1.2 miles each way on streets the three graded drives did not use, three
   right-angled corners taken both ways, one turn-round; private `analysis/route2/route4.py`, `draw4.py`). How
-  the marks are read on it is in IDEAS.md under the marks. The phone build with the three changes is built in
-  the phone-build folder and NOT installed; the phone still runs the build with the turn-round rule and the
-  105 ft range. The drive is graded by replay whichever build is on the phone.
+  the marks are read on it is in IDEAS.md under the marks. The drive is graded by replay whichever build is on
+  the phone.
+  **On the phone since the evening of 26 December 2026, at the owner's word:** the three changes, with the
+  experimental screen reworked for what the map can now do. The owner asked for a quick, crude rework before
+  the next drive, and then, seeing the first try, for the map to be the main thing with the rest made small
+  or laid over it. On the upright screen (`SourcePinsStage`) the map now has the full width and nearly all
+  the height. Above it one thin strip: the receiver's cable, the car's position when it is rough, how many
+  places the memory keeps and how many are drawn from it now, turn-rounds found, and "TURNED ROUND n s ago"
+  for 20 s after the engine finds one, so that one found at an ordinary corner is seen as it happens. The
+  map runs from 300 ft behind the car to 800 ft ahead, with figures at 200, 400 and 600 ft (it was 500
+  behind to 300 ahead, from when nothing was known of a source before it was reached). The road runs a
+  third of the way across from the left. Over the map's right float the speed and what is scanning (plain
+  words in place of the cards), then a plate for each alert with the distance first, then what it is, then
+  "HEARD NOW", "FROM MEMORY" or "PASSED", its range and its side, and last the key to the shapes. Nothing is
+  drawn under the floating things: a place further right than the clear part is drawn at its edge. A shape
+  says how a place is known (filled dot: heard now; diamond: from memory; small faint dot: passed). The
+  app's list of alerts is one line while it is empty and has its usual cards when it is not. The sideways
+  screen keeps its band and rows, with the new stretch and shapes. The app's own banner, notices and
+  controls are untouched, and so is every alert. For it the engine gained three read-only counts
+  (`SourcePlacer.turnRounds`, `lastTurnAtMs`, `memoryPlaces`) and the board's dots carry `remembered` and
+  `passed`; nothing is placed differently. The recording has a new line, `TURN,count,seconds since it was
+  found`, each time the engine on the phone finds a turn-round. Hold the status strip at a standstill to
+  see made-up sources with every shape. Checked by eye on the phone at a standstill, empty and with the
+  made-up sources: nothing is cut off, three plates fit, and the key shrinks to one line when they do. NOT
+  CHECKED: the screen in a moving car, and with the app's own notices open above it, which take height
+  from the map.
   **Looked at and left:** timing a source's reply the moment the rear receiver hears it (idea 70). Counted on
   the recordings before building anything: about one alert-class meeting in six stays within asking range for
   three seconds. It transmits more than the one exception allows, so it is the owner's decision; not built,

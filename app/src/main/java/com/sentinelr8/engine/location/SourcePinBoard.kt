@@ -100,10 +100,14 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         val publicFreshMs: Long = 10 * 60_000L,
         /** From this share on, the side guess is drawn as a side; below it the panel says it cannot tell. */
         val sideSureShare: Double = 0.75,
-        /** The strip shows sources from this far behind the car (500 ft)... */
-        val stripBehindM: Double = 152.4,
-        /** ...to this far ahead (300 ft). */
-        val stripAheadM: Double = 91.44,
+        /**
+         * The strip shows sources from this far behind the car (300 ft)...
+         * Until 26 December 2026 it ran from 500 ft behind to 300 ft ahead, when nothing was known of a source before
+         * the car reached it. A source drawn from memory is known well before, so most of the strip now lies ahead.
+         */
+        val stripBehindM: Double = 91.44,
+        /** ...to this far ahead (800 ft). */
+        val stripAheadM: Double = 243.84,
         val maxDots: Int = 80,
         val maxRows: Int = 2,
         /**
@@ -187,7 +191,11 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
      */
     data class Dot(
         val alongM: Float, val lowM: Float, val highM: Float, val bluetooth: Boolean,
-        val offM: Float = 0f, val side: Int = 0, val sideSure: Boolean = false
+        val offM: Float = 0f, val side: Int = 0, val sideSure: Boolean = false,
+        /** Drawn where an earlier pass of this drive put it, not where it is being heard now. */
+        val remembered: Boolean = false,
+        /** The car is well past it. */
+        val passed: Boolean = false
     )
 
     /**
@@ -215,7 +223,14 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         /** Says so when the car's own position is rough or missing, since every place on the map hangs on it; otherwise empty. */
         val fixNote: String = "",
         /** The check of the receivers at the two ends of the car ([EndsGuess.check]); null until a hearing has been judged. */
-        val endsCheck: EndsGuess.Check? = null
+        val endsCheck: EndsGuess.Check? = null,
+        /** Sources on the strip that are drawn from memory just now. */
+        val fromMemory: Int = 0,
+        /** Sources whose place is kept from an earlier pass of this drive ([SourcePlacer.memoryPlaces]). */
+        val memoryPlaces: Int = 0,
+        /** Turn-rounds found on this drive, and seconds since the latest was found (-1: none). */
+        val turnRounds: Int = 0,
+        val turnAgoS: Int = -1
     )
 
     /** A transmitter whose true place the driver marked. */
@@ -583,21 +598,27 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         }
         val dots = ArrayList<Dot>()
         var nearby = 0
+        var fromMemory = 0
         for (pin in placer.pins()) {
             if (pin.movement == SourcePlacer.Movement.WITH_CAR || pin.movement == SourcePlacer.Movement.MOVED) continue
             if (pin.alongM < -config.stripBehindM || pin.alongM > config.stripAheadM) continue
             nearby++
+            if (pin.remembered) fromMemory++
             if (pin.id in used || dots.size >= config.maxDots) continue
             val bluetooth = pin.kind == SourcePlacer.Kind.BLUETOOTH
+            val passed = pin.state == SourcePlacer.State.PASSED
             if (pin.remembered && abs(pin.acrossM) >= config.rememberAcrossM) {
                 // Drawn where it was: that place has a true position across the car's path, which no guess of the side should replace.
-                dots += Dot(pin.alongM.toFloat(), pin.lowM.toFloat(), pin.highM.toFloat(), bluetooth, abs(pin.acrossM).toFloat(), if (pin.acrossM < 0) -1 else 1, true)
+                dots += Dot(pin.alongM.toFloat(), pin.lowM.toFloat(), pin.highM.toFloat(), bluetooth, abs(pin.acrossM).toFloat(), if (pin.acrossM < 0) -1 else 1, true, remembered = true, passed = passed)
                 continue
             }
             val a = if (pin.remembered) null else across(pin.id, bluetooth)
-            dots += Dot(pin.alongM.toFloat(), pin.lowM.toFloat(), pin.highM.toFloat(), bluetooth, a?.offM?.toFloat() ?: 0f, a?.side ?: 0, a?.sure ?: false)
+            dots += Dot(pin.alongM.toFloat(), pin.lowM.toFloat(), pin.highM.toFloat(), bluetooth, a?.offM?.toFloat() ?: 0f, a?.side ?: 0, a?.sure ?: false, remembered = pin.remembered, passed = passed)
         }
+        val turnAt = placer.lastTurnAtMs
         return Snapshot(
+            fromMemory = fromMemory, memoryPlaces = placer.memoryPlaces, turnRounds = placer.turnRounds,
+            turnAgoS = if (turnAt == 0L) -1 else ((nowMs - turnAt) / 1000L).coerceIn(0L, 99_999L).toInt(),
             placedNearby = nearby, withYou = withYou, rows = rows, unplaced = unplaced, dots = dots, test = test, message = message,
             canMark = pending == null && !lat.isNaN() && speed <= config.standingMps, marking = pending != null,
             fixNote = fixNote(nowMs),

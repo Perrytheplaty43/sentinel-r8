@@ -456,8 +456,13 @@ class SourcePlacerTest {
         placer.onFix(0L, lat, lon, 20.0, 90.0)
         leg(90.0, 400)
         assertEquals(1, placer.passesOf("a").size)
+        assertEquals("no turn-round on a straight road", 0, placer.turnRounds)
         leg(270.0, 100)
         assertEquals("back along the same road: the pass is cut at the turn", 2, placer.passesOf("a").size)
+        assertEquals("and the turn-round is counted, for the developer's screen", 1, placer.turnRounds)
+        assertTrue(placer.lastTurnAtMs > 0L)
+        leg(270.0, 200)
+        assertEquals("the same turn-round is not counted again further down the road", 1, placer.turnRounds)
     }
 
     @Test

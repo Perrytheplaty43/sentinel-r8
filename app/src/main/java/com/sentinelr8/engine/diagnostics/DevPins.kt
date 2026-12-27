@@ -192,6 +192,11 @@ object DevPins {
         }
         val snap = board.snapshot(now, all)
         if (!sampleOn) shown.value = snap
+        // A turn-round as the engine found it on the road: how many so far, and seconds since this one was found.
+        if (snap.turnRounds != turnsSaid) {
+            turnsSaid = snap.turnRounds
+            if (snap.turnRounds > 0) DriveProbe.note("TURN", "${snap.turnRounds},${snap.turnAgoS}")
+        }
         // The check of the two receivers, whenever it has moved on: what it found, hearings judged ahead and behind, their middles, the cut in use.
         snap.endsCheck?.let { c ->
             if (c.ahead + c.behind != endsCheckSaid) {
@@ -223,6 +228,7 @@ object DevPins {
     }
 
     private var endsCheckSaid = 0
+    private var turnsSaid = 0
 
     /** The "mark test" button. Only does something while the phone stands still. */
     @Volatile private var sampleOn = false
@@ -236,20 +242,22 @@ object DevPins {
         if (on && lastSpeedMps > 1.5) return
         sampleOn = on
         shown.value = if (!on) SourcePinBoard.Snapshot() else SourcePinBoard.Snapshot(
-            placedNearby = 8, withYou = 1, sample = true,
+            placedNearby = 9, withYou = 1, sample = true, fromMemory = 3, memoryPlaces = 34, turnRounds = 1, turnAgoS = 8,
             rows = listOf(
-                SourcePinBoard.Row("Sample alert A", alongM = 46, lowM = 30, highM = 61, passed = false, note = "made up", side = -1, sidePct = 82, sideSure = true, offM = 21, ends = 1, endsHearings = 2, endsAgeS = 4, endsDiffDb = 1),
-                SourcePinBoard.Row("Sample alert B", alongM = -61, lowM = -79, highM = -43, passed = true, note = "made up", tag = SourcePinBoard.BUS_TAG, side = 1, sidePct = 58, offM = 37)
+                SourcePinBoard.Row("Sample alert A", alongM = 150, lowM = 118, highM = 182, passed = false, note = "seen here 6 min ago (made up)", remembered = true),
+                SourcePinBoard.Row("Sample alert B", alongM = 46, lowM = 30, highM = 61, passed = false, note = "made up", side = -1, sidePct = 82, sideSure = true, offM = 21, ends = 1, endsHearings = 2, endsAgeS = 4, endsDiffDb = 1),
+                SourcePinBoard.Row("Sample alert C", alongM = -61, lowM = -79, highM = -43, passed = true, note = "made up", tag = SourcePinBoard.BUS_TAG, side = 1, sidePct = 58, offM = 37)
             ),
             dots = listOf(
+                SourcePinBoard.Dot(205f, 165f, 245f, bluetooth = false, remembered = true),
+                SourcePinBoard.Dot(110f, 78f, 142f, bluetooth = false, offM = 24f, side = 1, sideSure = true, remembered = true),
                 SourcePinBoard.Dot(76f, 64f, 88f, bluetooth = false, offM = 15f, side = 1, sideSure = true),
                 SourcePinBoard.Dot(40f, 30f, 50f, bluetooth = true, offM = 70f, side = 1, sideSure = true),
                 SourcePinBoard.Dot(15f, 5f, 25f, bluetooth = false, offM = 46f),
-                SourcePinBoard.Dot(-30f, -40f, -20f, bluetooth = true, offM = 24f, side = -1),
-                SourcePinBoard.Dot(-107f, -120f, -95f, bluetooth = false),
-                SourcePinBoard.Dot(-137f, -150f, -125f, bluetooth = false, offM = 61f)
+                SourcePinBoard.Dot(-30f, -40f, -20f, bluetooth = true, offM = 24f, side = -1, passed = true),
+                SourcePinBoard.Dot(-70f, -80f, -60f, bluetooth = false, passed = true)
             ),
-            message = "SAMPLE: made-up sources, to show the symbols. Hold the map's title again to end it.",
+            message = "SAMPLE: made-up sources, to show the symbols. Hold the status lines again to end it.",
             endsCheck = EndsGuess.Check(EndsGuess.Standing.WORKS, 31, 24, -0.5, -5.0, -2.75)
         )
     }

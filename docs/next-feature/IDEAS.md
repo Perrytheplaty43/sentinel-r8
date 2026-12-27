@@ -2604,6 +2604,13 @@ over the whole recording, as written, with the figure for the two new streets al
 the real turn-round is the one at the far end and "a corner" is every right-angled corner of the route. What the
 route cannot do: with one real turn-round, "every real one found" rests on a single case.
 
+**What the phone itself writes down on that drive (added 26 December 2026, before the drive).** The build on
+the phone now writes a line into the recording each time its engine finds a turn-round, with the count and how
+many seconds ago it was. Mark 4 is still graded by replay, as written; the lines only show beside it what the
+phone did at the time, and a difference between the two is reported as a difference, not as a pass or a fail.
+The screen shows the same for 20 s, so a turn-round found at an ordinary corner can be noted by whoever rides
+along.
+
 ### 70. Timed replies, asked for the moment the rear receiver hears a source
 
 - **What:** Idea 9 again (the phone times a router's automatic reply and so gets a true distance), with the one thing it lacked: the rear receiver's live feed names a source and its channel within a fraction of a second of first hearing it, where the phone learns of it from a scan result that is seconds old.

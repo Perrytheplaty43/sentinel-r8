@@ -416,7 +416,8 @@ class SourcePinBoardTest {
         val snap = board.snapshot(t, emptyList())
         assertTrue("the boxes just heard are on the map, was ${snap.placedNearby}", snap.placedNearby >= 20)
         assertTrue("never more dots than the map has room for, was ${snap.dots.size}", snap.dots.size in 1..SourcePinBoard.Config().maxDots)
-        assertTrue("every dot within the map's stretch of road", snap.dots.all { it.alongM >= -152.4f && it.alongM <= 91.44f })
+        val strip = SourcePinBoard.Config()
+        assertTrue("every dot within the map's stretch of road", snap.dots.all { it.alongM >= -strip.stripBehindM.toFloat() && it.alongM <= strip.stripAheadM.toFloat() })
         // Far more boxes were heard than the map shows: the ones left behind are not counted as nearby.
         assertTrue("was ${snap.placedNearby}", snap.placedNearby < 1_000)
     }
