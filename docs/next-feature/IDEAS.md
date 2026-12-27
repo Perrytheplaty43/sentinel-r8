@@ -3125,8 +3125,8 @@ sent.** The owner's words on idea 70: "yes implement literally anything you can 
   "One make, one length" decides whether a distance can be had from the first reply: with the make's length
   known beforehand, the reading less that length is the distance. That would mean keeping a short table of
   lengths by make between drives, which names no source and no place; it is asked before it is kept.
-- **Fate:** open. The corrected build is made and not installed; the build on the phone still drops every
-  timed distance.
+- **Fate:** open. The corrected build is on the owner's phone (installed over the old one, the settings
+  file unchanged byte for byte), not yet opened or driven.
 
 ### 75. The receiver's hearings raise real alerts
 

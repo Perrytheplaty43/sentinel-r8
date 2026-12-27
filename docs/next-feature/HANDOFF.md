@@ -5,8 +5,8 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
-- **Newest of all (26 December 2026, close to midnight): the desk check overturned idea 74's method, and the
-  corrected build is made but NOT installed.** The owner ran the test switch at a desk for two minutes.
+- **Newest of all (26 December 2026, close to midnight): the desk check overturned idea 74's method; the
+  method was reworked and the corrected build is on the phone, not yet driven.** The owner ran the test switch at a desk for two minutes.
   Requests built from a channel alone are answered (0.91 times as often as scan-built ones). But **every
   timed reading is about two miles too long**: a router that does not speak the timing protocol waits a
   fixed moment before it answers, this phone does not take it out, and the wait differs from router to
@@ -18,10 +18,13 @@ Written 23 December 2026 for the session that takes this work further. Read
     with you" on stricter rules; "moving" removed. Replayed over the older road recordings with
     `TimedFixReplayTest` (private feed): it speaks twice in 24 passes, one place and one "driving along",
     both believable, neither with a truth.
-  - **Do next, in this order:** (1) ask the owner before installing the corrected build (it is in the
-    phone-build folder; say what is new). (2) A second two-minute desk check with the test switch: the
-    plate of a router should read "TIMED · n replies", never a distance, and the recording's TROW lines
-    should carry readings. (3) The first drive, receiver cabled in, test switch set at a standstill, **out
+  - **The corrected build is on the phone** (installed over the old one at the owner's word, the settings
+    file unchanged byte for byte; not yet opened).
+  - **Do next, in this order:** (1) A second two-minute desk check with the test switch, by the owner. At
+    a desk nothing is placed, so there is no plate to read: check the status line ("TIMED: n of m
+    answered") and, in the recording, that every ASK line names one source, that a source keeps one way of
+    asking, how long a request takes, and that ACFG now agrees with Android on the block centre. (2) The
+    first drive, receiver cabled in, test switch set at a standstill, **out
     and back along the same road** (the "same router twice" mark needs both directions). Grade against the
     five marks of idea 74 as written (the third fails in its first half, known beforehand) and the six
     added marks.
