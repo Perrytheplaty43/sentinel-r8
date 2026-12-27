@@ -5,7 +5,31 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
-- **Newest of all (26 December 2026, night): the horseshoe drive is driven and graded. All four marks passed.**
+- **Newest of all (26 December 2026, late night): the owner's steer on places kept between drives, measured
+  (idea 73). Not built into the app.** Asked whether places should be kept from one drive to the next, the
+  owner said: only if it helps what the app was made to detect, such as quieting false alerts, and things
+  that never move, such as plate-reader cameras.
+  **The app already does both, from its own alert log** (copied from the phone read-only, 13 days):
+  `FixedRouterLearner` has learned 14 routers as mounted and kept 31 of 282 router alerts quiet;
+  `KnownSiteIndex` now holds the first plate-reader camera this phone has confirmed (matched by name on two
+  days at one spot) and announces it ahead.
+  **What the receiver adds, measured:** nothing for cameras (it passed within 13 ft of that camera and heard
+  nothing from it). For routers a new engine, `PlaceBook`, keeps one place per router or the bare fact that
+  it moves, and says "always here", "sometimes here" or "moves" when the router is heard again. Replayed
+  over the receiver's two days in the order driven, it never called a travelling router "always here", but
+  it would not have changed one of the phone's 40 router alerts: two of its four marks failed. One thing it
+  seemed to catch, the app quieting a vehicle, was a mistake of the first rule: a strong mounted router is
+  heard by the receiver at nearly a mile. The rule was changed for that (a far reading counts only when it
+  is too strong to have come from the kept place).
+  **State:** `PlaceBook`, `PlaceBookTest` (19 tests) and `PlaceBookReplayTest` are in the repository, wired
+  to nothing. No build was made and nothing new is on the phone. **What brings it back:** more days. The
+  recorder writes all the book needs, so every ordinary drive with the receiver can be replayed later; the
+  marks for later days are in IDEAS.md. **Do not** feed the receiver's hearings to the app's own "never
+  heard a mile away" test as they are.
+  **With this the standing cycle has reached its end as far as recordings can take it,** and the final
+  report was given to the owner. What could still improve where an alert source is placed is the owner's
+  to decide: timed replies (idea 70) and places between drives (ideas 71 and 73).
+- **Before that (26 December 2026, night): the horseshoe drive is driven and graded. All four marks passed.**
   Weaker passes remembered on streets not driven before: 83 of 100 inside 131 ft (42 boxes). A pass heard on
   one side only: the next pass within 131 ft for 95 of 100 pairs (301 pairs), none gone elsewhere. The class
   -80 to -85: 8 pairs in 10 within 196 ft (mark 200; 35 pairs). The one real turn-round found, and none at a

@@ -2825,7 +2825,9 @@ Private scripts: `horseshoe.py` (the feed and the drive's facts), `horseshoe_gra
 
 ### 73. A place memory between drives that serves the alerts: which routers stay, which come and go, which travel
 
-**Status: method and marks written 26 December 2026 (night), before the engine was built or replayed.**
+**Status: built and replayed 26 December 2026 (night). Two of its four marks failed, and one passed on a wrong
+premise and is withdrawn. Wired to nothing and not on the phone. It needs more days, which ordinary drives with
+the receiver supply.**
 
 - **Where from:** the owner, on being asked about idea 71: places kept between drives are wanted only if they
   help with what the app was made to detect, such as quieting false alerts, and things that never move,
@@ -2852,15 +2854,15 @@ Private scripts: `horseshoe.py` (the feed and the drive's facts), `horseshoe_gra
 |---|---|
 | Heard on one occasion only | 68 |
 | At one place on two occasions or more | 21 |
-| Heard a mile or more apart: they travel | 9 |
+| Heard a mile or more apart: they travel (eight of them do; see the mistake below) | 9 |
 | In between: places 500 ft to a mile apart | 5 |
 
   - Of the 14 routers the app has learned as mounted, the receiver has passed nine. It agrees on the place
     for seven, heard one only once, and **heard one a mile or more from the spot where the app keeps it
     quiet: that one travels.** The phone never logged it elsewhere, so the app's own test for that could
-    not see it.
+    not see it. *(Wrong, and corrected the same night: it does not travel. See the mistake below.)*
   - Of the phone's 40 router alerts on those two days, 10 were kept quiet by the app's rule, and 7 were for
-    routers the receiver knows to travel.
+    routers the receiver knows to travel. *(Five of those seven were that same router.)*
   - **Cameras: the receiver hears none.** It passed within 13 ft of the camera named above and heard 226
     boxes there, none with a camera's address prefix; over every recording, no box with a plate-reader
     prefix. Cameras stay with the phone's Bluetooth and the existing rule. Nothing to build there.
@@ -2901,6 +2903,58 @@ Private scripts: `horseshoe.py` (the feed and the drive's facts), `horseshoe_gra
 - **What it does not do, until the owner says so:** it changes no alert. In the experimental build it only
   shows its word on the map and writes it into the recording beside what the app's own rule did, so that
   a few days of ordinary driving can be graded before anything is quieted or un-quieted.
+- **First replay, graded as written** (the eight recordings with the receiver in the order driven, the book
+  written to text and read back between them, as the phone would between drives):
+
+| Mark | Result | Verdict |
+|---|---|---|
+| No travelling router is ever called "always here" | Nine routers, none | Passed |
+| "Moves" from the first reading on 80 of 100 later occasions | 18 of 23: 78 in 100 | **Failed**, narrowly |
+| At least 4 of the phone's 40 router alerts carry "moves" or "always here" | 3 | **Failed** |
+| The router the app keeps quiet although it travels is called "moves" | It was | Passed, **and withdrawn**: see the next point |
+
+- **A mistake of mine, found by looking at where that router was heard.** It does not travel. The receiver
+  passed it at one spot on six passes, at -61 to -71 and audible over half a mile of road each time, and
+  caught it once more at -93 from another road 4,900 ft away. It is a strong router mounted beside a main
+  road. The app was right to keep it quiet; the count above and the rule "a mile away means it moves" were
+  wrong. The app's rule makes the same assumption but is fed only by the phone, which does not hear that
+  far. The other eight routers were heard 2.6 to 11.5 miles from their strongest pass: those do travel.
+  All three alerts in the third mark were this one router's. So the claim made before the build, that the
+  receiver had caught the app quieting a vehicle, is withdrawn, and the fourth mark with it.
+- **The rule, changed after seeing that** (so what follows is not a mark). A reading far from the kept place
+  counts only when it is stronger than the router could be from that place: its best level there, less
+  what open air takes off between 1,000 ft and where the car is. Open air is the best case for a far
+  hearing. And a router met once and missing on three later passes is forgotten: it was a vehicle passing,
+  and where it was met is not a place.
+- **Second replay, with the changed rule.** The eight routers that travel are never called "always here".
+  "Moves" is said from the first reading on 13 of 17 of their later occasions (76 in 100); of the other
+  four, two were too faint or too near to say, one first meeting had been too short to keep, and one was
+  met again where it had been before it left. Of the phone's 40 router alerts **none** carries "moves" or
+  "always here": 30 were of routers the book had never met, 5 of routers with a place found once, 5 it
+  could not say. The app's own rule kept 10 of the 40 quiet, from its 13 days of log.
+- **The book after two days:** 99 routers: 93 with a place found on one day, 5 that move, one "sometimes
+  here" (heard on 3 of 8 passes of its place in one evening), none "always here". No router was found at
+  its place on two days 20 hours apart: the two days share few roads. Passes of kept places counted: 18,
+  the router heard on 12.
+- **For the map (idea 71's question, now in the order driven):** at the first reading of 59 of 263 hearings
+  (22 in 100) the book already held a place within 1,000 ft, so the source could have been drawn there at
+  once. Most of those are the way back along a road driven out a few hours before.
+- **Verdict.** Safe, and it knows its vehicles. But on the evidence in hand it would not have changed one of
+  the phone's alerts, and the owner's condition was that it must. The app's own rule already does the
+  quieting, and the one case where the two disagreed was this idea's mistake.
+- **Fate:** the engine stands in the repository with its tests (`PlaceBook`, 19 unit tests, and a replay
+  test), wired to nothing. Nothing is stored on the phone that was not stored before, and no build was
+  made. **What would bring it back:** days. The recorder already writes everything the book needs, so every
+  ordinary drive with the receiver adds to a later replay; no build is needed for that. The two marks for
+  later days stand as written. It earns a place in the app when a replay over more days shows it saying
+  "always here" or "sometimes here" at alerts the app's own rule got wrong or had not yet learned.
+- **A warning for the app's own rule:** its test "never heard a mile from the spot" must not be fed the
+  receiver's hearings as they are. The receiver hears a strong router at nearly a mile.
+- **The camera, for the record:** on the horseshoe drive the phone logged the named camera on the way back,
+  and the experimental map showed it as an alert row. With two sightings at one spot the existing rule
+  announces it ahead on the next pass.
+- Private scripts, in `places`: `applog.py` (the app's log and a line-for-line port of its rule),
+  `cam_wifi.py`, `witness.py`, `book_feed.py`, `book_grade.py`.
 
 ## An outside audit of the live-feed work (26 December 2026)
 
