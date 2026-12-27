@@ -49,7 +49,16 @@ Written 23 December 2026 for the session that takes this work further. Read
   ("Marks for its first drive, written before that drive"); the range mark counts only on a road other than
   the one driven twice that day. Do not move them. A T-shaped route on other roads was drawn for the owner
   (the picture is private); how the marks are read on that shape, and one more mark for a remembered source
-  drawn to the side, are written under the same heading. (1) `SourcePlacer.findTurn`/`splitAt`: a turn-round ends every pass in progress; a pass from before
+  drawn to the side, are written under the same heading.
+- **That drive, graded (26 December 2026).** The range of 105 ft PASSED on a road it was not fitted on (85 of
+  100 boxes; mark 70). The turn-round mark FAILED by one of its halves: for about 10 s after a turn-round,
+  until the rule can see it, a source passed just before the turn is still drawn behind (7 rows over 1,000
+  ft wrong, one box). The side mark was NOT GRADED (one box where eight were needed). The rule also found
+  one turn-round where the car only took a slow sharp bend. **On the phone itself nothing was drawn from
+  memory: none of its five alert sources was passed closely enough for the rule.** Next, with no drive
+  needed: measure on the three recordings of that evening whether weaker passes can be remembered honestly.
+  Details in IDEAS.md under idea 65 ("That drive, graded"). Private scripts: `t_drive.py`,
+  `t_drive_grade.py`, `t_drive_extra.py` beside the earlier ones. (1) `SourcePlacer.findTurn`/`splitAt`: a turn-round ends every pass in progress; a pass from before
   the turn with nothing heard since is drawn by its place. On the two drives no remembered box is left out any
   more and nothing ahead is drawn behind on straight road. (2) The range of a remembered place is 32 m either
   way, fitted on both drives of one route (80 of 100 over both; 91 and 67). One pass's place is what it is: at

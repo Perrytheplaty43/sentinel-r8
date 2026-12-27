@@ -2234,6 +2234,68 @@ and on the last leg to its left.
 |---|---|---|
 | Is a remembered source drawn on the correct side, at the right distance? Counted over the rows of the replay that are drawn from memory with a side, written while the car is on the bar, for boxes first passed on the stem on the way out, where the true place lies more than 100 ft to the side of the car's line of travel. The true place is the one the box's pass on the way home gives | The side is right in at least 90 of 100 such rows, and the straight-line distance drawn is within 105 ft of the true one in at least 70 of 100. Needs at least 30 such rows from at least 8 boxes; with fewer it is not graded, and that is said | 95 and 60. The side follows from the map unless the place is badly wrong or a sign is turned. The distance carries the error of the place, and my guesses so far have all been too kind |
 
+**That drive, graded (26 December 2026).** The owner drove the T, a little longer than drawn: the first arm
+was followed half a mile past its planned end, to a main road. 5.1 miles, 17.5 minutes, the rear receiver
+cabled in. The recording was replayed through the engine as it is on the phone. A copy of the engine's rule
+run on the recorded track finds five turn-rounds: the two real ones on the new road (the far one twice, 160
+ft apart, as the car turned in two moves), one at the end of the drive, and one where the car did not turn
+round at all. The receiver heard 1,954 boxes; 222 are remembered by the rule; 166 of those were heard again
+in a later pass; 101 have a close later pass on another leg, which gives the truth: 52 on the new road, 47
+on the stem, 2 at the crossing. "The next pass" was read as the first later close pass on another leg, so
+that the two halves of a pass cut at a turn-round do not grade each other.
+
+| Mark | Result | My guess had been |
+|---|---|---|
+| Turn-round rule, first half: no more than 3 of 100 remembered boxes never drawn from memory | Held: 0 of 166 | 0 |
+| Turn-round rule, second half: no straight-road row over 1,000 ft wrong for a remembered box still ahead | **Not held: 7 rows, all of one box. The mark FAILED** | 0 |
+| The range of 105 ft on a road it was not fitted on: the middle error of at least 70 of 100 boxes inside it | **PASSED: 85 of 100** (41 boxes with enough straight-road moments, of 52 with a close second pass). Middle 44 ft off, 8 in 10 within 76 ft. First arm 89 of 100 (28 boxes), second arm 77 of 100 (13 boxes) | 75 |
+| A remembered source drawn to the side: needs 30 rows from 8 boxes | **Not graded: 41 rows, but all from one box.** Of the 47 stem boxes with a close pass both ways, 46 stand more than 600 ft from the crossing; one was heard from the new road. For that one the side was right in 41 of 41 rows, and the distance within 105 ft in 63 of 100, drawn 100 ft short in the middle | 95 and 60 |
+
+*Why the turn-round mark failed.* The rule cannot see a turn-round until the car has come back along its own
+road. By the copy of the rule, that is 2 to 12 s and 18 to 89 ft of driving after the turning point; at the
+second turn-round on the new road it was 10 s, most of it the turning itself. In those 10 s four boxes that
+had been passed shortly before the turn, and so lay ahead again, were still drawn behind by the count of
+metres driven: 520 to 1,380 ft wrong, one of them over 1,000 ft for 7 rows. After that all four were drawn
+from memory. The replays of the two earlier drives had no such row.
+
+*A turn-round found where there was none.* On the way out the road takes a sharp bend at a junction, taken at
+under 10 mph. The phone's position stood almost still for some seconds while its speed did not, so two points
+140 ft apart by the count of metres driven lay 43 ft apart on the map, and one direction worked out from
+those positions was 80 degrees off. 66 boxes were being heard across that point. By the copy of the rule, 5
+of them that would have been remembered were not; in the replay all 5 were heard again on the way back and
+none was drawn from memory, which is what a cut pass gives. No row over 1,000 ft wrong came of it. The course
+the phone itself reports stayed right through that bend (143 to 148 degrees where the positions gave 201 to
+226). At the two real turn-rounds the reported course shows the reversal 3 s and 8 s after the turning
+point: sooner than the rule by about 2 s at best, so it would cure the false turn-round and not the wait.
+
+Written down, not marked:
+
+- *Place at first sight.* New road, first row of the second pass on straight road (37 boxes, the source then
+  357 ft ahead in the middle case): within 60 ft for 54 of 100, middle 60 ft off; without the memory 0 of
+  100 and 357 ft off. Old road and the crossing (23 boxes): 35 of 100, middle 100 ft off, against 55 and 66
+  of 100 on the two earlier drives; over the whole approach 73 of 100 boxes inside the range, middle 77 ft.
+  Why the old road did worse this time has not been looked into.
+- *The phone's own rows.* 192 rows for five alert sources. The replay gives the same state in all 192 and a
+  distance 3 ft apart in the middle case, within 43 ft in 9 of 10. **None of the five was drawn from memory
+  on the phone**: none was passed closely enough for the rule. Their strongest level, as a phone would hear
+  it, lay between -73 and -94; the rule asks for -70 and for 200 ft of hearing on either side. So on this
+  drive the memory changed nothing on the owner's screen, and everything graded above comes from the other
+  boxes the receiver heard.
+- *Looked at afterwards, not a mark.* Every row from memory that shows a side, where the true place lies over
+  100 ft to the side of the car: 1,669 rows from 96 boxes, two thirds of them on the bends of the way home.
+  The side was right in 97 of 100 and the straight-line distance within 105 ft in 88 of 100, middle error
+  45 ft. This is wider than the mark and was chosen after the data was seen; it says only that nothing is
+  turned left for right.
+
+What follows from it:
+
+1. **The rule for what is remembered leaves out the sources the app alerts on.** The range holds on a new
+   road, but for boxes passed closely, and on this drive no alert source was one. The next measurement needs
+   no drive: on the three recordings of this evening, how well a weaker pass (down to about -90) gives a
+   place that the next pass confirms, and what range would be honest for it.
+2. The wait after a turn-round is mostly the turning itself; the false turn-round comes from working out
+   direction from positions. Neither is built on.
+
 ### 66. A place kept from earlier drives, averaged over several passes
 
 **Status: measured 26 December 2026 against marks written first. Both marks failed. It answers the question of what keeping places would add; nothing is built or stored.**
