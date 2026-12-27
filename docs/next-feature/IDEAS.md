@@ -2762,6 +2762,12 @@ Private scripts: `horseshoe.py` (the feed and the drive's facts), `horseshoe_gra
 | The bus that stood at a light and the other standing sources of the owner's notes on that drive | None carries the label | Passes |
 | Boxes that ride in the car (heard in 9 of every 10 minutes of a recording) | Each carries the label by the time the car has driven twice the longest D; needs 2 boxes | Not graded: I expect fewer than 2 such boxes on the receiver |
 
+- **One thing in the method changed before anything was computed** (same night, a few minutes after the
+  marks were committed; no reading had been looked at). The length of a strong run is not the road driven
+  in it but the straight-line distance between the two places of the car within it that lie furthest apart.
+  At a turn-round, round a block or in a car park the car drives a long way while it stays near one
+  standing source, and road driven would call that source a traveller. The argument is about distance from
+  the source, so distance is what is measured; D(S) is in the same measure. The marks are as written.
 - **Written down, not marked:** how many boxes carry the label on each recording and what each did
   afterwards (its strong run went on, or it fell away); how many of them are alert-class; how long the
   present rule took for the same boxes.
