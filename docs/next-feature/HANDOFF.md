@@ -5,8 +5,24 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
-- **Newest of all (26 December 2026, late evening): three changes to the engine, built and replayed, NOT on the
-  phone (ideas 67, 68, 69).** All measured on recordings in hand, against marks committed first; no drive was
+- **Newest of all (26 December 2026, night): the horseshoe drive is driven and graded. All four marks passed.**
+  Weaker passes remembered on streets not driven before: 83 of 100 inside 131 ft (42 boxes). A pass heard on
+  one side only: the next pass within 131 ft for 95 of 100 pairs (301 pairs), none gone elsewhere. The class
+  -80 to -85: 8 pairs in 10 within 196 ft (mark 200; 35 pairs). The one real turn-round found, and none at a
+  corner; the phone's own engine wrote the same. Idea 71's mark (alert sources at the same spot on a later
+  day) could NOT be graded: three meetings, none on a road the receiver had used on an earlier day. The owner
+  also gave an account of a bus that followed the car for half a mile: it carried nothing the receiver hears,
+  so it tested nothing. Table and all figures: IDEAS.md, "The horseshoe drive, graded".
+  **Decided from a count, and not built:** the two widenings of the memory that the passed marks allow. They
+  would add two alert sources drawn ahead in 169 miles, because a kept place is used only when the source is
+  met again before the app is closed. They belong with places kept between drives (idea 71), if the owner
+  ever allows that. The within-drive memory is finished as far as alert sources go.
+  **Still open and the owner's:** whether places may be kept between drives (not asked; its evidence needs a
+  later day's drive over roads already driven with the receiver, and any ordinary drive over them will do).
+  **The replay test** now also takes `SENTINEL_PINS_REMEMBER_RSSI` and writes an `N` row for each turn-round
+  the engine finds.
+- **Before that (26 December 2026, late evening): three changes to the engine (ideas 67, 68, 69), on the phone
+  since the same evening.** All measured on recordings in hand, against marks committed first; no drive was
   asked for.
   (1) *Memory for passes that were not close* (`SourcePlacer.Config.rememberRssi` is -80, was -70;
   `rememberStrongRssi`, `rememberWeakLowM/HighM`). A pass of -70 to -80 gives a place the next pass confirms
@@ -31,9 +47,9 @@ Written 23 December 2026 for the session that takes this work further. Read
   not heard on both sides of their place, 41 for having fewer than five readings, 35 for being weaker than
   -80. A first look at "how far off the road from the shape of a pass" (idea 52) with the only truth on hand
   found nothing (ten boxes).
-  **Next:** the owner's yes to install; then any drive with a new road driven both ways and some slow
-  corners. Its four marks are in IDEAS.md ("Marks for the next drive"), among them the first mark for passes
-  not heard on both sides, which is what would bring alert sources in. Private scripts: `alert_census.py`,
+  **Then:** a drive with a new road driven both ways and some slow corners, with four marks written first
+  (IDEAS.md, "Marks for the next drive"). Driven and graded the same night: see the bullet above. Private
+  scripts: `alert_census.py`,
   `weak_pass.py`, `feeds_all.py`, `grade3.py`, `turn_course.py`, `offroad_pilot.py`.
   **Ready for that drive:** a route is drawn and sent to the owner as a picture (a horseshoe of four streets
   driven out and back, 4.9 miles, 1.2 miles each way on streets the three graded drives did not use, three

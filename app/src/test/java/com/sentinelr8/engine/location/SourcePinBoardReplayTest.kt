@@ -29,6 +29,7 @@ import kotlin.math.abs
  * a hearing when it happens), SENTINEL_PINS_MAX_ROWS (alert rows kept; the app keeps 2),
  * SENTINEL_PINS_MEMORY=0 (no source is drawn from an earlier pass),
  * SENTINEL_PINS_ROUND=0 (a place is never drawn ahead against the metres driven),
+ * SENTINEL_PINS_REMEMBER_RSSI (the weakest pass that is remembered, to set the map beside the one an earlier rule gave),
  * SENTINEL_PINS_SNAP_AT (times in ms, separated by `;`, at which every dot of the map is written too), and
  * SENTINEL_PINS_ALERTS=rules, which takes the Wi-Fi alerts from the app's own rules applied to the feed's
  * hearings instead of from the T rows. That last one is a simplification: an alert is up from the first
@@ -37,7 +38,8 @@ import kotlin.math.abs
  * Rows written: `R` an alert row as the developer build records it, with the time in front; `U` an alert
  * with no place yet; `A` a rule-made alert coming up; `S` and `D` the whole map at the asked-for times;
  * `J` a hearing of the phone judged ahead or behind once its source was passed (box, difference, metres ahead),
- * and `E` the check of the two receivers whenever it has moved on.
+ * `E` the check of the two receivers whenever it has moved on, and `N` a turn-round the engine has found
+ * (its count, and how many seconds before the tick it was found).
  */
 class SourcePinBoardReplayTest {
 
@@ -61,6 +63,7 @@ class SourcePinBoardReplayTest {
         var placing = SourcePlacer.Config()
         if (noMemory) placing = placing.copy(rememberRssi = Int.MAX_VALUE)
         if (noRound) placing = placing.copy(roundBehindM = Double.MAX_VALUE)
+        System.getenv("SENTINEL_PINS_REMEMBER_RSSI")?.toIntOrNull()?.let { placing = placing.copy(rememberRssi = it) }
         val board = SourcePinBoard(
             placer = SourcePlacer(placing),
             config = if (listener) base.copy(listenerStampLateMs = lateEnv ?: base.listenerStampLateMs) else base.copy(wifiStampLateMs = lateEnv ?: 3_000L)
@@ -82,6 +85,7 @@ class SourcePinBoardReplayTest {
         var judged = 0
         var checkSaid = 0
         var lastCheck: EndsGuess.Check? = null
+        var turnsSaid = 0
         out.bufferedWriter().use { w ->
             board.onEndsJudged = { key, diffDb, aheadM ->
                 judged++
@@ -137,6 +141,10 @@ class SourcePinBoardReplayTest {
                         }
                         val snap = board.snapshot(t, alerts)
                         ticks++
+                        if (snap.turnRounds != turnsSaid) {
+                            turnsSaid = snap.turnRounds
+                            w.write("N,$t,${snap.turnRounds},${snap.turnAgoS}\n")
+                        }
                         snap.endsCheck?.let { c ->
                             lastCheck = c
                             if (c.ahead + c.behind >= checkSaid + 20) {

@@ -2611,6 +2611,82 @@ phone did at the time, and a difference between the two is reported as a differe
 The screen shows the same for 20 s, so a turn-round found at an ordinary corner can be noted by whoever rides
 along.
 
+### The horseshoe drive, graded (26 December 2026, late evening)
+
+The owner drove the route as drawn: 4.98 miles in 13 minutes, one turn-round at the far end, the receiver's
+feed live throughout (92 readings a second). The two new streets are miles 1.21 to 3.89 of the drive, between
+the two passes of the corner where they begin. Graded by replay through the engine as it stood before the
+drive. "Before" below is the same engine with the memory rule set back to -70 (the replay test takes
+`SENTINEL_PINS_REMEMBER_RSSI` for that); "newly remembered" is counted against it. How each mark is read was
+written into the grading script before it printed a result.
+
+| Mark, as written | Result | Verdict |
+|---|---|---|
+| Newly remembered boxes inside 131 ft for at least 70 of 100; needs 30 boxes; on the two new streets | 42 boxes, 83 of 100 inside 131 ft; middle 55 ft off; drawn 23 ft short in the middle. Beside it, roads driven before: 41 boxes, 85 of 100 | **Passed** (my guess 76) |
+| A first pass of -80 or better not heard on both sides: the next pass within 131 ft along the road for 70 of 100 pairs, no more than 5 in 100 over 500 ft apart; needs 30 pairs | 301 pairs: 95 of 100 within 131 ft, none over 500 ft apart, middle 46 ft. The new streets alone: 138 pairs, 95 of 100 | **Passed** (my guess 80, and 1 in 100) |
+| The class -80 to -85: 8 pairs in 10 within 200 ft; needs 30 pairs | 35 pairs: 8 in 10 within 196 ft, middle 56 ft, none over 500 ft apart | **Passed, narrowly** (my guess 185 ft) |
+| Turn-rounds: every real one found; none found at a corner | The one real turn-round was found 88 ft after its middle, and none at any of the eleven corners and bends of 60 degrees or more. The engine on the phone wrote the same one into the recording, 96 ft after | **Passed**, on one case, as said beforehand |
+
+Written down, not marked. In the 30 s after the turn-round none of 197 rows for a source still ahead was more
+than 1,000 ft out (the mark of idea 68 that failed on the T). Boxes drawn from memory at some moment: 340,
+against 192 under the -70 rule. Boxes remembered under both rules were inside 105 ft for 81 of 100 on the new
+streets and 92 of 100 on the roads driven before, the same under either rule. The other classes, for
+comparison (pairs; 8 in 10 within): -70 or better 155, 83 ft; -70 to -75 57, 107 ft; -75 to -80 53, 132 ft;
+under -85 19, 228 ft.
+
+**Idea 71's mark was not graded.** The drive met alert-class sources three times, none of them on a stretch
+that an earlier day's recording with the receiver had used. Counted the other way the mark allowed, against
+the same day's earlier recordings: three of three were the same box at the same spot. Days are what the
+question is about, and one day says nothing about them. It needs a drive on a later day over roads the
+receiver has already been on, and the four drives of 26 December are such roads.
+
+**What the phone showed for the three sources it alerted on,** against the place the receiver's own pass
+gives. The first was passed at -75 and heard for 400 ft either side. While it was 320 to 30 ft ahead the map
+drew it at the car or up to 130 ft behind it, with a range reaching 515 ft ahead; from the pass on it was
+within about 50 ft. That is the engine as built: before a pass the level cannot say how far ahead a source is
+(idea 62), and the range says so (idea 63). It was not heard on the way back, so it had gone. The second
+stands near a corner of the route and was heard both ways at the same spot, at -81 and -83 and on one side
+only each time. On the way back the map had it 49 ft ahead when it was 82 ft ahead, but not from memory: both
+passes fall outside the memory rule, on two counts. The third was heard by the phone alone.
+
+**The owner's account of a bus, used as a check.** On the way back a bus stood ahead and to the right of the
+car at a red light, crossed first, stopped just past the junction, was passed there, and then followed about
+100 ft behind for half a mile. What that predicts was written down before the stretch was read. The receiver
+was live there (85 readings a second) and no box of any kind rode along: the widest-heard box on that half
+mile was heard over 1,300 ft of it, and stood. So this bus carried nothing the receiver hears on Wi-Fi, and
+the map was right to show nothing for it. My guess that it would be an alert source (70 in 100) was wrong.
+One Bluetooth sender fits the account second for second: four weak hearings while the car stood at the
+light, the strongest as the car passed the standing bus, two more just before the car turned off. Nine
+hearings in 85 s are far too few to place anything. The account could therefore not test the question it
+would have been most useful for: whether a source that follows the car is shown as following.
+
+**What the passed marks would buy for alert sources: counted, and not built.** Every pass of an alert-class
+source on the six recordings with the receiver's readings (169 miles), by what the memory would do with it:
+
+| Pass of an alert-class source | Passes | Of them, the source was met again later in the same recording |
+|---|---|---|
+| Kept now: heard on both sides, -80 or better | 21 | 4 |
+| One side only, -80 or better (mark passed on this drive) | 17 | 2 |
+| Both sides, -80 to -85 (mark passed on this drive, narrowly) | 9 | 0 |
+| One side only, -80 to -85 (no mark) | 10 | 2 |
+| Weaker than -85, five readings or more | 58 | 13 |
+| Under five readings | 41 | 5 |
+| All | 156 | 26 |
+
+Building the two widenings whose marks passed would put 47 of 156 alert-class passes into the memory in place
+of 21. But a place in the memory is used only when the source is met again before the app is closed. That
+happened for 4 of the 21, and would for 2 of the 26 added: two more alert sources drawn ahead in 169 miles.
+For sources of every kind the memory would about double again, which fills the map and tells the driver
+nothing new about an alert. **Not built,** by the owner's rule of 26 December that a direction which adds
+little for alert sources is not polished further. **What would bring it back:** places kept from one drive
+to the next (idea 71, the owner's decision). Then this rule decides how many alert sources have a kept place
+at all, 21 or 47 of 156, and both widenings should go in with it. The same count shows where alert sources
+are lost: 99 of 156 passes are weaker than -85 or have fewer than five readings, and no rule about passes
+places those.
+
+Private scripts: `horseshoe.py` (the feed and the drive's facts), `horseshoe_grade.py`, `recur_horseshoe.py`,
+`bus_check.py` and its two follow-ups, `phone_rows5.py`, `alert_memory_census.py`.
+
 ### 70. Timed replies, asked for the moment the rear receiver hears a source
 
 - **What:** Idea 9 again (the phone times a router's automatic reply and so gets a true distance), with the one thing it lacked: the rear receiver's live feed names a source and its channel within a fraction of a second of first hearing it, where the phone learns of it from a scan result that is seconds old.
