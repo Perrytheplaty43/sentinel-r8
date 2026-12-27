@@ -2726,6 +2726,52 @@ Private scripts: `horseshoe.py` (the feed and the drive's facts), `horseshoe_gra
 - **Fate:** Not built. The phone stores nothing between drives.
 - **Mark for the next drive, written before it:** alert-class meetings by the rear receiver on stretches that an earlier day's recording with the receiver also used: at least 60 of 100 lie within 300 ft of an earlier day's meeting with the same box; needs 10 meetings; my guess 80. If the drive falls on the same day as the earlier ones, the same is counted against recordings that ended an hour or more before and is reported as that, not as the mark. Passing does not build anything: it is what would make the request to the owner worth making.
 
+### 72. A source that stays strong over more road than a standing one can is travelling with the car
+
+**Status: method and marks written 26 December 2026 (night), before anything was computed.**
+
+- **What:** The engine takes every source to be standing. One that travels with the car, such as a vehicle
+  just behind or just ahead, is drawn as a place that was passed and falls further behind with every foot
+  driven, until the "with you" label sees it. For the receiver's hearings that label needs a mile of steady
+  level (idea 59 showed why: a standing source heard from far off is weak and flat for a long way, and so is
+  a follower far behind). The argument here is about strong levels only. A standing source can be strong
+  only while the car is near it, so it cannot stay strong over more than a certain length of road. A source
+  that does is moving with the car, and that can be said after that length and not after a mile.
+- **Why now:** it is the one thing about an alert source that the map gets most wrong when it happens. A
+  patrol car that sits behind the car is shown as passed and a long way back. The record has called this
+  rule "worth building next" since the outside audit; the memory took its place and is now finished as far
+  as alert sources go.
+- **What it cannot do, known beforehand:** say anything about a follower so far back that it is weak; and
+  it says nothing about a source coming the other way (see the last row).
+- **The method fixed beforehand.** The rear receiver's readings, levels as a phone would hear them. The road
+  is cut into stretches of 164 ft; a box's level in a stretch is its strongest reading there. A *strong run
+  at S* is a row of stretches without a gap in which the box's level is S or better; its length is the
+  number of stretches times 164 ft. A box is *known to stand* when it has two passes of -80 or better, each
+  with five readings and heard 200 ft either side, whose places lie within 200 ft of each other, in one
+  recording or in two of the same evening. For S of -60, -65 and -70, D(S) is the longest strong run of any
+  box known to stand on the two night drives of 25 December (151 miles), plus a third, rounded up to a
+  whole stretch. The rule: a box is travelling with the car from the moment one of its strong runs reaches
+  D(S), for any of the three levels. D is fitted on the night drives and judged on the four evening drives
+  of 26 December and on the afternoon drive of 25 December, and is not changed after the first look.
+
+| Question | Pass mark | My guess beforehand |
+|---|---|---|
+| False labels: boxes known to stand on the four evening drives of 26 December | No more than 1 in 200 ever carries the label; needs 400 boxes | 1 in 1,000: passes |
+| How soon the rule can speak: D at -60, the shortest of the three | No more than 1,000 ft of road, about 20 s at 35 mph | 700 ft: passes |
+| The patrol car that overtook on the afternoon drive of 25 December (the owner's note; in range for two miles) | Carries the label at some moment | No: it was weak while it followed, and alongside too briefly. 40 in 100 |
+| The bus that stood at a light and the other standing sources of the owner's notes on that drive | None carries the label | Passes |
+| Boxes that ride in the car (heard in 9 of every 10 minutes of a recording) | Each carries the label by the time the car has driven twice the longest D; needs 2 boxes | Not graded: I expect fewer than 2 such boxes on the receiver |
+
+- **Written down, not marked:** how many boxes carry the label on each recording and what each did
+  afterwards (its strong run went on, or it fell away); how many of them are alert-class; how long the
+  present rule took for the same boxes.
+- **A count on the side, with its guess: a source coming the other way.** Its rise and fall takes up less
+  of the car's road than a standing source's, half as much at equal speeds. Counted: for boxes known to
+  stand, the length of road over which the level is within 10 dB of its top, by the top level. My guess: at
+  any one top level, 8 in 10 standing sources span a factor of four or more in that length, so a source at
+  half the usual length cannot be told from a standing one. If so, this half of the audit's idea is dead,
+  for a physical reason.
+
 ## An outside audit of the live-feed work (26 December 2026)
 
 After the first two drives on the live feed were graded, the owner had the whole of this work attacked by a
