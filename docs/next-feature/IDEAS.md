@@ -1970,6 +1970,33 @@ ft along the road, one in ten beyond 56 ft, leaning 9 ft further along the direc
 strongest stretches only (within 3 to 20 dB of the top) changes none of it. The half-way point is made from the
 same two passes, so an error that both passes share does not show in this figure.
 
+### 65. A source met before is drawn ahead from memory
+
+**Status: the method is fixed here before anything is computed. Graded below.**
+
+- **What:** Idea 62 showed that for a source met for the first time no level says how far ahead it is; the place
+  comes as the car passes it. It left three ways open. One was a receiver at each end of the car (idea 64: real,
+  but weak on one hearing). Another was memory: a source that stands was placed the last time the car passed it,
+  so the next time it is heard its place is already known, and the map can draw it ahead of the car, with a
+  distance and a direction, from the first reading on. That needs no new receiver. It was never measured.
+- **Where it comes from:** the out-and-back drive of idea 64. Every source of the way out is met again on the
+  way back, so the way back grades what a memory of the way out would have shown.
+- **The method fixed beforehand.** A box (the networks of one router) is *remembered* if on the way out it was
+  passed closely by the rule the app uses for a firm place: strongest level -70 or better as a phone would hear
+  it, and heard from at least 200 ft before its place to 200 ft after. Its remembered place is the one the map's
+  own rule gives for that pass. The moment judged is the first reading of that box by the rear receiver after
+  the car has turned round. The truth is the place the return pass gives by the same rule, where the return
+  pass is itself close.
+
+| Question | Pass mark | My guess beforehand |
+|---|---|---|
+| Early enough? At the first reading on the way back, how far ahead of the car is the remembered place | 200 ft or more for 80 of 100 remembered boxes that are heard again | 90 of 100; 450 ft in the middle case |
+| The right place? Remembered place against the place of the return pass | Within 60 ft for 70 of 100, and within 150 ft for 90 of 100 | 72 and 93. Not blind: idea 64 found the two places 36 ft apart in the middle case by a slightly stricter rule |
+| No false memories? | At least 85 of 100 remembered boxes are heard again on the way back; and of those with a close return pass no more than 5 of 100 lie over 300 ft from the remembered place | 93 heard again; 2 of 100 moved |
+
+Written down, not marked: what the map as it stands shows at that same first reading; and how many seconds
+before the pass the memory would have put the source on the map, at the speed driven.
+
 ## An outside audit of the live-feed work (26 December 2026)
 
 After the first two drives on the live feed were graded, the owner had the whole of this work attacked by a
