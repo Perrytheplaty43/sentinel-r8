@@ -2358,6 +2358,53 @@ passed it once that drive. And it would make gross misplacements rarer. Whether 
 on the phone is the owner's decision; this measurement neither forces nor forbids it. If places are ever kept,
 keeping one per direction of travel is what the numbers point to.
 
+### 67. A source that was not passed closely: can its place be kept, and how wide is its honest range?
+
+**Status: marks written on 26 December 2026 before anything was computed.**
+
+- **Why:** On the T-shaped drive the phone raised five alerts and none was drawn from memory, because the
+  rule for what is remembered asks for a close pass (strongest level -70 or better, heard for 200 ft on
+  either side of its place). So the first thing looked at was how the sources the app alerts on are heard
+  at all.
+- **A census, no marks (computed before this was written).** On the five recordings that carry the rear
+  receiver's readings (164 miles, 4.9 hours, night and evening), every stretch in which a source was heard
+  three times or more with no gap over 30 s was counted: 41,120 such stretches, 152 of them for a source
+  whose address fits one of the app's own rules.
+
+  | | Alert-class sources (152) | All other sources (40,968) |
+  |---|---|---|
+  | Fewer than five readings | 27 of 100 | 25 of 100 |
+  | A clear rise and fall with a strongest level of -75 or better | 15 of 100 | 12 of 100 |
+  | Level steady while the car covers 1,500 ft or more | 6 of 100 | 2 of 100 |
+  | None of these: heard, never close | 52 of 100 | 62 of 100 |
+  | Where there is a clear rise and fall: first heard before the strongest point | 337 ft, 9 s, 13 readings (middle) | 324 ft, 8 s, 15 readings |
+
+  So an alert-class source is heard no earlier than a house's router. Idea 62 showed that the level cannot
+  say how far ahead a source is in those seconds, and nothing here changes that. And about 8 in 10
+  alert-class sources are never passed closely at all: for them the only place the map can ever have is
+  the one a weak pass gives.
+- **The question.** For a pass that is weaker than the rule allows, how far is its place from the place
+  the next pass of the same source gives? If that is tight enough, such a source can be drawn from memory
+  with a wider range, and the same range is the honest one for its place once passed.
+- **The method, fixed beforehand.** The three recordings of the evening of 26 December (two on one road,
+  the T on another). A pass is the readings of one box with no 1,000 ft of driving between them and no
+  real turn-round between them (a real turn-round: 650 ft later the car is back within 200 ft of where it
+  was 650 ft before it). Its place is taken as the engine takes it. A pass counts when it has five
+  readings or more and was heard for 200 ft on either side of its place. Pairs are a counted pass and the
+  next counted pass of the same box. The first pass of a pair is put in a class by its strongest level,
+  as a phone would hear it: -70 or better (the present rule), -70 to -75, -75 to -80, -80 to -85, under
+  -85. The measure is the distance between the two places along the road at the second pass.
+
+| Question | Pass mark | My guess beforehand |
+|---|---|---|
+| Is a weaker class tight enough to be worth a place? On the two drives of one road, the distance that holds 8 pairs in 10 | 200 ft or less, for the classes -70 to -75 and -75 to -80, each on its own. Under that a remembered place still says ahead or behind when a source is first heard, some 340 ft off; over it, it says no more than "near" | 130 ft and 180 ft: both pass. -80 to -85 about 260 ft, under -85 worse |
+| Is that range honest on another drive? The distance taken from the two drives of one road, tried on the pairs of the T | It holds at least 70 pairs in 100 of the same class. Needs 30 pairs in the class, or it is not graded | 75 and 70: one passes, one at the mark |
+| Is the source still there? Pairs more than 500 ft apart, over all three drives | No more than 5 in 100 in a class that is taken up | 3 and 6: the weaker class fails narrowly |
+
+Written down, not marked: the two weakest classes; passes not heard on both sides; how many more boxes
+each class would add to what is remembered; and how many of the 152 alert-class stretches of the census
+each class would take in.
+
 ## An outside audit of the live-feed work (26 December 2026)
 
 After the first two drives on the live feed were graded, the owner had the whole of this work attacked by a
