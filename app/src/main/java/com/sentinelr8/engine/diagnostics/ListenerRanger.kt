@@ -56,8 +56,15 @@ object ListenerRanger {
     /** A phone's scan result is about three seconds old when it arrives; a source in it counts as there for this long after its stamp. */
     private const val PHONE_SCAN_HOLD_MS = 8_000L
     private const val PHONE_SCAN_KEEP_MS = 20_000L
-    private const val MAX_DISTANCE_MM = 500_000
-    private const val MAX_SD_MM = 8_000
+    /**
+     * What this phone gives for a router that answers without the timing protocol is not the distance: the
+     * router's own wait before it answers is still in it, some 3,000 m, differing from router to router. Readings
+     * are passed on as they come, and [com.sentinelr8.engine.location.TimedFix] works from how they change.
+     */
+    private const val MIN_READING_MM = -50_000
+    private const val MAX_READING_MM = 8_000_000
+    /** A source is asked the same way for as long as it is being followed: the two ways can read some 40 ft apart. */
+    private const val WAY_HOLD_MS = 30_000L
 
     private val plan = AskPlan()
     private val shown = MutableStateFlow("TIMED: off")
@@ -88,6 +95,8 @@ object ListenerRanger {
     private class Seen(val sr: ScanResult, val atMs: Long)
     private val phoneScan = HashMap<String, Seen>()
     private val configSaid = HashSet<String>()
+    private class Way(val viaScan: Boolean, var atMs: Long)
+    private val wayOf = HashMap<String, Way>()
     @Volatile private var sent = 0L
     @Volatile private var got = 0L
 
@@ -223,12 +232,21 @@ object ListenerRanger {
         val b = RangingRequest.Builder()
         val asked = ArrayList<String>()
         val sb = StringBuilder()
-        // In the test, a source the phone has scanned itself is asked both ways in turn: from the scan result, as
-        // before, and from the channel alone, as the listening box's word allows. The answers are compared afterwards.
-        flip = !flip
+        if (wayOf.size > 2_000) wayOf.values.removeAll { now - it.atMs > WAY_HOLD_MS }
         for (t in targets) {
-            val seen = phoneScan[t.address]?.takeIf { now - it.atMs <= PHONE_SCAN_KEEP_MS }
-            val viaScan = seen != null && !(all && flip)
+            // From the phone's own scan result when it has one, else from the channel alone, as the listening box's
+            // word allows. In the test every other source the phone has scanned is asked from the channel alone
+            // all the same, and the answers of the two kinds are compared afterwards. Whichever way a source is
+            // first asked it is asked for as long as it is followed (an older scan result will do for that).
+            val before = wayOf[t.address]?.takeIf { now - it.atMs <= WAY_HOLD_MS }
+            val seen = phoneScan[t.address]?.takeIf { now - it.atMs <= PHONE_SCAN_KEEP_MS || before?.viaScan == true }
+            val viaScan = when {
+                seen == null -> false
+                before != null -> before.viaScan
+                all -> { flip = !flip; flip }
+                else -> true
+            }
+            if (before != null && before.viaScan == viaScan) before.atMs = now else wayOf[t.address] = Way(viaScan, now)
             // Before Android 13 a request can only be built from the phone's own scan result.
             if (!viaScan && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) continue
             val how = try {
@@ -308,10 +326,9 @@ object ListenerRanger {
             )
             plan.onAnswer(mac, true, now)
             got++
-            // A router's own delay can make a near source read a little under zero; that is still a distance. Wild ones are not.
-            if (r.distanceMm < -30_000 || r.distanceMm > MAX_DISTANCE_MM || r.distanceStdDevMm > MAX_SD_MM) continue
+            if (r.distanceMm < MIN_READING_MM || r.distanceMm > MAX_READING_MM) continue
             val at = r.rangingTimestampMillis.takeIf { it in 1..now } ?: now
-            DevPins.onTimed(mac, r.distanceMm / 1000.0, r.distanceStdDevMm / 1000.0, at, r.rssi)
+            DevPins.onTimed(mac, r.distanceMm / 1000.0, at, r.rssi)
             velocity(mac, r.distanceMm / 1000.0, at, mc, now)
         }
     }
@@ -342,7 +359,8 @@ object ListenerRanger {
         val b = ResponderConfig.Builder()
             .setMacAddress(MacAddress.fromString(t.address.lowercase(Locale.US)))
             .setFrequencyMhz(t.channel.freqMhz)
-            .setCenterFreq0Mhz(t.channel.centerMhz)
+            // For a plain 20 MHz channel Android itself names the channel's own frequency as the middle of the block.
+            .setCenterFreq0Mhz(if (t.channel.centerMhz == 0) t.channel.freqMhz else t.channel.centerMhz)
             .setChannelWidth(width)
             .setPreamble(preamble)
             .set80211mcSupported(false)

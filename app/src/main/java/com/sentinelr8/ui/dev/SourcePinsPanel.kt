@@ -46,6 +46,7 @@ import com.sentinelr8.engine.location.EndsGuess
 import com.sentinelr8.engine.location.SourcePinBoard
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val Ink = Color(0xFFEFEFEF)
 private val Dim = Color(0xFF9C9C9C)
@@ -78,7 +79,8 @@ private const val FLOAT_SHARE = 0.47f
  * ahead. Everything it draws is orange; the shape says how a place is known: a filled dot is being
  * heard now, a dot inside a white ring is a place measured from timed distances, a diamond is
  * drawn from memory, a faint ring has been passed. The bar through a symbol is the range the place
- * lies in. A thin circle round the car is a timed distance: the source lies somewhere on it.
+ * lies in. A thin circle round the car is a timed distance: the source lies somewhere on it. (A timed
+ * distance is only known once the source has been passed; before that the plate says how fast the gap closes.)
  *
  * How far along the road a source lies is the engine's measured figure. Where it lies across the
  * road is a guess and is drawn as one, unless it is timed or from memory: a symbol off the road is
@@ -294,12 +296,20 @@ private fun BarePlate(r: SourcePinBoard.Row, full: Boolean) {
     )
 }
 
-/** The heading of an alert without a place: the timed distance, else ahead or behind, else that there is nothing yet. */
-private fun bareBig(r: SourcePinBoard.Row): String = when {
-    r.timedM > 0 -> "${SourcePinBoard.feet(r.timedM)} ft AWAY" + (if (r.ends > 0) " · AHEAD?" else if (r.ends < 0) " · BEHIND?" else "")
-    r.ends > 0 -> "AHEAD?"
-    r.ends < 0 -> "BEHIND?"
-    else -> "NO PLACE YET"
+/**
+ * The heading of an alert without a place: how fast the gap to it closes if the timed readings say, else ahead
+ * or behind by the two receivers, else that there is nothing yet. There is no distance to give: a timed reading
+ * only becomes one once the source has been passed.
+ */
+private fun bareBig(r: SourcePinBoard.Row): String {
+    val mph = if (r.closingMps.isNaN() || r.timedAgeS > SourcePinBoard.TIMED_FRESH_S) 0 else (r.closingMps * 2.23694f).roundToInt()
+    return when {
+        mph >= 3 -> "CLOSING $mph mph"
+        mph <= -3 -> "GOING AWAY ${-mph} mph"
+        r.ends > 0 -> "AHEAD?"
+        r.ends < 0 -> "BEHIND?"
+        else -> "NO PLACE YET"
+    }
 }
 
 @Composable

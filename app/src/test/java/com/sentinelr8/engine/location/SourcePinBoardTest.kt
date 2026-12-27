@@ -705,45 +705,61 @@ class SourcePinBoardTest {
         assertEquals("never further than 150 m", 150, SourcePinBoard.offRoadByLevel(-110, false))
     }
 
-    // ---- Timed distances (the phone times a reply of the source; see TimedFix)
+    // ---- Timed readings (the phone times a reply of the source; see TimedFix)
 
-    /** One second of driving, and a timed distance to the transmitter at the end of it, with a fixed extra length of the router's own. */
-    private fun Street.timedStep(speedMps: Double, hear: Boolean, extraM: Double = 6.0) {
+    /**
+     * One second of driving, and at the end of it a timed reading of the transmitter: the true distance and, as
+     * on the real phone, some two miles on top that the router's own wait puts there.
+     */
+    private fun Street.timedStep(speedMps: Double, hear: Boolean, extraM: Double = 3_000.0) {
         step(speedMps, hear)
         val d = hypot(x, sideM)
-        if (d <= 160.0) board.onTimed(address, d + extraM, 1.0, tMs, -60)
+        if (d <= 160.0) board.onTimed(address, d + extraM, tMs, -60)
     }
 
     @Test
-    fun timedDistances_giveAnAlertAMeasuredPlace_withItsDistanceOffTheRoad() {
+    fun beforeThePass_timedReadingsGiveNoDistance_onlyHowFastTheGapCloses() {
         val s = Street(sideM = 30.0)
         s.x = -260.0
         val alert = listOf(SourcePinBoard.Alert(s.address, true, "Test alert"))
         while (s.x < -20.0) s.timedStep(15.0, hear = true)
+        val r = s.snap(alert).rows[0]
+        assertFalse("no timed place before the pass", r.timedPlace)
+        assertEquals(0, r.timedM)
+        assertTrue(r.timedN >= 5)
+        assertTrue("closing ${r.closingMps}", r.closingMps > 3f)
+        assertEquals("", r.timedKind)
+    }
+
+    @Test
+    fun onceTheSourceIsPassed_timedReadingsGiveAMeasuredPlace_withItsDistanceOffTheRoad() {
+        val s = Street(sideM = 30.0)
+        s.x = -260.0
+        val alert = listOf(SourcePinBoard.Alert(s.address, true, "Test alert"))
+        while (s.x < 60.0) s.timedStep(15.0, hear = true)
         val snap = s.snap(alert)
         assertEquals(1, snap.rows.size)
         val r = snap.rows[0]
         assertTrue("its place is the timed one", r.timedPlace)
         assertEquals("STANDING", r.timedKind)
-        // The car is 20 m short of the point the transmitter stands beside.
+        // The car is some 60 m past the point the transmitter stands beside.
         assertTrue("along ${r.alongM}", abs(r.alongM - (-s.x).roundToInt()) <= 10)
         assertTrue("off the road ${r.offM}", abs(r.offM - 30) <= 12)
         // A straight street cannot say which side.
         assertEquals(0, r.side)
         assertFalse(r.sideSure)
-        assertFalse(r.passed)
-        assertTrue("timed ${r.timedM}", abs(r.timedM - (hypot(s.x, 30.0) + 6.0)) <= 3.0)
-        assertTrue("closing ${r.closingMps}", r.closingMps > 3f)
-        assertTrue(r.timedN >= 5)
+        assertTrue(r.passed)
+        // The distance now, the router's two miles taken out.
+        assertTrue("timed ${r.timedM}", abs(r.timedM - hypot(s.x, 30.0)) <= 12.0)
         assertTrue(snap.bare.isEmpty() && snap.unplaced.isEmpty())
     }
 
     @Test
-    fun anAlertWithNoPlace_stillShowsItsTimedDistance() {
+    fun anAlertWithNoPlace_stillShowsThatItIsTimed() {
         val s = Street(sideM = 10.0)
         s.x = -120.0
         val alert = listOf(SourcePinBoard.Alert(s.address, true, "Test alert"))
-        // Never heard by the scans the place is made from; two timed distances only.
+        // Never heard by the scans the place is made from; two timed readings only.
         repeat(2) { s.timedStep(15.0, hear = false) }
         val snap = s.snap(alert)
         assertTrue(snap.rows.isEmpty())
@@ -753,15 +769,15 @@ class SourcePinBoardTest {
         assertFalse(r.placed)
         assertFalse(r.timedPlace)
         assertEquals(2, r.timedN)
-        assertTrue("timed ${r.timedM}", abs(r.timedM - (hypot(s.x, 10.0) + 6.0)) <= 2.0)
+        assertEquals(0, r.timedM)
     }
 
     @Test
-    fun timedDistancesAlone_placeAnAlertTheLevelsNeverPlaced() {
+    fun timedReadingsAlone_placeAnAlertTheLevelsNeverPlaced_onceItIsPassed() {
         val s = Street(sideM = 0.0)
         s.x = -200.0
         val alert = listOf(SourcePinBoard.Alert(s.address, true, "Test alert"))
-        while (s.x < -40.0) s.timedStep(15.0, hear = false)
+        while (s.x < 60.0) s.timedStep(15.0, hear = false)
         val snap = s.snap(alert)
         assertEquals(1, snap.rows.size)
         assertTrue(snap.unplaced.isEmpty() && snap.bare.isEmpty())
@@ -771,7 +787,27 @@ class SourcePinBoardTest {
     }
 
     @Test
-    fun aTimedDistanceGrownOld_isNoLongerShownAsTheDistanceNow() {
+    fun twoNetworksOfOneBox_areNotPutTogether() {
+        // The second network of the same box answers 70 m later than the first. Put together, the readings would fit nothing.
+        val s = Street(sideM = 20.0)
+        s.x = -200.0
+        val other = s.address.dropLast(1) + "1"
+        val alert = listOf(SourcePinBoard.Alert(s.address, true, "Test alert"))
+        var k = 0
+        while (s.x < 60.0) {
+            s.step(15.0, hear = false)
+            val d = hypot(s.x, 20.0)
+            if (d <= 160.0) {
+                if (k++ % 2 == 0) s.board.onTimed(s.address, d + 3_000.0, s.tMs, -60) else s.board.onTimed(other, d + 3_070.0, s.tMs, -60)
+            }
+        }
+        val r = s.snap(alert).rows[0]
+        assertTrue(r.timedPlace)
+        assertTrue("along ${r.alongM}", abs(r.alongM - (-s.x).roundToInt()) <= 12)
+    }
+
+    @Test
+    fun aTimedReadingGrownOld_isNamedAsOld() {
         val s = Street(sideM = 10.0)
         s.x = -120.0
         val alert = listOf(SourcePinBoard.Alert(s.address, true, "Test alert"))
@@ -781,15 +817,16 @@ class SourcePinBoardTest {
         assertEquals(0, r.timedM)
         assertEquals(8, r.timedAgeS)
         assertEquals(2, r.timedN)
+        assertEquals("TIMED · last reply 8 s ago", SourcePinBoard.timedWords(r))
         // And after half a minute nothing of it is left.
         repeat(30) { s.step(15.0, hear = false) }
         assertEquals(0, s.snap(alert).bare[0].timedN)
     }
 
     @Test
-    fun aTimedDistanceWithNoPositionFix_isLeftOut() {
+    fun aTimedReadingWithNoPositionFix_isLeftOut() {
         val board = SourcePinBoard()
-        board.onTimed("00:11:22:33:44:50", 40.0, 1.0, 5_000L, -60)
+        board.onTimed("00:11:22:33:44:50", 3_040.0, 5_000L, -60)
         val snap = board.snapshot(6_000L, listOf(SourcePinBoard.Alert("00:11:22:33:44:50", true, "Test alert")))
         assertEquals(0, snap.bare[0].timedN)
     }
@@ -799,14 +836,17 @@ class SourcePinBoardTest {
         fun row(m: Int, age: Int, n: Int, closing: Float, kind: String = "", place: Boolean = false) =
             SourcePinBoard.Row("x", 0, 0, 0, false, "", timedM = m, timedAgeS = age, timedN = n, closingMps = closing, timedKind = kind, timedPlace = place)
         assertEquals("", SourcePinBoard.timedWords(row(0, 0, 0, Float.NaN)))
+        // The distance is only there once the router's own extra length is known.
         assertEquals("TIMED 470 ft away · closing 31 mph", SourcePinBoard.timedWords(row(142, 0, 5, 13.9f)))
         assertEquals("TIMED 100 ft away · 3 s ago · going away 20 mph", SourcePinBoard.timedWords(row(30, 3, 5, -9f)))
         assertEquals("TIMED 100 ft away · distance steady", SourcePinBoard.timedWords(row(30, 1, 5, 0.3f)))
-        assertEquals("TIMED 100 ft away", SourcePinBoard.timedWords(row(30, 0, 1, Float.NaN)))
-        assertEquals("TIMED 9 s ago", SourcePinBoard.timedWords(row(0, 9, 4, Float.NaN)))
-        assertEquals("COMING TOWARDS YOU", SourcePinBoard.timedKindWords(row(30, 0, 5, 30f, "ONCOMING")))
-        assertEquals("DRIVING ALONG WITH YOU", SourcePinBoard.timedKindWords(row(30, 0, 5, 0f, "WITH_YOU")))
-        assertEquals("TIMED PLACE · it stands still", SourcePinBoard.timedKindWords(row(30, 0, 5, 9f, "STANDING", place = true)))
-        assertEquals("", SourcePinBoard.timedKindWords(row(30, 0, 2, Float.NaN)))
+        // Before that: how many replies, and how fast the gap closes.
+        assertEquals("TIMED · 7 replies · closing 31 mph", SourcePinBoard.timedWords(row(0, 1, 7, 13.9f)))
+        assertEquals("TIMED · 1 reply", SourcePinBoard.timedWords(row(0, 0, 1, Float.NaN)))
+        assertEquals("TIMED · last reply 9 s ago", SourcePinBoard.timedWords(row(0, 9, 4, 13.9f)))
+        assertEquals("COMING TOWARDS YOU", SourcePinBoard.timedKindWords(row(0, 0, 8, 30f, "ONCOMING")))
+        assertEquals("DRIVING ALONG WITH YOU", SourcePinBoard.timedKindWords(row(0, 0, 8, 0f, "WITH_YOU")))
+        assertEquals("TIMED PLACE · it stands still", SourcePinBoard.timedKindWords(row(30, 0, 9, 9f, "STANDING", place = true)))
+        assertEquals("", SourcePinBoard.timedKindWords(row(0, 0, 2, Float.NaN)))
     }
 }

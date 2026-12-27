@@ -5,15 +5,36 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
-- **Newest of all (26 December 2026, towards midnight): ideas 74, 75 and 76 are built and ON THE PHONE, not
-  yet driven.** The owner answered the five decisions of the last report: yes to timed replies asked on the
+- **Newest of all (26 December 2026, close to midnight): the desk check overturned idea 74's method, and the
+  corrected build is made but NOT installed.** The owner ran the test switch at a desk for two minutes.
+  Requests built from a channel alone are answered (0.91 times as often as scan-built ones). But **every
+  timed reading is about two miles too long**: a router that does not speak the timing protocol waits a
+  fixed moment before it answers, this phone does not take it out, and the wait differs from router to
+  router by up to 1,600 ft while holding within some 20 ft for one router. The build on the phone drops
+  every such reading, so it shows nothing timed at all.
+  - *Reworked the same night* (IDEAS.md, idea 74, "Reworked on those readings"): one source a request;
+    the extra length solved for with the place; **no distance before the pass, only the closing speed**; a
+    place, the distance off the road and the true distance after it; "coming towards you" and "driving along
+    with you" on stricter rules; "moving" removed. Replayed over the older road recordings with
+    `TimedFixReplayTest` (private feed): it speaks twice in 24 passes, one place and one "driving along",
+    both believable, neither with a truth.
+  - **Do next, in this order:** (1) ask the owner before installing the corrected build (it is in the
+    phone-build folder; say what is new). (2) A second two-minute desk check with the test switch: the
+    plate of a router should read "TIMED · n replies", never a distance, and the recording's TROW lines
+    should carry readings. (3) The first drive, receiver cabled in, test switch set at a standstill, **out
+    and back along the same road** (the "same router twice" mark needs both directions). Grade against the
+    five marks of idea 74 as written (the third fails in its first half, known beforehand) and the six
+    added marks.
+  - Lesson, twice now: read the raw readings before designing on them.
+- **Before that (26 December 2026, towards midnight): ideas 74, 75 and 76 were built and put ON THE PHONE,
+  not yet driven.** The owner answered the five decisions of the last report: yes to timed replies asked on the
   receiver's word ("implement literally anything you can think of to improve it"); places between drives
   stay parked; alerts that only the receiver hears should speak ("yes obviously"); the plan is all code into
   the experimental build, then the new design into it, then the production app; **no push until the owner
   has had a second outside audit made.** The owner also asked for a quick, practical driving screen for
   alerts only, to drive with until the new design is in.
   - *Timed replies (74):* `AskPlan` says whom to ask, `ListenerRanger` sends, `TimedFix` turns the distances
-    into a place or into "coming towards you", "driving along", "moving". In this build it takes over the
+    into a place or into "coming towards you", "driving along". In this build it takes over the
     app's own ranging; the owner's "Wi-Fi ranging" setting switches it.
   - *The receiver raises alerts (75):* a matched hearing goes into the same queue as the phone's own, only at
     or above the owner's weakest-signal setting; the phone's hearing of that very network is left out while
@@ -21,11 +42,8 @@ Written 23 December 2026 for the session that takes this work further. Read
     `wifiScanner.start` callbacks; the phone-build folder's copy of that file differs from the branch's and
     got the same patch in place.
   - *The screen (76):* `SourcePinsPanel.kt`, alerts only.
-  - **Open, in this order:** (1) nobody has seen this phone answer a request built from a channel alone. A
-    desk check needs the owner: start a scan, set the test switch at the top right of the map, leave the
-    phone two minutes; then read the ASK, ANS and ACFG lines of that recording. (2) The first drive with the
-    receiver cabled in and the test switch set at a standstill before driving off; grade it against the
-    marks of ideas 74 and 75 exactly as written in IDEAS.md.
+  - The desk check named here as open has been made; see the bullet above for what it found and what is
+    open now. The marks of idea 75 are still to be graded on the first drive.
   - The test switch sends timing requests to ordinary routers as well. It is off at every start of the app
     and is set by the owner's own tap; do not set it for them.
 - **Before that (26 December 2026, late night): the owner's steer on places kept between drives, measured

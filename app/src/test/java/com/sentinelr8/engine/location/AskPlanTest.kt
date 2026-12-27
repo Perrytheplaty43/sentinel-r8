@@ -55,10 +55,37 @@ class AskPlanTest {
     fun onlyMatchedSources_unlessTheTestSwitchIsOn() {
         val plan = AskPlan()
         plan.onHearing(address(1), ch6, -60, t0, matched = false)
+        assertTrue(plan.next(t0 + 100, askAll = false).isEmpty())
+        assertEquals(listOf(address(1)), plan.next(t0 + 100, askAll = true).map { it.address })
         plan.onHearing(address(2), ch6, -75, t0, matched = true)
         assertEquals(listOf(address(2)), plan.next(t0 + 100, askAll = false).map { it.address })
-        // With the switch on: the matched one still comes first, though it is the weaker.
-        assertEquals(listOf(address(2), address(1)), plan.next(t0 + 100, askAll = true).map { it.address })
+        // With the switch on, a matched source in reach still has the air to itself, though it is the weaker.
+        repeat(4) { i ->
+            val now = t0 + 100 + 300L * i
+            plan.onHearing(address(1), ch6, -60, now, matched = false)
+            plan.onHearing(address(2), ch6, -75, now, matched = true)
+            assertEquals(listOf(address(2)), plan.next(now, askAll = true).map { it.address })
+            plan.onAsked(listOf(address(2)), now)
+            plan.onAnswer(address(2), true, now + 200)
+        }
+    }
+
+    @Test
+    fun oneSourceARequest_andTheFollowedOnesInTurn() {
+        val plan = AskPlan()
+        val asked = ArrayList<String>()
+        // Five ordinary sources in reach, the test switch on: the three strongest are followed, each asked alone, in turn.
+        repeat(9) { i ->
+            val now = t0 + 300L * i
+            for (k in 1..5) plan.onHearing(address(k), ch6, -60 - 3 * k, now, matched = false)
+            val got = plan.next(now, askAll = true)
+            assertEquals(1, got.size)
+            asked += got[0].address
+            plan.onAsked(listOf(got[0].address), now)
+            plan.onAnswer(got[0].address, true, now + 200)
+        }
+        assertEquals(setOf(address(1), address(2), address(3)), asked.toSet())
+        for (k in 1..3) assertEquals(3, asked.count { it == address(k) })
     }
 
     @Test
@@ -112,7 +139,7 @@ class AskPlanTest {
 
     @Test
     fun aSourceThatAnswers_isFollowedAheadOfAStrongerNewOne() {
-        val plan = AskPlan(AskPlan.Rules(maxTargets = 1))
+        val plan = AskPlan(AskPlan.Rules(maxTargets = 1, followed = 1))
         plan.onHearing(address(1), ch6, -78, t0, matched = false)
         plan.onHearing(address(2), ch6, -60, t0, matched = false)
         plan.onAsked(listOf(address(1)), t0)
@@ -125,8 +152,17 @@ class AskPlanTest {
     }
 
     @Test
-    fun ofOneBox_twoNetworksAtMost_andOnDifferentBands() {
-        val plan = AskPlan()
+    fun ofOneBox_oneNetworkOnly() {
+        val plan = AskPlan(AskPlan.Rules(maxTargets = 3))
+        for (i in 0..2) plan.onHearing(address(1, i), ch6, -60 - i, t0, matched = true)
+        plan.onHearing(address(1, 9), ch44, -70, t0, matched = true)
+        plan.onHearing(address(2), ch6, -75, t0, matched = true)
+        assertEquals(listOf(address(1, 0), address(2)), plan.next(t0 + 100, false).map { it.address })
+    }
+
+    @Test
+    fun withTwoNetworksOfABoxAllowed_theyAreOnDifferentBands() {
+        val plan = AskPlan(AskPlan.Rules(maxTargets = 3, perBox = 2))
         // One box: three networks at 2.4 GHz and one at 5 GHz. Addresses of one box differ in the last digit.
         for (i in 0..2) plan.onHearing(address(1, i), ch6, -60 - i, t0, matched = true)
         plan.onHearing(address(1, 9), ch44, -70, t0, matched = true)

@@ -14,8 +14,11 @@ package com.sentinelr8.engine.location
  *  - a source the app's rules match always; any other source only when the test switch is on;
  *  - a source that did not answer is left alone for a while, unless it is clearly stronger than when last asked;
  *  - matched sources first, then sources that have answered (several distances of one source are worth more
- *    than one each of many), then the strongest;
- *  - of one box at most two networks, on different bands where it has them.
+ *    than one each of many), then the strongest; while a matched source is in reach, nothing else is asked;
+ *  - of one box one network only: each network of a box answers after a wait of its own, so their distances
+ *    cannot be put together;
+ *  - one source in a request. Measured on a desk (26 December 2026): a request for one source takes a quarter
+ *    of a second, for three a second and a half. The few sources that are followed are asked in turn.
  */
 class AskPlan(private val rules: Rules = Rules()) {
 
@@ -24,8 +27,11 @@ class AskPlan(private val rules: Rules = Rules()) {
         val askRssi: Int = -84,
         /** How long a hearing of the listening box counts as "now". */
         val freshMs: Long = 1_500L,
-        /** Sources in one request. Each one that does not answer costs time the next request has to wait. */
-        val maxTargets: Int = 3,
+        /** Sources in one request, and how many sources are followed in turn while each is asked alone. */
+        val maxTargets: Int = 1,
+        val followed: Int = 3,
+        /** Networks of one box that may be asked. */
+        val perBox: Int = 1,
         /** Requests in a row with no answer before a source is left alone, and for how long. */
         val missesBeforeWait: Int = 2,
         val waitMs: Long = 2_500L,
@@ -107,17 +113,23 @@ class AskPlan(private val rules: Rules = Rules()) {
                 .thenByDescending { it.answered > 0 && nowMs - it.lastAnswerMs <= 5_000L }
                 .thenByDescending { it.rssi }
         )
-        val out = ArrayList<Target>()
+        // While a source the rules match is in reach it has the air to itself.
+        val anyMatched = can.first().matched
+        val set = ArrayList<Source>()
         val perBox = HashMap<String, ArrayList<Source>>()
+        val room = maxOf(rules.maxTargets, rules.followed)
         for (s in can) {
-            if (out.size >= rules.maxTargets) break
+            if (set.size >= room) break
+            if (anyMatched && !s.matched) break
             val mates = perBox.getOrPut(s.box) { ArrayList() }
-            // Of one box: two networks at most, and the second only on the other band.
-            if (mates.size >= 2 || mates.any { it.channel.band5 == s.channel.band5 }) continue
+            // Of one box: [Rules.perBox] networks at most, and a further one only on the other band.
+            if (mates.size >= rules.perBox || mates.any { it.channel.band5 == s.channel.band5 }) continue
             mates += s
-            out += Target(s.address, s.box, s.channel, s.rssi, s.matched, s.heardAtMs)
+            set += s
         }
-        return out
+        // One source a request: of those followed, the one that has waited longest.
+        val pick = if (rules.maxTargets == 1) listOfNotNull(set.minByOrNull { it.lastAskMs }) else set.take(rules.maxTargets)
+        return pick.map { Target(it.address, it.box, it.channel, it.rssi, it.matched, it.heardAtMs) }
     }
 
     /** A request has gone out to these networks. */

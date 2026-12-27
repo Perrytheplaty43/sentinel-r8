@@ -162,9 +162,9 @@ object DevPins {
         return SystemClock.elapsedRealtime() - at <= FEEDS_MS
     }
 
-    /** A timed distance to a Wi-Fi source, from [ListenerRanger]: for the map. */
-    fun onTimed(address: String, distanceM: Double, sdM: Double, atMs: Long, rssi: Int) {
-        if (enabled) board.onTimed(address, distanceM, sdM, atMs, rssi)
+    /** A timed reading of a Wi-Fi source as the phone gave it, from [ListenerRanger]: for the map. */
+    fun onTimed(address: String, readingM: Double, atMs: Long, rssi: Int) {
+        if (enabled) board.onTimed(address, readingM, atMs, rssi)
     }
 
     /**
@@ -335,7 +335,7 @@ object DevPins {
                 SourcePinBoard.Dot(-30f, -40f, -20f, bluetooth = true, offM = 24f, side = -1, passed = true),
                 SourcePinBoard.Dot(-70f, -80f, -60f, bluetooth = false, passed = true)
             ),
-            bare = listOf(SourcePinBoard.Row("Sample alert E", 0, 0, 0, false, "", ends = 1, endsHearings = 1, endsAgeS = 2, endsDiffDb = 2, timedM = 73, timedAgeS = 0, timedN = 2, placed = false)),
+            bare = listOf(SourcePinBoard.Row("Sample alert E", 0, 0, 0, false, "", ends = 1, endsHearings = 1, endsAgeS = 2, endsDiffDb = 2, timedAgeS = 0, timedN = 6, closingMps = 13.4f, placed = false)),
             unplaced = listOf("Sample alert E"),
             message = "SAMPLE: made-up sources, to show the symbols. Hold the status line again to end it.",
             endsCheck = EndsGuess.Check(EndsGuess.Standing.WORKS, 31, 24, -0.5, -5.0, -2.75)

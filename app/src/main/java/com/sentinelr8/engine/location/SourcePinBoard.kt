@@ -144,8 +144,6 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         val endsPassSlackMs: Long = 2_000L,
         /** A remembered place this far or more off the line the car is driving along is drawn on its side of the road; nearer than that it is on the road, as far as anyone can tell. */
         val rememberAcrossM: Double = 15.0,
-        /** A timed distance older than this many seconds is no longer shown as the distance now. */
-        val timedFreshS: Int = 5,
         /** A timed place nearer the car's line than this is on the road, as far as anyone can tell; further behind than [timedPassedM] it is passed. */
         val timedOnRoadM: Int = 5,
         val timedPassedM: Double = 15.0
@@ -188,8 +186,9 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
          */
         val awayM: Int = 0,
         /**
-         * The newest timed distance to the source in metres, straight from the car (0: none young enough), its age
-         * in seconds and how many timed distances there are of this pass. See [TimedFix].
+         * The timed distance to the source in metres, straight from the car, the router's own extra length taken
+         * out (0: no young reading, or that length is not known yet, which it is not before the source is passed);
+         * the age of the newest timed reading in seconds; and how many readings there are of this pass. See [TimedFix].
          */
         val timedM: Int = 0,
         val timedAgeS: Int = 0,
@@ -289,8 +288,13 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     private val trail = ArrayDeque<Fix>()
     private val endsGuess = EndsGuess()
 
-    /** The timed distances of each box, and the fixed point their metres east and north are counted from. */
+    /**
+     * The timed readings of each network (each network of a box answers after a wait of its own, so they are
+     * kept apart), the network of each box that answered last, and the fixed point the metres east and north
+     * are counted from.
+     */
     private val timed = HashMap<String, TimedFix>()
+    private val timedOf = HashMap<String, String>()
     private var lat0 = Double.NaN
     private var lon0 = Double.NaN
 
@@ -410,18 +414,23 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     }
 
     /**
-     * A timed distance to a Wi-Fi source ([distanceM], good to about [sdM]), taken at [atMs] on the phone's clock,
-     * with the level the phone read on the reply. The distance is filed with where the car was at that moment;
-     * the level is one more hearing of the phone to set beside the listening box's ([EndsGuess]), and unlike a
-     * scan result it carries its true time.
+     * A timed reading of a Wi-Fi source, taken at [atMs] on the phone's clock, with the level the phone read on
+     * the reply. [readingM] is what the phone gave, the router's own extra length of some two miles included.
+     * It is filed with where the car was at that moment; the level is one more hearing of the phone to set
+     * beside the listening box's ([EndsGuess]), and unlike a scan result it carries its true time.
      */
     @Synchronized
-    fun onTimed(address: String, distanceM: Double, sdM: Double, atMs: Long, rssi: Int) {
-        val key = SourcePlacer.boxKey(address)
-        if (rssi in -110..-1) endsGuess.onPhone(address, rssi, atMs)?.let { compared(it) }
+    fun onTimed(address: String, readingM: Double, atMs: Long, rssi: Int) {
+        val net = address.uppercase()
+        if (net.length != 17) return
+        if (rssi in -110..-1) endsGuess.onPhone(net, rssi, atMs)?.let { compared(it) }
         val at = carAt(atMs) ?: return
-        if (timed.size > 200) timed.values.removeAll { it.result(atMs) == null }
-        timed.getOrPut(key) { TimedFix() }.add(TimedFix.Range(atMs, at[0], at[1], distanceM, sdM, at[2]))
+        if (timed.size > 200) {
+            timed.values.removeAll { it.result(atMs) == null }
+            timedOf.values.removeAll { it !in timed }
+        }
+        timedOf[SourcePlacer.boxKey(net)] = net
+        timed.getOrPut(net) { TimedFix() }.add(TimedFix.Range(atMs, at[0], at[1], readingM, at[2]))
     }
 
     /** Where the car was at [tMs], between the two fixes around it: metres east, metres north, and its speed. Null when no fix is near. */
@@ -452,14 +461,14 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
      * it is measured, where the row's own is read off levels, and it has a distance off the road.
      */
     private fun withTimed(r: Row, key: String, nowMs: Long): Row {
-        val t = timed[key]?.result(nowMs) ?: return r
+        val t = timedOf[key]?.let { timed[it] }?.result(nowMs) ?: return r
         val age = ((nowMs - t.latestAtMs) / 1000L).toInt().coerceAtLeast(0)
         var out = r.copy(
-            timedM = if (age <= config.timedFreshS) t.latestM.roundToInt().coerceAtLeast(1) else 0,
+            timedM = if (age <= TIMED_FRESH_S && !t.distanceM.isNaN()) t.distanceM.roundToInt().coerceAtLeast(1) else 0,
             timedAgeS = age, timedN = t.n,
             closingMps = t.closingMps?.toFloat() ?: Float.NaN,
             timedKind = when (t.kind) {
-                TimedFix.Kind.STANDING, TimedFix.Kind.ONCOMING, TimedFix.Kind.WITH_YOU, TimedFix.Kind.MOVING -> t.kind.name
+                TimedFix.Kind.STANDING, TimedFix.Kind.ONCOMING, TimedFix.Kind.WITH_YOU -> t.kind.name
                 else -> ""
             }
         )
@@ -877,14 +886,19 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             if (r.remembered && r.side != 0 && r.sideSure) "${feet(r.awayM)} ft, ${if (r.side < 0) "LEFT" else "RIGHT"}" else where(r.alongM)
 
         /** Shown beside an alert whose box also sends a network for the public. */
+        /** A timed reading older than this many seconds says nothing about now. */
+        const val TIMED_FRESH_S = 5
+
         /**
-         * The timed distance of a row in words, feet and miles an hour: "TIMED 465 ft · 2 s ago · closing 31 mph".
-         * Empty when there is none. A distance that is no longer young is given with its age and without "now".
+         * What the timed readings of a row say, in feet and miles an hour. With the distance, once the router's
+         * extra length is known: "TIMED 465 ft away · closing 31 mph". Before that only how fast the gap closes:
+         * "TIMED · 7 replies · closing 31 mph". Empty when there is no reading; old readings are only named.
          */
         fun timedWords(r: Row): String {
             if (r.timedN == 0) return ""
+            if (r.timedAgeS > TIMED_FRESH_S) return "TIMED · last reply ${r.timedAgeS} s ago"
             val sb = StringBuilder()
-            if (r.timedM > 0) sb.append("TIMED ${feet(r.timedM)} ft away") else sb.append("TIMED ${r.timedAgeS} s ago")
+            if (r.timedM > 0) sb.append("TIMED ${feet(r.timedM)} ft away") else sb.append("TIMED · ${r.timedN} ${if (r.timedN == 1) "reply" else "replies"}")
             if (r.timedM > 0 && r.timedAgeS >= 2) sb.append(" · ${r.timedAgeS} s ago")
             if (!r.closingMps.isNaN()) {
                 val mph = (r.closingMps * 2.23694f).roundToInt()
@@ -897,7 +911,6 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         fun timedKindWords(r: Row): String = when (r.timedKind) {
             "ONCOMING" -> "COMING TOWARDS YOU"
             "WITH_YOU" -> "DRIVING ALONG WITH YOU"
-            "MOVING" -> "MOVING"
             "STANDING" -> if (r.timedPlace) "TIMED PLACE · it stands still" else ""
             else -> ""
         }

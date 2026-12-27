@@ -3034,7 +3034,99 @@ sent.** The owner's words on idea 70: "yes implement literally anything you can 
     built from a channel alone.** Nothing was asked: no source the rules match was in reach of the desk, the
     receiver was not cabled in, and the test switch, which sends to ordinary routers, was left for the owner
     to set.
-- **Fate:** open until that drive.
+- **The desk check, and what it overturned (26 December 2026, late night).** The owner set the test switch
+  at a desk for about two minutes: six ordinary routers in reach, the receiver not cabled in, so the channel
+  of each request came from the phone's own scan and not yet from the receiver's line.
+  - *A request built from a channel alone is answered on this phone.* Built that way 98 of 111 were answered
+    (0.88), built from the scan result 105 of 108 (0.97): 0.91 times as often, against the 0.8 the first mark
+    asks. All of the shortfall is one router (10 of 20 against 20 of 21); the other five answered 0.96 of the
+    time either way. No request failed whole. The first mark passes at the desk; the same from the
+    receiver's own line is still to be shown on the road.
+  - **Every reading is about two miles too long.** The six routers read 9,200 to 10,800 ft from a few yards
+    away. A router that does not speak the timing protocol waits a fixed moment of its own before it answers,
+    and this phone does not take that wait out. The extra length differs from router to router by up to
+    1,600 ft, and for one router it holds within 6 to 37 ft. **The same is in the recordings of 22 and 23
+    December, and was never looked at: the method above was written without one raw timed distance being
+    read. That is the mistake of idea 73 again.**
+  - *What that meant for the build on the phone:* the sender dropped every distance over 1,640 ft, so not
+    one timed distance would have reached the map, and the fit held the fixed length near zero, so it could
+    not have worked on them either. Nothing wrong was shown; nothing was shown at all.
+  - *Also read off the desk:* two networks of one box answer within 9 to 34 ft of each other on the lower
+    band, and 177 ft apart on one box's two upper-band networks, so networks of a box cannot be pooled. Two
+    boxes of one make (one pair only) read within 20 to 47 ft of each other. For two routers the two ways
+    of building a request read 30 to 40 ft apart (a different kind of frame), so one source has to be asked
+    one way throughout. For a plain narrow channel Android names the channel's own frequency as the centre
+    of the block and this code named none; corrected.
+  - *How long a request takes:* one source in a request, a quarter of a second; three, a second and a half
+    (older desk recordings agree: two sources, over a second). Fewer frames per source save one part in
+    seven of the time and make the scatter twenty times wider. So: one source a request, eight frames.
+- **Reworked on those readings (the same night; a method changed after seeing data, and labelled so).**
+  - *What a reading can and cannot say.* One reading says nothing. How fast the readings shrink is how fast
+    the source comes nearer, whatever the extra length. A place needs the pass: before it the readings only
+    fall, and a nearer place with a longer wait fits them as well as a further place with a shorter one.
+    After it they fall and rise, and one place and one extra length fit them. **So timing gives no distance
+    to a source ahead; it gives the closing speed at once, and after the pass the place, the distance off
+    the road and, from then on, the true distance.**
+  - *The sender:* readings go on whole. One source a request; up to three sources are followed, asked in
+    turn; while a source the rules match is in reach nothing else is asked; one network of a box only.
+  - *The place:* the extra length is solved for freely with the place. A place is given only once the
+    readings have fallen and risen again by 33 ft and by three times what they miss the fit by, with two
+    readings or more either side of the nearest; not when the best place lies at the edge of where it is
+    looked for (readings that hardly change fit a place far off to the side as well as any); and only when
+    the readings miss the fit by 20 ft or less in the usual case. Readings that miss it widely are left out
+    of a second fit.
+  - *The speed:* the middle one of the speeds between every two readings of the last five seconds, which
+    one wild reading does not move.
+  - *"Coming towards you":* seven readings over two seconds or more, all but one within 26 ft of one line,
+    closing at least 18 mph faster than the car drove over the same stretch and by three and a half times
+    what the scatter leaves open. Kept for eight seconds, since it stops being true as it passes. **A known
+    limit:** a source met at motorway speeds is in reach for two or three seconds; it will pass unsaid.
+  - *"Driving along with you", a new rule.* While the car covers a straight stretch, the reading of a
+    standing source has to change by a least amount, the less the further off it stands, and no reply
+    comes from further than some 980 ft. A source whose readings changed by less than six tenths of that
+    least amount over 660 ft or more is not standing.
+  - *"Moving" is gone.* Readings that fit no standing place were called movement. On the road, scatter
+    alone does that (below).
+  - *The screen:* no distance is shown before the router's extra length is known. Until then the plate
+    reads "TIMED · 7 replies · closing 31 mph", and an alert without a place is headed "CLOSING 31 mph".
+- **Replayed over the older road recordings** (`TimedFixReplayTest`, fed from private recordings: 465
+  readings of 52 routers, 60 passes, 24 of them with five readings or more; the older engine asked seldom,
+  so most passes are fragments).
+  - The first rework said "coming towards you" of a standing router on the strength of one first reply that
+    read 390 ft long, and "moving" of three routers whose replies jump by 100 ft from one to the next. Real
+    readings carry such things: about one reply in fifteen is wild, either way. The rules above are what
+    came of it.
+  - As it stands the engine says nothing of 22 of the 24. **It gives one place:** a pass with 36 readings
+    that fell 275 ft and rose 156 ft; they miss the fit by 9 ft, the place came two seconds after the
+    nearest point and then held within 3 ft, and the router's extra length came out at 9,923 ft. **It says
+    "driving along" once:** a source that answered over 1,680 ft of motorway at 65 mph while its reading
+    changed by 111 ft, smoothly, at 5 to 8 mph. No standing router can do that; it reads like a vehicle
+    slowly caught up with. There is no truth for either.
+  - **These rules were set with these 24 passes in sight. The first drive is their first test.**
+  - 823 unit tests run, none failed. New among them: readings carry a two-mile extra length throughout; no
+    place before the pass; one wild reading neither makes a source come towards the car nor spoils a place;
+    readings that scatter widely say nothing; a source slowly caught up with is "driving along"; a standing
+    source far off the road, heard over a quarter of a mile, is not.
+- **Marks for the first drive, as they now stand.** The five marks above are graded as written. The third
+  will fail in its first half (a middle error within 50 ft) by two miles on every source: known now, and the
+  mark is not moved. The fourth counts every source with five timed distances; sources that are given no
+  place count against it. Added for the reworked method, **before any drive** (the truth for a place is the
+  place a close pass of the receiver gives; the route goes out and back along the same road):
+
+| Mark | Passes if | My guess beforehand |
+|---|---|---|
+| Enough passes give a place | Of sources passed closely with 8 or more readings, some before and some after the nearest point: at least half are given a timed place | Uncertain; 4 in 10 |
+| A given place is right | Of sources given a timed place: within 60 ft along the road of the close-pass place for 80 of 100 (needs 10) | Passes |
+| The same router twice | Routers given a timed place both on the way out and on the way back (needs 8): the two places within 50 ft of each other for 70 of 100, and the two extra lengths within 30 ft for 80 of 100 | The lengths pass; the places uncertain |
+| One make, one length | Makes with 3 or more routers that were given a place: a router's extra length within 50 ft of its make's middle for 70 of 100 routers | Fails; 3 in 10 |
+| No wrong words | Of standing sources (passed closely, by the receiver) with 5 or more readings: "coming towards you" or "driving along" for no more than 2 in 100 | Passes |
+| The closing speed is right | Looks taken 100 ft or more before the pass of a source later placed within 30 ft of the road: the closing speed within 5 mph of the car's own for 70 of 100 | Passes narrowly |
+
+  "One make, one length" decides whether a distance can be had from the first reply: with the make's length
+  known beforehand, the reading less that length is the distance. That would mean keeping a short table of
+  lengths by make between drives, which names no source and no place; it is asked before it is kept.
+- **Fate:** open. The corrected build is made and not installed; the build on the phone still drops every
+  timed distance.
 
 ### 75. The receiver's hearings raise real alerts
 
