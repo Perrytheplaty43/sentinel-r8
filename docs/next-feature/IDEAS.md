@@ -2725,6 +2725,8 @@ Private scripts: `horseshoe.py` (the feed and the drive's facts), `horseshoe_gra
 - **The limit it touches:** it stores places between drives, which this work has not done, and a vehicle that is always parked in one spot would be held as a place. If built: only sources never heard anywhere else, under a scrambled key and not the address, no times, and a source dropped for good the first time it is heard somewhere else. The owner's decision; not asked yet, because ten cases do not carry a request.
 - **Fate:** Not built. The phone stores nothing between drives.
 - **Mark for the next drive, written before it:** alert-class meetings by the rear receiver on stretches that an earlier day's recording with the receiver also used: at least 60 of 100 lie within 300 ft of an earlier day's meeting with the same box; needs 10 meetings; my guess 80. If the drive falls on the same day as the earlier ones, the same is counted against recordings that ended an hour or more before and is reported as that, not as the mark. Passing does not build anything: it is what would make the request to the owner worth making.
+- **Counted on the drive of 26 December, close to midnight (the same day as four earlier recordings with the receiver, so this is the count the mark allows for that case, not the mark).** One box, met twice, out and back: both meetings lie within 300 ft of where the same box was heard on all four earlier recordings of that day (40 to 270 ft). It stands. The other box was met once, on a road that a recording of the day before also used: 419 ft from that day's meeting, each from one to three faint hearings, so neither place is worth much. One meeting against an earlier day where the mark needs ten: not graded.
+- **The later-day marks of idea 73** could not be graded on this drive for the same reason: it fell on the same day.
 
 ### 72. A source that stays strong over more road than a standing one can is travelling with the car
 
@@ -3158,8 +3160,79 @@ sent.** The owner's words on idea 70: "yes implement literally anything you can 
   what a made-up street can say, so the rules were left as they are on the phone. What limits it is the
   number of requests a second, far more than which routers are picked. A source the rules match is not
   touched by any of this: it has every request to itself.
-- **Fate:** open. On the owner's phone is the build with the change to the kind of frame (installed over the
-  old one, the settings file unchanged byte for byte), not yet driven.
+- **The first drive, graded (26 December 2026, close to midnight).** The horseshoe route out and back, 5.2
+  miles in 15 minutes, the receiver cabled in and live for the whole of it, the test switch set at a
+  standstill. The recording is whole and the app did not crash. 1,734 requests went out, each to one source.
+
+  **The main finding: on the road a request is seldom answered.** Of the 1,734, 359 were answered (21 in
+  100), 1,065 were not, and 310 failed outright. On a desk it was 9 in 10.
+
+| The car | Requests (outright failures left out) | Answered |
+|---|---|---|
+| Standing | 89 | 52 in 100 |
+| Under 15 mph | 178 | 29 in 100 |
+| 15 to 25 mph | 550 | 23 in 100 |
+| Over 25 mph | 376 | 18 in 100 |
+
+  - *The 310 outright failures are one kind of channel:* a 2.4 GHz network that uses a block twice as wide
+    (40 MHz). The phone refuses such a request within a hundredth of a second however it is built: 302 of
+    302, the 9 that Android built from its own scan included.
+  - *It is not the level.* Networks the phone itself had just read at -65 or better answered 31 in 100; at
+    -76 to -85, 24 in 100.
+  - *It is not the phone's own scanning.* The answered share is the same at every moment between two scans
+    (18 to 30 in 100, with no pattern).
+  - *It is not a wrong channel from the receiver.* Its channel is the one in the phone's own scan for 1,492
+    of the 1,493 networks both heard.
+  - *It is all or nothing.* An answered request brings back all 8 of its frames in the usual case, at any
+    speed. So more frames in a request would not help; fewer might cost nothing.
+  - *It depends on the router.* Of 111 networks asked four times or more, 24 answered 6 times in 10 or
+    better and 28 never. After an answer the next request to the same network is answered 46 in 100; after
+    none, 17 in 100.
+  - *The frame change holds standing still.* Before the car moved: asked by the channel alone 21 of 27
+    answered, built from the scan 9 of 17.
+  - *What it comes to:* 0.39 answers a second over the drive, with a middle of 20 boxes within asking range
+    at any moment. 182 meetings of a network gave an answer; 122 of them gave one, 27 gave three or more, 5
+    gave five or more, 1 gave eight or more.
+  - *The simulation before the drive was wrong* by the one number it guessed worst: it took 6 requests in 10
+    as answered. With 2 in 10 the test followed one router through its pass, not 4 to 5 a mile.
+
+  **The marks, as written:**
+
+| Mark | Result |
+|---|---|
+| A request built from the receiver's line is as good as one built from the phone's own scan | **Passed, on little.** 25 networks were asked both ways: 27 of 67 answered against 26 of 59, a ratio of 0.91 (mark 0.8). Over all requests at the same level, those asked by the channel alone were answered 0.6 to 0.8 times as often, but those are not the same sources |
+| Routers answer when asked at once | **Failed.** Of 724 stays of 3 s or more within asking range at 20 mph or more, 11 gave three or more timed distances: 1.5 in 100 against the half that was asked. 635 gave none |
+| The distance is right | **Failed.** The first half as known beforehand: every reading 9,800 to 10,500 ft too long. The second half too: 54 in 100 readings within 30 ft of their source's own middle against 80 (17 sources, 63 readings; measured against the place on the road, so the unknown distance off the road is in it) |
+| A place from timed distances | **Not gradable.** 2 sources of the 20 it needs |
+| Standing sources are not called moving | **Passed, on little.** 0 of 5 |
+| Enough passes give a place | **Not gradable.** No source gave 8 readings. (With 5 or more: 2, of which 1 was given a place) |
+| A given place is right | **Not gradable.** 1 of the 10 it needs. That one is right: 7 readings over 346 ft of driving at 9 to 21 mph; a place from the fifth reading on; 3 ft along the road from the place the receiver's close pass gives (345 hearings, best level -51); 57 ft off the road; it misses its readings by 5 ft and moved 25 ft between the fifth reading and the seventh; extra length 9,953 ft |
+| The same router twice | **Not gradable.** None |
+| One make, one length | **Not gradable.** None |
+| No wrong words | **Held, on little.** 0 of 2 (0 of 5 with the sources not passed closely). Over all 296 readings of the drive the engine never said "coming towards you" or "driving along" |
+| The closing speed is right | **Not gradable.** No look. A closing speed came out at all after 26 of 296 readings |
+
+  **Alert-class sources on this drive:** two boxes in three meetings, all three raised by the receiver (idea
+  75). They got 5 requests and answered none, at levels of -73 to -82 on the phone's scale, where ordinary
+  routers answered one request in five to ten.
+
+  **What it means for an alert source.** Asked alone it gets about two requests a second, and at the rate
+  ordinary routers answered on the move that is one reading in two to three seconds. A place needs five
+  readings with the distance seen to fall and to rise; "coming towards you" needs seven. A source met at
+  speed is within asking range for a few seconds (idea 70: one alert meeting in six stays 3 s, 7 in 100 stay
+  10 s). So timed replies give a place, and the distance off the road, for a standing source that answers
+  well and is passed slowly, as the one router above; for a source that passes at speed they give next to
+  nothing, and before the pass nothing in practice.
+- **Fate: measured on the road, and weak there.** The engine did nothing wrong on the little it was given;
+  the replies do not come. The feature stays in the experimental build as it is: outside the test it asks
+  only a source the rules match, and it has said nothing false.
+- **Bring back:** more answers a second. Three things are untried, none of them certain: asking a network
+  on a double-width 2.4 GHz channel on its main half alone (a fifth of all requests fail outright today);
+  fewer frames in a request (an answered request brings all of its frames back, so little is lost, and a
+  request may then take less than its half second); and in the test staying with the one router that
+  answers through its whole pass, so that one drive gives enough placed routers to grade the marks above.
+  Beyond those: a radio that is answered more often on the move, which neither this phone nor this receiver
+  is known to be.
 
 ### 75. The receiver's hearings raise real alerts
 
@@ -3200,7 +3273,23 @@ asked whether alerts that only the receiver hears should also speak: "yes obviou
   - The map-only rows for the receiver's matches are gone: what the alert engine makes of them is on the map.
   - *In the recording:* LFED, the moment the receiver begins to feed the alert engine a network.
   - **Not checked on the phone:** the receiver was not cabled in.
-- **Fate:** open until that drive.
+- **The first drive with the receiver cabled in, graded (26 December 2026, close to midnight; the drive of
+  idea 74).** The receiver raised three alert meetings of two boxes. The phone itself did not hear either box
+  once in the whole drive, so without the receiver none of the three would have been on the map. Each was on
+  the map within a second of the receiver's first matched hearing. All three are of a kind the owner's rules
+  only show.
+
+| Mark | Result |
+|---|---|
+| Earlier | **Not gradable as written:** no meeting that both heard. What the drive shows in its place: 3 of 3 alert meetings were the receiver's alone |
+| Nothing quiet is spoken | **Held, as far as the recording says:** all three carry the "shown only" flag for their whole time on the screen. The recording does not write down what was spoken; a line for it is still to be added |
+| Not a flood | **Held, emptily:** the receiver raised no alert of a speaking kind, and the phone's own hearings would have raised none |
+
+  One of the three came from a single hearing at -97 on the phone's scale, which the owner's own
+  weakest-signal setting lets through. Not seen on the road yet: an alert of a speaking kind raised by the
+  receiver.
+- **Fate:** on the phone and working. The speaking path waits for a drive that meets such a source; any
+  ordinary drive with the receiver will do.
 
 ### 76. A driving screen for alerts only
 

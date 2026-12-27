@@ -5,7 +5,31 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
-- **Newest of all (26 December 2026, close to midnight): the desk check overturned idea 74's method; the
+- **Newest of all (27 December 2026, just after midnight): the first drive with timed replies is driven and
+  graded. On the road the replies do not come.** The horseshoe again, out and back, the receiver live for
+  the whole of it, the test switch on. Of 1,734 requests 359 were answered (21 in 100; on a desk 9 in 10):
+  52 in 100 standing, 23 at 15 to 25 mph, 18 above. 310 failed outright, every one on a 2.4 GHz network
+  with a double-width channel, which this phone refuses however the request is built. It is not the level,
+  not the phone's own scanning, not a wrong channel from the receiver; an answered request brings back all
+  its frames; it depends on the router (a quarter of them answer well, a quarter never). 182 meetings gave
+  an answer, 5 gave five or more, **one router was given a place, and that place is right** (3 ft along the
+  road from the receiver's close-pass place, 57 ft off the road). The engine said nothing false. Of idea
+  74's eleven marks two passed on little, one held on little, two failed (the answering mark by far: 1.5
+  in 100 against a half) and six could not be graded for want of sources. Table and reasons: IDEAS.md,
+  idea 74, "The first drive, graded".
+  - *What it means for an alert source:* asked alone it gets one reading in two to three seconds on the
+    move; a place needs five with the distance seen to fall and rise. A standing source that answers well
+    and is passed slowly gets a place and its distance off the road; a source that passes at speed gets
+    next to nothing, and before the pass there is nothing in practice. **Idea 74 is measured and weak on
+    the road.** It stays in the experimental build as it is: it has said nothing false.
+  - *Idea 75 worked on the road for the first time:* the receiver raised three alert meetings of two boxes
+    that the phone itself never heard once. All three are of a kind the rules only show, so the speaking
+    path is still unseen; the recording does not write down what was spoken.
+  - *Idea 71, same-day count only:* one of the two boxes stood at the same spot on all five recordings of
+    the day. Not the mark (that needs a later day and ten meetings).
+  - **Do not ask the owner for another drive for idea 74 as it stands.** What could raise the replies a
+    second is listed under its "Bring back".
+- **Before that (26 December 2026, close to midnight): the desk check overturned idea 74's method; the
   method was reworked and the corrected build is on the phone, not yet driven.** The owner ran the test switch at a desk for two minutes.
   Requests built from a channel alone are answered (0.91 times as often as scan-built ones). But **every
   timed reading is about two miles too long**: a router that does not speak the timing protocol waits a
