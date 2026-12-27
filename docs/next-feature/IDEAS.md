@@ -2192,6 +2192,21 @@ a range fitted on one drive holds on the other is written down beside it.
   how good one pass's place is), range holds for 71, left out 1 of 100. First drive: 66, 84 and 0.
 - Whole suite: 759 run, 0 failed, 6 skipped. Not yet driven.
 
+**On the phone (26 December 2026).** At the owner's word the build with both fixes was installed over the one
+before it, the owner's settings and recordings untouched; opened once without a fault. Not yet driven.
+
+**Marks for its first drive, written before that drive.** Any drive that comes back the way it went, the rear
+receiver cabled in, the recorder running; graded by replay as before, on straight road, against the place the
+return pass gives. At least 30 remembered boxes with a close return pass are needed.
+
+| Question | Pass mark | My guess beforehand |
+|---|---|---|
+| Does the turn-round rule hold on the phone? | No more than 3 of 100 remembered boxes are never drawn from memory, and no straight-road row for a remembered box still ahead is over 1,000 ft wrong | 0 and 0, as in the replays |
+| Is the range of 105 ft honest? Per box, the middle of its error over the straight-road moments of its approach lies inside the range | For at least 70 of 100 boxes. **Counts only on a road other than the one driven twice on 26 December**, which the range was fitted on; on that road it is written down and not marked | 75 on a new road: a fit loses some, and the two drives it was fitted on gave 91 and 67 |
+
+Written down, not marked: the place at first sight within 60 ft (55 and 66 of 100 so far; the fixes do not
+change it), and whether the phone's own rows agree with the replay.
+
 ### 66. A place kept from earlier drives, averaged over several passes
 
 **Status: measured 26 December 2026 against marks written first. Both marks failed. It answers the question of what keeping places would add; nothing is built or stored.**

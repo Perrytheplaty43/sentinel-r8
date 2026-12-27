@@ -44,8 +44,10 @@ Written 23 December 2026 for the session that takes this work further. Read
   build with the fix is on the phone since that evening, with the owner's yes: installed over the old one,
   first-install date and settings file unchanged, every recording kept, opened once without a fault. Not yet
   driven.
-- **After that drive: two fixes built and replayed, not yet installed or driven; idea 66 measured (26 December
-  2026).** (1) `SourcePlacer.findTurn`/`splitAt`: a turn-round ends every pass in progress; a pass from before
+- **After that drive: two fixes built, replayed and ON THE PHONE since the evening of 26 December 2026, not yet
+  driven; idea 66 measured.** The marks for the first drive with the fixes are in IDEAS.md under idea 65
+  ("Marks for its first drive, written before that drive"); the range mark counts only on a road other than
+  the one driven twice that day. Do not move them. (1) `SourcePlacer.findTurn`/`splitAt`: a turn-round ends every pass in progress; a pass from before
   the turn with nothing heard since is drawn by its place. On the two drives no remembered box is left out any
   more and nothing ahead is drawn behind on straight road. (2) The range of a remembered place is 32 m either
   way, fitted on both drives of one route (80 of 100 over both; 91 and 67). One pass's place is what it is: at
@@ -53,8 +55,7 @@ Written 23 December 2026 for the session that takes this work further. Read
   drives, both marks failed: averaging does not sharpen the usual case (31 ft alone, 36 ft averaged) but
   halves the bad cases; a pass predicts a same-direction pass better (about 30 ft) than an opposite one (45 to
   58 ft); a source predicted on the way out of a new drive from an earlier drive's passes: 35 ft. Storing
-  places is the owner's decision and is not built. The phone build with the two fixes lies in the build
-  folder; installing it needs the owner's yes.
+  places is the owner's decision and is not built. The install kept the owner's settings and recordings.
 - **Idea 65 driven once and graded: all three marks failed, narrowly on two (26 December 2026).** Same route
   again. Place at first sight within 60 ft for 52 of 100 (mark 60; without the memory 0 of 100, 342 ft off);
   range holds for 55 of 100 (mark 70); 6 of 100 never or no longer from memory (mark 5). The phone's own rows
