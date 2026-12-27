@@ -3233,6 +3233,26 @@ sent.** The owner's words on idea 70: "yes implement literally anything you can 
   answers through its whole pass, so that one drive gives enough placed routers to grade the marks above.
   Beyond those: a radio that is answered more often on the move, which neither this phone nor this receiver
   is known to be.
+- **Repaired after the drive (27 December 2026, the small hours); built, not on the phone.** Four small
+  things. None of them changes when the app alerts.
+  1. *The channel the phone refuses.* A network on a double-width channel at 2.4 GHz is asked on its main
+     half alone (`AskPlan.asAsked`), and the request is then built by hand even where the phone has a scan
+     result, because Android's own request names the wide block. Not checked: whether such a router answers.
+  2. *Stay with the one that answers.* In the test the source that has just answered is asked alone for as
+     long as it goes on answering. And any source that has just answered, a matched one too, is allowed four
+     requests with no answer before it is left alone, where one that never answered gets two. On a made-up
+     street that answers as the drive did (`AskPlanStreetTest`, six miles): asked in turn, as on the drive,
+     no router is followed through its whole pass at 15, 24 or 33 mph; staying gives 5, 5 and 2. About one a
+     mile, which is still few. Tried on the same street and left out because it gave no more (2 to 4):
+     asking sources whose level is still rising first, and letting a source go once it is past its best.
+  3. *Fewer frames.* In the test, while the car stands, every other request carries 3 frames in place of 8
+     and says so in the recording (ABST), to learn whether a shorter request takes less than its half second.
+  4. *What was spoken.* The recording now writes down each time the app speaks (SAID, with the alert) or
+     plays a tone (TONE), so the marks of idea 75 about what is spoken can be graded from any drive.
+
+  Whole suite: 828 unit tests run, none failed. **No further drive is asked of the owner for this idea.** An
+  ordinary drive with the receiver records what the first and the fourth need; the second and the third
+  only with the test switch on.
 
 ### 75. The receiver's hearings raise real alerts
 

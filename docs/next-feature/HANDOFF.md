@@ -27,8 +27,18 @@ Written 23 December 2026 for the session that takes this work further. Read
     path is still unseen; the recording does not write down what was spoken.
   - *Idea 71, same-day count only:* one of the two boxes stood at the same spot on all five recordings of
     the day. Not the mark (that needs a later day and ten meetings).
-  - **Do not ask the owner for another drive for idea 74 as it stands.** What could raise the replies a
-    second is listed under its "Bring back".
+  - **Do not ask the owner for another drive for idea 74.** Four small repairs were made the same night
+    (IDEAS.md, idea 74, "Repaired after the drive"): a double-width 2.4 GHz channel is asked on its main half
+    alone; in the test the source that has just answered is asked alone (about one router a mile followed
+    through its pass on a made-up street that answers as the road did, against none); in the test, standing,
+    every other request carries 3 frames; and the recording writes down what the app speaks (SAID) and when it
+    plays a tone (TONE). **A build with them is made and is NOT on the phone** until the owner says so; the
+    phone-build folder holds the same three source files as the branch. With it on the phone, every ordinary
+    drive with the receiver can be read for idea 75's speaking path and for whether the refused channel now
+    answers.
+  - **With this the standing cycle is at its end again.** Nothing measured so far can still improve where an
+    alert source is placed on this phone and this receiver, short of the owner's own decisions (places kept
+    between drives, parked at the owner's word; the push, which waits for the owner's second outside audit).
 - **Before that (26 December 2026, close to midnight): the desk check overturned idea 74's method; the
   method was reworked and the corrected build is on the phone, not yet driven.** The owner ran the test switch at a desk for two minutes.
   Requests built from a channel alone are answered (0.91 times as often as scan-built ones). But **every

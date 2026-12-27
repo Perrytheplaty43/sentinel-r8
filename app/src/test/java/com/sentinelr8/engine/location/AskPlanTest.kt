@@ -74,11 +74,11 @@ class AskPlanTest {
     fun oneSourceARequest_andTheFollowedOnesInTurn() {
         val plan = AskPlan()
         val asked = ArrayList<String>()
-        // Five ordinary sources in reach, the test switch on: the three strongest are followed, each asked alone, in turn.
+        // Five sources the rules match in reach, all of them answering: the three strongest are followed, each asked alone, in turn.
         repeat(9) { i ->
             val now = t0 + 300L * i
-            for (k in 1..5) plan.onHearing(address(k), ch6, -60 - 3 * k, now, matched = false)
-            val got = plan.next(now, askAll = true)
+            for (k in 1..5) plan.onHearing(address(k), ch6, -60 - 3 * k, now, matched = true)
+            val got = plan.next(now, askAll = false)
             assertEquals(1, got.size)
             asked += got[0].address
             plan.onAsked(listOf(got[0].address), now)
@@ -170,6 +170,75 @@ class AskPlanTest {
         val got = plan.next(t0 + 100, false)
         assertEquals(3, got.size)
         assertEquals(setOf(address(1, 0), address(1, 9), address(2)), got.map { it.address }.toSet())
+    }
+
+    @Test
+    fun aDoubleWidthChannelAt24Ghz_isAskedOnItsMainHalfAlone() {
+        assertEquals(AskPlan.Channel(6, 2_437, 20, 0), AskPlan.asAsked(AskPlan.channelOf("6u")!!))
+        assertEquals(AskPlan.Channel(11, 2_462, 20, 0), AskPlan.asAsked(AskPlan.channelOf(2_462, 40, 2_452)!!))
+        assertEquals(ch6, AskPlan.asAsked(ch6))
+        // At 5 GHz a wide block is asked as it is.
+        assertEquals(AskPlan.channelOf("36l")!!, AskPlan.asAsked(AskPlan.channelOf("36l")!!))
+        assertEquals(ch44, AskPlan.asAsked(ch44))
+    }
+
+    /** Nine requests with three ordinary sources in reach, of which only the second ever answers: who was asked. */
+    private fun nineRequests(rules: AskPlan.Rules): List<String> {
+        val plan = AskPlan(rules)
+        val asked = ArrayList<String>()
+        repeat(9) { i ->
+            val now = t0 + 600L * i
+            for (k in 1..3) plan.onHearing(address(k), ch6, -60 - 3 * k, now, matched = false)
+            val got = plan.next(now, askAll = true).single()
+            asked += got.address
+            plan.onAsked(listOf(got.address), now)
+            plan.onAnswer(got.address, got.address == address(2), now + 500)
+        }
+        return asked
+    }
+
+    @Test
+    fun inTheTest_aSourceThatHasJustAnswered_isAskedAlone() {
+        // The strongest is asked first and says nothing; the second answers, and from then on it has every request.
+        val asked = nineRequests(AskPlan.Rules())
+        assertEquals(address(1), asked[0])
+        assertEquals(8, asked.count { it == address(2) })
+        // As the rules stood on the first drive it was asked in turn with the two that never answer.
+        assertEquals(4, nineRequests(AskPlan.Rules(stay = false, missesAfterAnswer = 2)).count { it == address(2) })
+    }
+
+    @Test
+    fun aSourceThatHasJustAnswered_isAllowedMoreRequestsWithNoAnswer() {
+        val plan = AskPlan()
+        fun hear(at: Long) {
+            plan.onHearing(address(1), ch6, -70, at, matched = false)
+            plan.onHearing(address(2), ch6, -72, at, matched = false)
+        }
+        hear(t0)
+        plan.onAsked(listOf(address(1)), t0)
+        plan.onAnswer(address(1), true, t0 + 500)
+        // Four requests in a row with no answer before it is left alone; one that never answered gets two.
+        var now = t0 + 600
+        repeat(4) { i ->
+            hear(now)
+            assertEquals("request ${i + 1}", listOf(address(1)), plan.next(now, askAll = true).map { it.address })
+            plan.onAsked(listOf(address(1)), now)
+            plan.onAnswer(address(1), false, now + 500)
+            now += 600
+        }
+        hear(now)
+        assertEquals(listOf(address(2)), plan.next(now, askAll = true).map { it.address })
+    }
+
+    @Test
+    fun aMatchedSource_hasEveryRequest_whateverElseHasJustAnswered() {
+        val plan = AskPlan()
+        plan.onHearing(address(1), ch6, -60, t0, matched = false)
+        plan.onAsked(listOf(address(1)), t0)
+        plan.onAnswer(address(1), true, t0 + 500)
+        plan.onHearing(address(1), ch6, -60, t0 + 600, matched = false)
+        plan.onHearing(address(2), ch6, -80, t0 + 600, matched = true)
+        assertEquals(listOf(address(2)), plan.next(t0 + 700, askAll = true).map { it.address })
     }
 
     @Test

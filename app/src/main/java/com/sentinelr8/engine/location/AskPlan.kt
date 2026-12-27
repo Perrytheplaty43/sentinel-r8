@@ -19,7 +19,14 @@ package com.sentinelr8.engine.location
  *    cannot be put together;
  *  - one source in a request. Measured on a desk with the app scanning (26 December 2026): a request for one
  *    source takes half a second, for three a second and a half. So one a request is no faster overall; what
- *    it gives is that a matched source gets every request. The few sources that are followed are asked in turn.
+ *    it gives is that a matched source gets every request. The few sources that are followed are asked in turn;
+ *  - in the test, a source that has just answered is asked alone for as long as it goes on answering. On the
+ *    road (26 December 2026) one request in five was answered, a quarter of the routers answered well and a
+ *    quarter never, and after an answer the next request to the same router was answered nearly three times
+ *    as often as after none. Asked in turn with two others, hardly a router gave the five readings a place
+ *    needs. A source the rules match is not touched by this: it has every request anyway;
+ *  - a network on a double-width channel at 2.4 GHz is asked on its main half alone ([asAsked]): the phone
+ *    refuses the wide request outright.
  */
 class AskPlan(private val rules: Rules = Rules()) {
 
@@ -36,6 +43,11 @@ class AskPlan(private val rules: Rules = Rules()) {
         /** Requests in a row with no answer before a source is left alone, and for how long. */
         val missesBeforeWait: Int = 2,
         val waitMs: Long = 2_500L,
+        /** A source that answered within [stayMs] is allowed this many requests in a row with no answer. */
+        val missesAfterAnswer: Int = 4,
+        val stayMs: Long = 5_000L,
+        /** In the test: a source that answered within [stayMs] is asked alone. */
+        val stay: Boolean = true,
         /** Read this much stronger than at the last request, a waiting source is asked again at once. */
         val strongerDb: Int = 4,
         /** The same network is not asked more often than this. */
@@ -111,7 +123,7 @@ class AskPlan(private val rules: Rules = Rules()) {
         if (can.isEmpty()) return emptyList()
         can.sortWith(
             compareByDescending<Source> { it.matched }
-                .thenByDescending { it.answered > 0 && nowMs - it.lastAnswerMs <= 5_000L }
+                .thenByDescending { justAnswered(it, nowMs) }
                 .thenByDescending { it.rssi }
         )
         // While a source the rules match is in reach it has the air to itself.
@@ -128,10 +140,18 @@ class AskPlan(private val rules: Rules = Rules()) {
             mates += s
             set += s
         }
-        // One source a request: of those followed, the one that has waited longest.
-        val pick = if (rules.maxTargets == 1) listOfNotNull(set.minByOrNull { it.lastAskMs }) else set.take(rules.maxTargets)
+        // In the test, the source that answered last is asked alone while it goes on answering.
+        val staying = if (rules.stay && !anyMatched) set.filter { justAnswered(it, nowMs) }.maxByOrNull { it.lastAnswerMs } else null
+        // Otherwise one source a request: of those followed, the one that has waited longest.
+        val pick = when {
+            staying != null -> listOf(staying)
+            rules.maxTargets == 1 -> listOfNotNull(set.minByOrNull { it.lastAskMs })
+            else -> set.take(rules.maxTargets)
+        }
         return pick.map { Target(it.address, it.box, it.channel, it.rssi, it.matched, it.heardAtMs) }
     }
+
+    private fun justAnswered(s: Source, nowMs: Long) = s.answered > 0 && nowMs - s.lastAnswerMs <= rules.stayMs
 
     /** A request has gone out to these networks. */
     @Synchronized
@@ -156,7 +176,9 @@ class AskPlan(private val rules: Rules = Rules()) {
             answered++
         } else {
             s.misses++
-            if (s.misses >= rules.missesBeforeWait) s.waitUntilMs = nowMs + rules.waitMs
+            // A source that has just answered is worth a few more requests than one that never has.
+            val allowed = if (justAnswered(s, nowMs)) maxOf(rules.missesAfterAnswer, rules.missesBeforeWait) else rules.missesBeforeWait
+            if (s.misses >= allowed) s.waitUntilMs = nowMs + rules.waitMs
         }
     }
 
@@ -172,6 +194,14 @@ class AskPlan(private val rules: Rules = Rules()) {
          * there, and the bands above 5.9 GHz are another matter again. Sources there are heard and never asked.
          */
         fun askable(c: Channel): Boolean = c.freqMhz in 2_400..2_500 || c.freqMhz in 5_150..5_250 || c.freqMhz in 5_735..5_900
+
+        /**
+         * The channel a request is sent on. At 2.4 GHz a network that uses a double-width block is asked on its
+         * main channel alone, as a plain 20 MHz one: this phone refuses a timing request for the wide block
+         * within a hundredth of a second, however the request is built (302 of 302 on the road, 26 December
+         * 2026). Every router listens on its main channel.
+         */
+        fun asAsked(c: Channel): Channel = if (!c.band5 && c.widthMhz > 20) Channel(c.number, c.freqMhz, 20, 0) else c
 
         /** The frequency of a channel number, or 0 for a number that is none. */
         fun freqOf(number: Int): Int = when (number) {

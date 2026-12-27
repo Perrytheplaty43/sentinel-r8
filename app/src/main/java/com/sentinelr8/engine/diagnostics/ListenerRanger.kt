@@ -66,6 +66,9 @@ object ListenerRanger {
     /** A source is asked the same way for as long as it is being followed: the two ways can read some 40 ft apart. */
     private const val WAY_HOLD_MS = 30_000L
 
+    /** The frames in every other request of the test while the car stands; the usual number is 8. */
+    private const val TRIAL_BURST = 3
+
     private val plan = AskPlan()
     private val shown = MutableStateFlow("TIMED: off")
 
@@ -245,7 +248,23 @@ object ListenerRanger {
         val asked = ArrayList<String>()
         val sb = StringBuilder()
         if (wayOf.size > 2_000) wayOf.values.removeAll { now - it.atMs > WAY_HOLD_MS }
-        for (t in targets) {
+        // In the test, standing still, every other request carries fewer frames: an answered request brings all of
+        // its frames back as a rule, so a shorter one may cost nothing and take less time. Never for a matched source.
+        var burst = 0
+        if (all && id % 2L == 1L && DevPins.standing() && targets.none { it.matched } && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                burst = TRIAL_BURST.coerceIn(RangingRequest.getMinRttBurstSize(), RangingRequest.getMaxRttBurstSize())
+                b.setRttBurstSize(burst)
+            } catch (_: Throwable) {
+                burst = 0
+            }
+        }
+        for (heard in targets) {
+            // A double-width channel at 2.4 GHz is asked on its main half alone, and then never by the scan result,
+            // which names the whole block.
+            val narrow = AskPlan.asAsked(heard.channel)
+            val narrowed = narrow != heard.channel
+            val t = if (narrowed) heard.copy(channel = narrow) else heard
             // From the phone's own scan result when it has one, else from the channel alone, as the listening box's
             // word allows. In the test every other source the phone has scanned is asked from the channel alone
             // all the same, and the answers of the two kinds are compared afterwards. Whichever way a source is
@@ -253,7 +272,7 @@ object ListenerRanger {
             val before = wayOf[t.address]?.takeIf { now - it.atMs <= WAY_HOLD_MS }
             val seen = phoneScan[t.address]?.takeIf { now - it.atMs <= PHONE_SCAN_KEEP_MS || before?.viaScan == true }
             val viaScan = when {
-                seen == null -> false
+                seen == null || narrowed -> false
                 before != null -> before.viaScan
                 all -> { flip = !flip; flip }
                 else -> true
@@ -267,8 +286,9 @@ object ListenerRanger {
                 } else {
                     val frame = frameFor(t, asking = true)
                     b.addResponder(config(t, frame))
-                    // C: from the channel alone; CS: the same, though the phone has a scan result; v or h: the newer or the older kind of frame.
-                    (if (seen != null) "CS" else "C") + (if (frame == ScanResult.PREAMBLE_VHT) "v" else "h")
+                    // C: from the channel alone; CS: the same, though the phone has a scan result; v or h: the newer or the
+                    // older kind of frame; n: a double-width channel asked on its main half alone.
+                    (if (seen != null) "CS" else "C") + (if (frame == ScanResult.PREAMBLE_VHT) "v" else "h") + (if (narrowed) "n" else "")
                 }
             } catch (e: Throwable) {
                 Log.d(TAG, "a source could not be put into the request", e)
@@ -289,6 +309,8 @@ object ListenerRanger {
         inFlightSince = now
         sent += asked.size
         DriveProbe.note("ASK", "$id,${asked.size},${if (DevPins.routerLive()) 1 else 0},${if (all) 1 else 0},$sb")
+        // A request of the test that carried fewer frames than the usual number: its number and how many.
+        if (burst > 0) DriveProbe.note("ABST", "$id,$burst")
         val callback = object : RangingResultCallback() {
             override fun onRangingFailure(code: Int) {
                 val at = SystemClock.elapsedRealtime()

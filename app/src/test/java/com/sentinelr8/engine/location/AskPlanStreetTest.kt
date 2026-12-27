@@ -12,9 +12,14 @@ import kotlin.math.log10
  * of them it asks both before and after the car is nearest, which is what a timed place needs
  * ([TimedFix]). Every number of the street is a guess of roughly the right size; what counts is one set of
  * rules against another on the same street.
+ *
+ * How often a router answers is no longer a guess. Before the first drive this street took 6 requests in 10 as
+ * answered and promised 4 to 5 routers a mile followed through their whole pass; the drive (26 December 2026)
+ * gave 2 in 10 and one router in five miles. The street now answers as the drive did: a quarter of the routers
+ * never, a quarter well, the rest now and then; half as often on the move as standing, and less the faster.
  */
 class AskPlanStreetTest {
-    private class Router(val address: String, val along: Double, val across: Double, val bias: Double, val answers: Boolean, val channel: AskPlan.Channel) {
+    private class Router(val address: String, val along: Double, val across: Double, val bias: Double, val answers: Double, val channel: AskPlan.Channel) {
         val got = ArrayList<Double>()
         var nextHearMs = 0L
     }
@@ -29,9 +34,13 @@ class AskPlanStreetTest {
         val routers = (0 until (length / everyM).toInt()).map { i ->
             Router(
                 String.format(Locale.US, "00:11:22:%02X:%02X:50", i / 256, i % 256), rnd.nextDouble() * length,
-                (12.0 + rnd.nextDouble() * 28.0) * (if (rnd.nextBoolean()) 1 else -1), rnd.nextGaussian() * 5.0, rnd.nextDouble() < 0.8, ch[rnd.nextInt(ch.size)]
+                (12.0 + rnd.nextDouble() * 28.0) * (if (rnd.nextBoolean()) 1 else -1), rnd.nextGaussian() * 5.0,
+                // Standing still: a quarter never answer, a quarter nearly always, the rest one time in three.
+                rnd.nextDouble().let { if (it < 0.25) 0.0 else if (it < 0.5) 0.9 else 0.35 }, ch[rnd.nextInt(ch.size)]
             )
         }
+        // On the move a request is answered about half as often as standing (52 in 100 standing; 29, 23 and 18 in 100 with rising speed).
+        val moving = if (speedMps < 6.7) 0.56 else if (speedMps < 11.2) 0.44 else 0.35
         val plan = AskPlan(rules)
         val out = Outcome(routers = routers.size)
         fun level(r: Router, x: Double) = -38.0 - 28.0 * log10(hypot(r.along - x, r.across)) + r.bias
@@ -67,7 +76,7 @@ class AskPlanStreetTest {
                     asked += r.address
                     out.asked++
                     val l = level(r, x)
-                    pendingOk = r.answers && rnd.nextDouble() < (if (l >= -75.0) 0.92 else 0.6)
+                    pendingOk = rnd.nextDouble() < r.answers * moving * (if (l >= -75.0) 1.0 else 0.5)
                     pending = r
                     pendingAt = t + requestMs - 50L
                     nextAsk = t + requestMs
@@ -93,21 +102,24 @@ class AskPlanStreetTest {
         return all
     }
 
+    private val asOnTheFirstDrive = AskPlan.Rules(stay = false, missesAfterAnswer = 2)
+
     /**
-     * Counted on 26 December 2026, before any drive with timed replies, over six made-up miles: at 24 mph the
-     * plan follows 27 routers through their whole pass (4 to 5 a mile), at 15 mph 66, at 33 mph 11. Two routers
-     * followed in place of three, and letting a router go once the car is past it, gave up to half as many
-     * again at 24 mph and fewer at 15 mph: within what a made-up street can say, so the rules were left alone.
-     * The number of requests a second is what limits it, far more than which routers are picked.
+     * Counted on 27 December 2026 over six made-up miles that answer as the first drive did. With the rules of
+     * that drive (three sources asked in turn) no router is followed through its whole pass at 15, 24 or 33
+     * mph; on the road it was one in five miles. Staying with the one that has just answered gives 5, 5 and 2:
+     * about one a mile, still few. Also tried and left out, because it gave no more (2 to 4): asking sources
+     * whose level is still rising first, and letting a source go once it is past its best. What a made-up
+     * street can say is the direction, not the number.
      */
     @Test
-    fun onAStreetOfRouters_someAreFollowedThroughTheirWholePass() {
-        val slow = sum(AskPlan.Rules(), 7.0)
-        val town = sum(AskPlan.Rules(), 11.0)
-        val fast = sum(AskPlan.Rules(), 15.0)
-        println("STREET 15 mph: ${slow.whole} whole, ${slow.half} in part; 24 mph: ${town.whole} whole, ${town.half} in part; 33 mph: ${fast.whole} whole, ${fast.half} in part")
-        println("STREET 24 mph: ${town.answers} answers to ${town.asked} requests, ${town.routers} routers")
-        assertTrue("whole passes at 24 mph: ${town.whole}", town.whole >= 15)
-        assertTrue("more at 15 mph (${slow.whole}) than at 33 mph (${fast.whole})", slow.whole > fast.whole)
+    fun onAStreetThatAnswersAsTheRoadDid_stayingWithTheOneThatAnswers_followsMoreRoutersThroughTheirPass() {
+        val before = listOf(7.0, 11.0, 15.0).map { sum(asOnTheFirstDrive, it) }
+        val now = listOf(7.0, 11.0, 15.0).map { sum(AskPlan.Rules(), it) }
+        println("STREET in turn, 15/24/33 mph: whole ${before.map { it.whole }}, in part ${before.map { it.half }}, answers ${before.map { it.answers }} of ${before.map { it.asked }}")
+        println("STREET staying, 15/24/33 mph: whole ${now.map { it.whole }}, in part ${now.map { it.half }}, answers ${now.map { it.answers }} of ${now.map { it.asked }}")
+        assertTrue("answered share at 24 mph as on the road: ${before[1].answers} of ${before[1].asked}", before[1].answers.toDouble() / before[1].asked in 0.10..0.30)
+        assertTrue("whole passes at 24 mph: ${now[1].whole} against ${before[1].whole}", now[1].whole >= before[1].whole + 3)
+        assertTrue("whole passes at all three speeds: ${now.sumOf { it.whole }} against ${before.sumOf { it.whole }}", now.sumOf { it.whole } >= before.sumOf { it.whole } + 8)
     }
 }

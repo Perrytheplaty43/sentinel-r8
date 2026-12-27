@@ -500,6 +500,8 @@ class SentinelAudioEngine(
             Log.w(TAG, "TTS speak failed", t)
             TextToSpeech.ERROR
         }
+        // Into the drive recording: that something was spoken, and for which alert (empty for a status phrase).
+        com.sentinelr8.engine.diagnostics.DriveProbe.note("SAID", "${threatId ?: ""},${if (result == TextToSpeech.SUCCESS) 1 else 0}")
         if (result != TextToSpeech.SUCCESS) onUtteranceFinished(utteranceId)
     }
 
@@ -616,7 +618,11 @@ class SentinelAudioEngine(
         synchronized(lock) {
             repeat(2) {
                 if (!ensureSession()) return false
-                if (session?.enqueue(pcm) == true) return true
+                if (session?.enqueue(pcm) == true) {
+                    // Into the drive recording: a tone was played, and which alert was the latest then.
+                    com.sentinelr8.engine.diagnostics.DriveProbe.note("TONE", latest?.id ?: "")
+                    return true
+                }
                 // Closing: its own end callback releases its focus reference.
                 session = null
             }
