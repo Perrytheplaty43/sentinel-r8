@@ -433,20 +433,42 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         timed.getOrPut(net) { TimedFix() }.add(TimedFix.Range(atMs, at[0], at[1], readingM, at[2]))
     }
 
-    /** Where the car was at [tMs], between the two fixes around it: metres east, metres north, and its speed. Null when no fix is near. */
+    /**
+     * Where the car was at [tMs]: metres east, metres north, and its speed. Null when no fix is near.
+     *
+     * Between two fixes it is the point between them. Later than the newest fix, which is the usual case on the
+     * road (an answer comes while the car is between two fixes and the next one is not there yet), the car is
+     * carried on from the newest fix at the pace and in the direction of the last stretch, for a second and a half
+     * at most. Until 27 December 2026 it was left at the newest fix, which put every timed reading up to a
+     * second of driving behind where the car was: an outside audit found it.
+     */
     private fun carAt(tMs: Long): DoubleArray? {
         if (trail.isEmpty() || lat0.isNaN()) return null
         var after: Fix? = null
         var before: Fix? = null
+        var earlier: Fix? = null
         for (i in trail.indices.reversed()) {
             val f = trail[i]
-            if (f.atMs > tMs) after = f else { before = f; break }
+            if (f.atMs > tMs) after = f else {
+                before = f
+                if (i > 0) earlier = trail[i - 1]
+                break
+            }
+        }
+        if (before != null && after == null) {
+            val ahead = tMs - before.atMs
+            if (ahead > 3_000L) return null
+            val stretch = if (earlier == null) 0.0 else (before.atMs - earlier.atMs).toDouble()
+            // Standing, or with no stretch to go by, the newest fix is where the car is.
+            if (earlier == null || stretch <= 0.0 || stretch > 2_500.0 || speed < 1.0) return doubleArrayOf(east(before.lon), north(before.lat), speed)
+            val k = ahead.coerceAtMost(1_500L) / stretch
+            return doubleArrayOf(east(before.lon + (before.lon - earlier.lon) * k), north(before.lat + (before.lat - earlier.lat) * k), speed)
         }
         val a = before ?: after ?: return null
         val b = after ?: before ?: return null
-        if (abs(a.atMs - tMs) > 3_000L && abs(b.atMs - tMs) > 3_000L) return null
+        if (abs(a.atMs - tMs) > 3_000L || abs(b.atMs - tMs) > 3_000L) return null
         val span = (b.atMs - a.atMs).toDouble()
-        val k = if (span <= 0.0) 0.0 else ((tMs - a.atMs) / span).coerceIn(0.0, 1.5)
+        val k = if (span <= 0.0) 0.0 else ((tMs - a.atMs) / span).coerceIn(0.0, 1.0)
         val la = a.lat + (b.lat - a.lat) * k
         val lo = a.lon + (b.lon - a.lon) * k
         val v = if (span <= 0.0) speed else SourcePlacer.distanceM(a.lat, a.lon, b.lat, b.lon) / (span / 1000.0)

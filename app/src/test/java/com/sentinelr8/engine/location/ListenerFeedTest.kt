@@ -82,4 +82,20 @@ class ListenerFeedTest {
             // as it should
         }
     }
+
+    @Test
+    fun aNameTheBoxWroteByteForByte_becomesTheNameAPhoneGives() {
+        val feed = ListenerFeed()
+        feed.onLine("#hello,boot=1,now=100.00", 500_000L)
+        feed.onLine("#look,101.00,101.60,6", 501_700L)
+        fun name(written: String) = feed.onLine("101.00,101.60,aa:bb:cc:dd:ee:ff,6,-60,-92,6,$written", 501_700L)!!.name
+        // A hidden network that sends zeros for its name. A phone gives an empty name for it and the app's rules read
+        // it as hidden; left as the box writes it, they took it for a name someone had typed.
+        assertEquals("", name("\\x00\\x00\\x00\\x00\\x00\\x00"))
+        assertEquals("", name(""))
+        assertEquals("caf\u00e9 1", name("caf\\xc3\\xa9 1"))
+        assertEquals("a\\b ", name("a\\x5cb\\x20"))
+        assertEquals("plain name", name("plain name"))
+        assertEquals("not \\xzz an escape", name("not \\xzz an escape"))
+    }
 }

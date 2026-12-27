@@ -100,7 +100,7 @@ class ListenerFeed(private val config: Config = Config()) {
         }
         hearings++
         val gain = if (channel <= 14) config.gain24Db else config.gain5Db
-        return Hearing(f[2].uppercase(), if (f.size > 7) f[7] else "", channel, level - gain, level, heard, f[3].trim())
+        return Hearing(f[2].uppercase(), if (f.size > 7) nameOf(f[7]) else "", channel, level - gain, level, heard, f[3].trim())
     }
 
     private fun tie(boxSeconds: Double, arrivedMs: Long) {
@@ -109,6 +109,31 @@ class ListenerFeed(private val config: Config = Config()) {
     }
 
     companion object {
+        /**
+         * A network name as the box writes it, made into the name a phone gives for the same network. The box
+         * writes every byte that is not plain text as `\xNN`. A hidden network that sends zeros in place of a name
+         * therefore arrives as `\x00\x00...`, where a phone gives an empty name; left as it came, the app's rules
+         * took it for a name someone had typed, and a hidden router of a make they know was shown as a fleet's.
+         * Found on 27 December 2026 while checking an outside audit; no such router had been met on any drive.
+         */
+        fun nameOf(written: String): String {
+            if (written.indexOf('\\') < 0) return written
+            val bytes = java.io.ByteArrayOutputStream(written.length)
+            var i = 0
+            while (i < written.length) {
+                val c = written[i]
+                val hex = if (c == '\\' && i + 3 < written.length && written[i + 1] == 'x') written.substring(i + 2, i + 4).toIntOrNull(16) else null
+                if (hex != null) {
+                    bytes.write(hex)
+                    i += 4
+                } else {
+                    bytes.write(c.toString().toByteArray(Charsets.UTF_8))
+                    i++
+                }
+            }
+            return String(bytes.toByteArray(), Charsets.UTF_8).filterNot { it.isISOControl() }
+        }
+
         /** No line of the feed is nearly this long; see [readLine]. */
         const val MAX_LINE = 600
 

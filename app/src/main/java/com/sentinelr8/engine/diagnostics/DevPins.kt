@@ -89,11 +89,14 @@ object DevPins {
     }
 
     @Volatile private var lastSpeedMps = 0.0
+    @Volatile private var lastFixAtMs = 0L
+    private const val STANDING_FIX_MS = 10_000L
 
     fun onFix(tMs: Long, lat: Double, lon: Double, speedMps: Double, bearingDeg: Double?, accuracyM: Double) {
-        if (!enabled) return
+        if (!enabled || !lat.isFinite() || !lon.isFinite() || !speedMps.isFinite()) return
         lastSpeedMps = speedMps
-        board.onFix(tMs, lat, lon, speedMps, bearingDeg, accuracyM)
+        lastFixAtMs = SystemClock.elapsedRealtime()
+        board.onFix(tMs, lat, lon, speedMps, bearingDeg?.takeIf { it.isFinite() }, accuracyM)
     }
 
     fun onWifi(address: String, name: String, rssi: Int, heardAtMs: Long, open: Boolean = false) {
@@ -128,8 +131,11 @@ object DevPins {
     /** The listening box is sending just now. */
     fun routerLive(): Boolean = enabled && listenerLive()
 
-    /** The car stands still, as far as the last position fix says: the only time a switch on this screen is taken. */
-    fun standing(): Boolean = lastSpeedMps <= 1.5
+    /**
+     * The car stands still, as far as a position fix of the last ten seconds says: the only time a switch on this
+     * screen is set. With no such fix nothing says that it stands, and it does not count as standing.
+     */
+    fun standing(): Boolean = lastSpeedMps <= 1.5 && lastFixAtMs != 0L && SystemClock.elapsedRealtime() - lastFixAtMs <= STANDING_FIX_MS
 
     /**
      * Where a matched hearing of the listening box goes to become an alert: the scan service's own intake of
@@ -164,7 +170,7 @@ object DevPins {
 
     /** A timed reading of a Wi-Fi source as the phone gave it, from [ListenerRanger]: for the map. */
     fun onTimed(address: String, readingM: Double, atMs: Long, rssi: Int) {
-        if (enabled) board.onTimed(address, readingM, atMs, rssi)
+        if (enabled && readingM.isFinite()) board.onTimed(address, readingM, atMs, rssi)
     }
 
     /**

@@ -192,16 +192,32 @@ class AskPlan(private val rules: Rules = Rules()) {
         /**
          * A phone may not send on the channels it has to share with weather radar unless it is joined to a network
          * there, and the bands above 5.9 GHz are another matter again. Sources there are heard and never asked.
+         * The same goes for the edges a phone here may not use freely: 2.4 GHz above channel 11 and 5 GHz above
+         * channel 165. What is left is channels 1 to 11, 36 to 48 and 149 to 165, by the main channel; a block
+         * wider than that is narrowed by [asAsked].
          */
-        fun askable(c: Channel): Boolean = c.freqMhz in 2_400..2_500 || c.freqMhz in 5_150..5_250 || c.freqMhz in 5_735..5_900
+        fun askable(c: Channel): Boolean = c.freqMhz in 2_412..2_462 || c.freqMhz in 5_180..5_240 || c.freqMhz in 5_745..5_825
 
         /**
          * The channel a request is sent on. At 2.4 GHz a network that uses a double-width block is asked on its
          * main channel alone, as a plain 20 MHz one: this phone refuses a timing request for the wide block
          * within a hundredth of a second, however the request is built (302 of 302 on the road, 26 December
          * 2026). Every router listens on its main channel.
+         *
+         * At 5 GHz a request is sent across the whole block it names, so a block may not reach outside the
+         * channels [askable] allows. A 160 MHz block always does (36 to 64 takes in radar channels, 149 to 177
+         * the top of the band): the 80 MHz half around the main channel is asked. A block that still reaches
+         * outside is asked on its main channel alone.
          */
-        fun asAsked(c: Channel): Channel = if (!c.band5 && c.widthMhz > 20) Channel(c.number, c.freqMhz, 20, 0) else c
+        fun asAsked(c: Channel): Channel {
+            if (!c.band5) return if (c.widthMhz > 20) Channel(c.number, c.freqMhz, 20, 0) else c
+            if (c.widthMhz <= 20) return c
+            val block = if (c.widthMhz >= 160) Channel(c.number, c.freqMhz, 80, freqOf(blockStart(c.number, 16) + 6)) else c
+            val low = block.centerMhz - block.widthMhz / 2
+            val high = block.centerMhz + block.widthMhz / 2
+            val inside = (low >= 5_170 && high <= 5_250) || (low >= 5_735 && high <= 5_835)
+            return if (inside) block else Channel(c.number, c.freqMhz, 20, 0)
+        }
 
         /** The frequency of a channel number, or 0 for a number that is none. */
         fun freqOf(number: Int): Int = when (number) {

@@ -252,4 +252,24 @@ class AskPlanTest {
         plan.onHearing(address(1), ch6, -70, t0 + 700, matched = true)
         assertTrue(plan.next(t0 + 800, false).isEmpty())
     }
+
+    @Test
+    fun onlyChannelsAPhoneMaySendOnFreely_areAsked_andAWideBlockIsNarrowedToStayInsideThem() {
+        // 2.4 GHz above channel 11 and 5 GHz above channel 165 are heard and never asked.
+        for (spec in listOf("12", "13", "14", "169", "173", "177")) assertFalse(spec, AskPlan.askable(AskPlan.channelOf(spec)!!))
+        for (spec in listOf("1", "11", "36", "48", "149", "165")) assertTrue(spec, AskPlan.askable(AskPlan.channelOf(spec)!!))
+        // A 160 MHz block on channels 36 to 64 reaches into the channels shared with weather radar: the half of it
+        // around the main channel is asked.
+        val wide = AskPlan.channelOf("36/160")!!
+        assertTrue(AskPlan.askable(wide))
+        assertEquals(AskPlan.Channel(36, 5_180, 80, 5_210), AskPlan.asAsked(wide))
+        assertEquals(AskPlan.channelOf("44/80"), AskPlan.asAsked(AskPlan.channelOf("44/160")!!))
+        assertEquals(AskPlan.channelOf("149/80"), AskPlan.asAsked(AskPlan.channelOf("149/160")!!))
+        // A block that reaches past the top of the band is asked on its main channel alone.
+        assertEquals(AskPlan.Channel(165, 5_825, 20, 0), AskPlan.asAsked(AskPlan.channelOf("165/80")!!))
+        // Blocks that lie inside are asked as they are.
+        for (spec in listOf("36/80", "44/80", "157/80", "36l", "157/40", "44", "6")) {
+            assertEquals(spec, AskPlan.channelOf(spec), AskPlan.asAsked(AskPlan.channelOf(spec)!!))
+        }
+    }
 }

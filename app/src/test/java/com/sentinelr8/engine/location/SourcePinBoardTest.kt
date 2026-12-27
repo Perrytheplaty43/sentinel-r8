@@ -849,4 +849,23 @@ class SourcePinBoardTest {
         assertEquals("TIMED PLACE · it stands still", SourcePinBoard.timedKindWords(row(30, 0, 9, 9f, "STANDING", place = true)))
         assertEquals("", SourcePinBoard.timedKindWords(row(0, 0, 2, Float.NaN)))
     }
+
+    @Test
+    fun aTimedReadingBetweenTwoFixes_isFiledWhereTheCarWasThen_notAtTheLastFix() {
+        // On the road an answer comes while the car is between two fixes, and the next fix is not there yet. Filed at
+        // the last fix, every reading of a pass at 15 m/s lies some 10 m behind where the car was, and so does the
+        // place made from them (an outside audit, 27 December 2026).
+        val s = Street(sideM = 30.0)
+        s.x = -260.0
+        val alert = listOf(SourcePinBoard.Alert(s.address, true, "Test alert"))
+        while (s.x < 60.0) {
+            s.step(15.0, hear = true)
+            val x = s.x + 0.7 * 15.0
+            val d = hypot(x, 30.0)
+            if (d <= 160.0) s.board.onTimed(s.address, d + 3_000.0, s.tMs + 700L, -60)
+        }
+        val r = s.snap(alert).rows[0]
+        assertTrue("its place is the timed one", r.timedPlace)
+        assertTrue("along ${r.alongM}, with the car ${s.x.roundToInt()} m past the place", abs(r.alongM - (-s.x).roundToInt()) <= 4)
+    }
 }

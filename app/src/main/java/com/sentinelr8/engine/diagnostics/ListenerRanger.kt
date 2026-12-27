@@ -43,8 +43,9 @@ import java.util.concurrent.Executors
  * owner's "Wi-Fi ranging" setting switches both.
  *
  * What it sends: timing requests to sources the app's rules match, a few a second while one is in reach. With
- * the test switch on ([setAskAll]; off whenever the app starts, and only to be set at a standstill) also to
- * ordinary routers, because sources the rules match are too rare to measure anything on.
+ * the test switch on ([setAskAll]) also to ordinary routers, because sources the rules match are too rare to
+ * measure anything on. The switch is off whenever asking starts or stops, so it never outlives the scanning it
+ * was set in; it is only set at a standstill, and can be cleared at any speed.
  *
  * Every request goes into the recording as an ASK line and every answer as an ANS line.
  */
@@ -93,8 +94,12 @@ object ListenerRanger {
     // The asking thread only.
     private var requestId = 0L
     private var inFlightSince = 0L
+    private var inFlight: List<String> = emptyList()
     private var flip = false
     private var lastScanList: List<ScanResult>? = null
+    private var lastAlerting: Set<String> = emptySet()
+    private var lastEverything = false
+    private var lastAlertLookMs = 0L
     private class Seen(val sr: ScanResult, val atMs: Long)
     private val phoneScan = HashMap<String, Seen>()
     private val configSaid = HashSet<String>()
@@ -141,9 +146,11 @@ object ListenerRanger {
         val h = Handler(t.looper)
         handler = h
         running = true
+        clearAskAll()
         h.post {
             requestId++
             inFlightSince = 0L
+            inFlight = emptyList()
         }
         h.post(tick)
         say()
@@ -154,6 +161,7 @@ object ListenerRanger {
     fun stop() {
         if (!running) return
         running = false
+        clearAskAll()
         handler?.removeCallbacksAndMessages(null)
         handler = null
         thread?.quitSafely()
@@ -163,17 +171,26 @@ object ListenerRanger {
     }
 
     /**
-     * The test switch. It is only taken at a standstill, in either direction: nothing on this screen is to be
-     * operated while driving. Gives back what it is set to afterwards.
+     * The test switch. Setting it is only taken at a standstill and while asking runs: nothing on this screen is
+     * to be operated while driving. Clearing it is taken at any speed, since that only sends less. Gives back what
+     * it is set to afterwards.
      */
     fun setAskAll(on: Boolean): Boolean {
-        if (!DevPins.enabled || !DevPins.standing()) return allState.value
+        if (!DevPins.enabled) return allState.value
+        if (on && (!running || !DevPins.standing())) return allState.value
         if (allState.value != on) {
             allState.value = on
             DriveProbe.note("ATEST", if (on) "1" else "0")
             say()
         }
         return on
+    }
+
+    /** The test switch never outlives the scanning it was set in: every start and every stop of asking leaves it off. */
+    private fun clearAskAll() {
+        if (!allState.value) return
+        allState.value = false
+        DriveProbe.note("ATEST", "0")
     }
 
     /** One reading of the listening box, and whether the app's rules match it. */
@@ -200,7 +217,16 @@ object ListenerRanger {
     private fun step(): Long {
         val now = SystemClock.elapsedRealtime()
         if (inFlightSince != 0L && now - inFlightSince < IN_FLIGHT_TIMEOUT_MS) return BUSY_MS
+        if (inFlightSince != 0L) {
+            // No word came back about the request at all. Its sources count as not answered, as after any other
+            // failure, so that one that cannot be reached is not asked again and again.
+            val lost = inFlight
+            DriveProbe.note("AFAIL", "$requestId,timeout,${now - inFlightSince}")
+            lost.forEach { frameAnswered(it, false) }
+            plan.onFailed(lost, now)
+        }
         inFlightSince = 0L
+        inFlight = emptyList()
         val mgr = rtt ?: return 2_000L
         if (!mgr.isAvailable || !permitted()) return 2_000L
         val all = allState.value
@@ -217,10 +243,17 @@ object ListenerRanger {
      */
     private fun readPhoneScans(now: Long, all: Boolean) {
         val results = try { scans() } catch (_: Throwable) { emptyList() }
-        if (results === lastScanList) return
-        lastScanList = results
-        val alerting = try { alertMacs() } catch (_: Throwable) { emptySet() }
         val everything = all && !DevPins.routerLive()
+        // The same list is gone through again only when what is asked from it has changed: a source newly alerted
+        // on, or the test switch. Whether an alert is new is looked up twice a second at most.
+        val newList = results !== lastScanList
+        if (!newList && everything == lastEverything && now - lastAlertLookMs < 500L) return
+        lastAlertLookMs = now
+        val alerting = try { alertMacs() } catch (_: Throwable) { emptySet() }
+        if (!newList && everything == lastEverything && alerting == lastAlerting) return
+        lastScanList = results
+        lastAlerting = alerting
+        lastEverything = everything
         for (sr in results) {
             val bssid = sr.BSSID?.uppercase(Locale.US) ?: continue
             val atMs = sr.timestamp / 1_000L
@@ -260,8 +293,9 @@ object ListenerRanger {
             }
         }
         for (heard in targets) {
-            // A double-width channel at 2.4 GHz is asked on its main half alone, and then never by the scan result,
-            // which names the whole block.
+            // A double-width channel at 2.4 GHz is asked on its main half alone, and a block at 5 GHz that reaches
+            // outside the channels a phone may send on freely on the part of it that lies inside; then never by
+            // the scan result, which names the whole block.
             val narrow = AskPlan.asAsked(heard.channel)
             val narrowed = narrow != heard.channel
             val t = if (narrowed) heard.copy(channel = narrow) else heard
@@ -284,7 +318,7 @@ object ListenerRanger {
                 if (viaScan && seen != null) {
                     if (seen.sr.is80211mcResponder) { b.addAccessPoint(seen.sr); "S2" } else { b.addNon80211mcCapableAccessPoint(seen.sr); "S1" }
                 } else {
-                    val frame = frameFor(t, asking = true)
+                    val frame = frameFor(t, asking = true, hint = seen?.let { androidFrame(it.sr) })
                     b.addResponder(config(t, frame))
                     // C: from the channel alone; CS: the same, though the phone has a scan result; v or h: the newer or the
                     // older kind of frame; n: a double-width channel asked on its main half alone.
@@ -301,12 +335,13 @@ object ListenerRanger {
                 .append(t.channel.widthMhz).append('/').append(if (t.matched) 1 else 0).append('/').append(now - t.heardAtMs)
             if (seen != null && configSaid.size < 3_000 && configSaid.add(t.address)) {
                 // How Android itself would tune to this network, beside how this code does from the channel alone.
-                try { DriveProbe.note("ACFG", "${t.address},${describe(ResponderConfig.fromScanResult(seen.sr))},${describe(config(t, frameFor(t)))}") } catch (_: Throwable) { }
+                try { DriveProbe.note("ACFG", "${t.address},${describe(ResponderConfig.fromScanResult(seen.sr))},${describe(config(t, frameFor(t, hint = androidFrame(seen.sr))))}") } catch (_: Throwable) { }
             }
         }
         if (asked.isEmpty()) return
         plan.onAsked(asked, now)
         inFlightSince = now
+        inFlight = asked
         sent += asked.size
         DriveProbe.note("ASK", "$id,${asked.size},${if (DevPins.routerLive()) 1 else 0},${if (all) 1 else 0},$sb")
         // A request of the test that carried fewer frames than the usual number: its number and how many.
@@ -337,11 +372,17 @@ object ListenerRanger {
             DriveProbe.note("AFAIL", "$id,${t.javaClass.simpleName},0")
             plan.onFailed(asked, now)
             inFlightSince = 0L
+            inFlight = emptyList()
         }
     }
 
     private fun done(id: Long) {
-        handler?.post { if (id == requestId) inFlightSince = 0L }
+        handler?.post {
+            if (id == requestId) {
+                inFlightSince = 0L
+                inFlight = emptyList()
+            }
+        }
         say()
     }
 
@@ -357,7 +398,7 @@ object ListenerRanger {
                 plan.onAnswer(mac, false, now)
                 continue
             }
-            val mc = r.is80211mcMeasurement
+            val mc = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && r.is80211mcMeasurement
             DriveProbe.note(
                 "ANS",
                 "$id,$mac,0,${r.distanceMm},${r.distanceStdDevMm},${r.rssi},${r.numAttemptedMeasurements},${r.numSuccessfulMeasurements},${if (mc) 1 else 0},${r.rangingTimestampMillis},$took"
@@ -390,16 +431,32 @@ object ListenerRanger {
      * The kind of frame to ask a network with when only its channel is known; with [asking], noted as the kind
      * of the request now going out. See [frameOf]. Answers come in on another thread, hence the lock.
      */
-    private fun frameFor(t: AskPlan.Target, asking: Boolean = false): Int = synchronized(frameOf) {
+    private fun frameFor(t: AskPlan.Target, asking: Boolean = false, hint: Int? = null): Int = synchronized(frameOf) {
         val frame = when {
             // A wide block at 5 GHz is only ever sent by a router that takes the newer kind.
             t.channel.band5 && t.channel.widthMhz >= 80 -> ScanResult.PREAMBLE_VHT
             t.address in frameOf -> frameOf.getValue(t.address)
-            (frameMisses[t.address] ?: 0) % 2 == 0 -> ScanResult.PREAMBLE_VHT
-            else -> ScanResult.PREAMBLE_HT
+            else -> {
+                // The kind tried first: Android's own choice where the phone has scanned the network ([hint]); else
+                // the older kind at 2.4 GHz, where most routers send no other, and the newer at 5 GHz. After every
+                // request with no answer, the other one. On the road of 26 December 2026 the kind Android would
+                // have chosen was answered a little more often than the other (41 against 35 in 100 where it
+                // chose the older, 27 against 20 where it chose the newer): a small difference on few requests.
+                val first = hint ?: if (t.channel.band5) ScanResult.PREAMBLE_VHT else ScanResult.PREAMBLE_HT
+                val other = if (first == ScanResult.PREAMBLE_VHT) ScanResult.PREAMBLE_HT else ScanResult.PREAMBLE_VHT
+                if ((frameMisses[t.address] ?: 0) % 2 == 0) first else other
+            }
         }
         if (asking) frameAsked[t.address] = frame
         frame
+    }
+
+    /** The kind of frame Android itself would ask a scanned network with, when it is one of the two this code sends. */
+    @SuppressLint("NewApi")
+    private fun androidFrame(sr: ScanResult): Int? = try {
+        ResponderConfig.fromScanResult(sr).preamble.takeIf { it == ScanResult.PREAMBLE_HT || it == ScanResult.PREAMBLE_VHT }
+    } catch (_: Throwable) {
+        null
     }
 
     private fun frameAnswered(address: String, answered: Boolean) = synchronized(frameOf) {
