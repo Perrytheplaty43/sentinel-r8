@@ -2956,6 +2956,86 @@ the receiver supply.**
 - Private scripts, in `places`: `applog.py` (the app's log and a line-for-line port of its rule),
   `cam_wifi.py`, `witness.py`, `book_feed.py`, `book_grade.py`.
 
+### 74. Timed replies on the receiver's word, built (idea 70 with the owner's yes)
+
+**Status: method and marks written 26 December 2026 (late night), before the code was written or anything was
+sent.** The owner's words on idea 70: "yes implement literally anything you can think of to improve it".
+
+- **What:** the phone asks a source for a timed reply the moment the rear receiver hears it, and keeps asking
+  while it is in reach. The receiver's line names the source and its channel, so the request is built from
+  that line; the phone need not have scanned the source itself. (Until now a request could only be built
+  from the phone's own scan result, which is seconds old: idea 9 failed on that.)
+- **What is built on top, all at once at the owner's word:**
+  1. *Whom to ask* (`AskPlan`, pure): sources the app's rules match come first; a source is asked while the
+     receiver hears it at -76 or better on its own scale (-84 on the phone's, the weakest level at which a
+     reply came standing still); both bands and every network of one box are asked; a source that does not
+     answer is left alone until it is clearly stronger.
+  2. *Distance into place* (`TimedFix`, pure): several timed distances taken from different points of the
+     car's path give a place, with the distance off the road, which nothing else here gives. A router adds
+     an unknown fixed length to every reply, so that length is solved for with the place. On a straight
+     road the side stays open; where the path bends it does not.
+  3. *Standing, oncoming or travelling along*: timed distances that fit no standing place mean the source
+     moves; how fast the distance shrinks against the car's own speed says which way.
+  4. *The phone's level at each reply* is set beside the receiver's for "ahead or behind" (idea 64), which
+     had one phone hearing per pass to go on.
+  5. *On the map*: the timed distance on the alert's plate and as a ring round the car; a timed place
+     replaces the guessed one.
+- **What it transmits:** timing requests to the sources named above, a few a second for as long as one is in
+  reach. For alert sources that is what the app's own ranging already did once the phone had scanned them;
+  new is that it starts on the receiver's word. **A test switch** (off at every start of the app, to be set
+  only at a standstill) also asks ordinary routers: alert sources are too rare to grade anything on, and
+  idea 70's "bring back" line named a road test on ordinary routers.
+- **Marks for the first drive with it, test switch on** (the receiver cabled in; graded from the recording's
+  ASK and ANS lines against the place a close pass of the receiver gives):
+
+| Mark | Passes if | My guess beforehand |
+|---|---|---|
+| A request built from the receiver's line is as good as one built from the phone's own scan | Answered at least 0.8 times as often, on sources asked both ways (desk or road) | Passes |
+| Routers answer when asked at once | At 20 mph or more, of sources that stay in asking range for 3 s or more, at least half give 3 or more timed distances | Uncertain; 4 in 10 |
+| The distance is right | For sources then passed closely: a source's middle error within 50 ft for 70 of 100 sources, and 80 of 100 readings within 30 ft of their source's own middle | The spread passes; the middle error may not (the unknown fixed length) |
+| A place from timed distances | Sources with 5 or more timed distances over 100 ft or more of driving: within 60 ft along the road of the close-pass place for 60 of 100 (needs 20 such sources) | Fails narrowly or too few |
+| Standing sources are not called moving | Of ordinary routers with 5 or more timed distances, no more than 5 in 100 are called moving | Passes |
+
+  Written down, not marked: how many alert-class meetings were asked and how many answered; the distance off
+  the road the fit gives (there is no truth for it); answers by band and by how the request was built.
+- **Fate:** open until that drive.
+
+### 75. The receiver's hearings raise real alerts
+
+**Status: method and marks written 26 December 2026 (late night), before the code was written.** The owner,
+asked whether alerts that only the receiver hears should also speak: "yes obviously".
+
+- **What:** a hearing of the receiver that the app's built-in rules match is handed to the app's own alert
+  engine as if the phone had heard it, at the level a phone would have read. Everything the engine already
+  does then applies unchanged: the owner's own weakest-signal setting, mutes, places kept quiet, sources
+  only shown and never spoken, routers learned as mounted, the log. While the receiver feeds a source, the
+  phone's own sparser and weaker hearings of that source are left out, so the two scales do not mix.
+- **Why it should help:** on a close pass the phone gets one reading where the receiver gets eighteen, hears
+  the source at all in 66 of 100 passes, and learns of it three seconds late.
+- **The risk, said beforehand:** more alerts, some of sources further off than the phone would hear. The
+  owner's weakest-signal setting bounds it. The app's test "never heard a mile from its spot" (idea 73's
+  warning) is kept safe by the same bound: a reading faint enough to come from a mile is under it.
+- **Marks for the first drive with it** (graded from the recording: the app's alerts, the receiver's readings
+  and the phone's own scans are all in it):
+
+| Mark | Passes if | My guess beforehand |
+|---|---|---|
+| Earlier | For alert meetings both receivers heard: the alert is up at least as early as the phone's own first hearing in 90 of 100, and 3 s earlier in the middle case | Passes |
+| Nothing quiet is spoken | No alert is spoken for a source the app has muted or learned as mounted, or that its rules only show | Passes (it is the same engine) |
+| Not a flood | Spoken router alerts per 10 miles no more than 3 times the count the phone's own hearings of that drive would have raised | Uncertain |
+
+- **Fate:** open until that drive.
+
+### 76. A driving screen for alerts only
+
+- **What:** the owner asked for "a functionality information practical focused hud design that shows all
+  positional information for actual alerts only", quick and crude, to drive with until the new design is in.
+  The map draws alert sources only. Each alert has a plate with, in one fixed order: how far and which way,
+  what it is, how its place is known, the range, the side and the distance off the road, the timed distance
+  and how fast it shrinks, ahead or behind by the two receivers. The developer's counts leave the screen
+  and stay in the recording.
+- **Fate:** built with ideas 74 and 75; a matter of taste and use, no marks.
+
 ## An outside audit of the live-feed work (26 December 2026)
 
 After the first two drives on the live feed were graded, the owner had the whole of this work attacked by a
