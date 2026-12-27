@@ -1843,7 +1843,7 @@ they were 100 to 500 ft off along the road, 396 times ahead and 150 times behind
 | Question | Result |
 |---|---|
 | Is it the car's body and not the clock? | **Passed.** For a source ahead the phone reads 0.5 dB under the router in the middle case, for a source behind 5.0 dB under: ahead is 4.5 dB higher. Under 25 mph it is 4.5 dB as well (302 and 72 hearings), at 25 to 45 mph 3.0, above 45 mph 4.0. With the router's readings not moved it is 6.5; with the phone's taken 2.5 s and 3.5 s earlier, 3.0 and 5.5. Never under 3 |
-| Is it of use? | **Passed as written, and flattered by an uneven mix.** A cut at -3.5 dB, set on 322 hearings, is right for 74 of 100 of the other 224. But it is right for 79 of 100 of the hearings ahead and 59 of 100 of those behind; with the two weighed alike, 69. Sources with five or more hearings on one side: three, all three right, which is too few to say anything |
+| Is it of use? | **Passed by the words of the mark and failed by my own grading script, which asked for 70 with ahead and behind weighed alike and printed "failed" (corrected 27 December 2026; first written here as "passed as written"). It did not hold on a later drive: see "A second outside audit" below.** Flattered by an uneven mix. A cut at -3.5 dB, set on 322 hearings, is right for 74 of 100 of the other 224. But it is right for 79 of 100 of the hearings ahead and 59 of 100 of those behind; with the two weighed alike, 69. Sources with five or more hearings on one side: three, all three right, which is too few to say anything |
 
 Written down. The evening drive of the first night, router on the middle back seat of the larger car: ahead is
 1.0 dB *lower* than behind (3.0 dB lower under 25 mph; 569 and 480 hearings). So there is no front advantage
@@ -3167,7 +3167,7 @@ sent.** The owner's words on idea 70: "yes implement literally anything you can 
   **The main finding: on the road a request is seldom answered.** Of the 1,734, 359 were answered (21 in
   100), 1,065 were not, and 310 failed outright. On a desk it was 9 in 10.
 
-| The car | Requests (outright failures left out) | Answered |
+| The car | Requests (outright failures left out; *and, unsaid until 27 December 2026, the 231 requests with no position fix near them, of which 28 in 100 were answered*) | Answered |
 |---|---|---|
 | Standing | 89 | 52 in 100 |
 | Under 15 mph | 178 | 29 in 100 |
@@ -3176,9 +3176,12 @@ sent.** The owner's words on idea 70: "yes implement literally anything you can 
 
   - *The 310 outright failures are one kind of channel:* a 2.4 GHz network that uses a block twice as wide
     (40 MHz). The phone refuses such a request within a hundredth of a second however it is built: 302 of
-    302, the 9 that Android built from its own scan included.
+    302, the 9 that Android built from its own scan included. *(Corrected 27 December 2026: 302 of the 310.
+    The other 8 were requests on plain 2.4 GHz channels.)*
   - *It is not the level.* Networks the phone itself had just read at -65 or better answered 31 in 100; at
-    -76 to -85, 24 in 100.
+    -76 to -85, 24 in 100. ***Wrong.** That was counted on the phone's own scan level, which is seconds old,
+    and only for networks the phone had scanned. By the level the request was made on, the answered share
+    falls from 35 to 4 in 100. See "A second outside audit" below.*
   - *It is not the phone's own scanning.* The answered share is the same at every moment between two scans
     (18 to 30 in 100, with no pattern).
   - *It is not a wrong channel from the receiver.* Its channel is the one in the phone's own scan for 1,492
@@ -3303,7 +3306,7 @@ asked whether alerts that only the receiver hears should also speak: "yes obviou
 | Mark | Result |
 |---|---|
 | Earlier | **Not gradable as written:** no meeting that both heard. What the drive shows in its place: 3 of 3 alert meetings were the receiver's alone |
-| Nothing quiet is spoken | **Held, as far as the recording says:** all three carry the "shown only" flag for their whole time on the screen. The recording does not write down what was spoken; a line for it is still to be added |
+| Nothing quiet is spoken | **Not gradable** (first written here as "held, as far as the recording says", which was kinder than the mark; corrected 27 December 2026). All three carry the "shown only" flag for their whole time on the screen, but the recording of this drive does not write down what was spoken, and no alert of a speaking kind was raised |
 | Not a flood | **Held, emptily:** the receiver raised no alert of a speaking kind, and the phone's own hearings would have raised none |
 
   One of the three came from a single hearing at -97 on the phone's scale, which the owner's own
@@ -3458,6 +3461,137 @@ Recorded as proposed; none is built. In each case the question is what it would 
 | Road shape from a public map; height from the air-pressure sensor | Which road a source is on; which level | Larger; the app has a road lookup to build on |
 | More small receivers; antennas set apart | Direction directly | Hardware |
 | Direction from the phase of the signal; shadows cast by vehicles; listening to raw radio energy | Direction, presence | Not possible with this router's radio as it is driven; recorded as wild |
+
+## A second outside audit, before the push (27 December 2026)
+
+A second outside audit went over the 41 commits made since the first one: ideas 64 to 76. It was read-only,
+ran on about half the budget of the first, and gave 13 findings and 10 ideas. Its report is private. As before,
+every finding was checked here against the code and the recordings before anything was changed. Nine held in
+whole or in part. Four did not. One fault that it did not name was found while checking.
+
+### What held, with the check made here
+
+1. **The test switch outlived the scanning it was set in.** It was cleared only when the app's process ended.
+   Stopping and starting the scan, or opening the app again while it was still in memory, left it on, and it
+   could not be cleared while moving. *Check:* by reading the code. *Fixed:* it is cleared whenever asking
+   starts or stops; clearing is taken at any speed; setting needs a standstill that a position fix of the
+   last ten seconds confirms, where it used to trust the last fix however old.
+2. **A timed reading was filed at the newest position fix, not where the car was.** On the road an answer
+   comes between two fixes, and the car was left at the earlier one: up to a second of driving behind.
+   *Check:* a new test at 34 mph put the timed place 36 ft behind the true one on the old code. *Fixed:* the
+   car is carried on from the newest fix at the pace and in the direction of the last stretch. The one place
+   reported from the first drive (idea 74) was made afterwards with the car's place taken between fixes, so
+   it stands; the phone itself would have been off as the test shows. No timed place has been on the phone's
+   screen on any drive so far.
+3. **"It is not the level" was wrong, and "at its end" was too early** (idea 74). Counted again here:
+
+   | Level the request was made on (the receiver's, on a phone's scale) | Requests | Answered |
+   |---|---|---|
+   | -65 or better | 397 | 35 in 100 |
+   | -66 to -70 | 359 | 32 in 100 |
+   | -71 to -75 | 326 | 20 in 100 |
+   | -76 to -80 | 261 | 15 in 100 |
+   | -81 to -85 | 81 | 4 in 100 |
+
+   And a thing neither of us had counted until the audit did: **whether the source is still ahead.** Taking
+   the receiver's level in the 15 s before and after each request to say whether the source was still
+   coming nearer:
+
+   | While the car moves | Requests | Answered |
+   |---|---|---|
+   | Source still coming nearer | 216 | 39 in 100 |
+   | Near its strongest | 194 | 25 in 100 |
+   | Source already falling away | 650 | 16 in 100 |
+
+   The same holds at every level (at -71 to -77: 45, 12 and 11 in 100). Standing there is no such difference.
+   The phone sits at the front of the car and the receiver at the back; a source behind the car is strong at
+   the receiver and out of the phone's reach. **Two thirds of the requests on the move went to sources already
+   behind the car.** The plan asks the strongest fresh source, and at the back of the car that is the one
+   just passed. This is in-sample, one drive; it is the ground for idea 77.
+
+   Also true as the audit said: 8 of the 310 refused requests were on plain channels; and the 231 requests
+   with no position fix near them were left out of the table by speed without a word. Not reproduced: its
+   figure of 10 in 100 for networks the phone had not scanned (here 23 in 100, against 27 for scanned ones
+   asked the same way). The phone's own level lay 2 dB (2.4 GHz) and 9 dB (5 GHz) under the level the
+   request was made on, for networks it could hear at all, so the receiver's lead over the phone in this
+   car is larger than the 8 and 5 dB the feed takes off. Left as it is: the map's tables rest on those two
+   numbers.
+4. **"Ahead or behind" (idea 64) did not hold on the next drive.** On the horseshoe drive the phone read 2 dB
+   under the receiver for a source ahead and 7 dB under for one behind; on the same route three hours later,
+   2 and 2.5 dB (448 comparisons). A cut set on the first half of that drive is right for 51 in 100 of the
+   second half. The cause was not found; the comparisons that came from timed answers are not it (16 of the
+   448). **The guard held:** the app's own running check called the two alike for the whole drive and the map
+   showed no guess. So the guess stays, behind its check, and the claim "right for 74 in 100" comes down to:
+   on some drives, and the app can tell which.
+5. **A request that never called back was not counted as a failure,** so a source that cannot be reached
+   could have been asked again and again; and the phone's scan list was not gone through again when a new
+   alert came up, so such a source waited for the next scan. *Check:* by reading. Neither happened on the
+   road: all 1,734 requests called back. *Fixed.*
+6. **Channels at the edges.** The rule "sources on radar channels are heard and never asked" looked at the
+   main channel only, so a 160 MHz block that starts on channel 36 would have been asked across radar
+   channels; and the top of 2.4 GHz and of 5 GHz counted as free. No such request was sent on the drive.
+   *Fixed:* channels 1 to 11, 36 to 48 and 149 to 165 only, and a wider block is narrowed to the part inside.
+7. **The first kind of frame tried.** At 2.4 GHz the newer kind was tried first, where Android itself would
+   choose the older for 97 of 166 scanned networks. The kind Android would choose was answered a little more
+   often (41 against 35 in 100, and 27 against 20), a small difference on few requests. *Changed:* Android's
+   own choice first where the phone has scanned the network, else the older kind at 2.4 GHz. Not taken: a
+   third kind at 5 GHz, which Android itself chose for none of the 48 networks there.
+8. **Three grades in this record were kinder than their marks,** and are corrected in place: idea 64's second
+   mark (my own script printed "failed"), idea 75's "nothing quiet is spoken" (not gradable: the drive did
+   not record speech), and idea 74's table by speed (231 requests left out unsaid). And a plain statement
+   that was missing: for ideas 64 to 69, 72 and 73 the marks were written and committed minutes before the
+   count, on recordings that were already on the laptop and partly known from earlier work. Such marks keep
+   a bar from being moved after the count. They are not blind tests; only a mark written before a drive is.
+9. **A call that needs a newer Android** was not guarded (it was caught, at the cost of every answer on an
+   older phone), and numbers that are not numbers were not turned away at the door. *Fixed.*
+
+### What did not hold
+
+- **"The receiver often gives no name for a network that has one, so a fleet's or a neighbour's router is
+  spoken as a patrol alert."** The receiver's nameless networks are nameless on the phone too. On four
+  drives, of about 5,000 networks each, 1 to 4 were named in some readings and nameless in others; and of
+  the networks the rules know by address, 59 were nameless at the receiver, none of which the phone scanned
+  at all (weak, two readings each in the middle case). A hidden network of a make the rules know alerts by
+  the app's own rule, from the phone as from the receiver.
+- **"The memory figure of 83 in 100 rests on four filters; the true figure is 67 to 69."** The four are the
+  mark's own wording, written first: a box counts when the map drew it ahead and a pass then gave a place to
+  compare. The audit's lower figure is made with places from its own simple method, not the engine's. Two of
+  its points are fair and were missing here: the truth in that mark is the same receiver's next pass, which
+  leans the other way (idea 78 takes that up); and **no alert has yet been drawn from memory on any drive**:
+  all 127 alert rows of the horseshoe drive were live ones.
+- **"The driving screen breaks the two-second glance: the list of alerts opens under the map."** That list is
+  the app's own, with its mute and keep-quiet controls, and it is left as it is on purpose until the new
+  screen design goes in. A judgement, noted for that design.
+- **"The place search can stall the app while it holds a lock."** A search is a few thousand distance sums,
+  made again only for a source whose readings changed; five sources of the whole drive had enough readings
+  for one.
+- **"The phone's model name is in the branch's history."** It is in six files and two commit messages of the
+  main branch already. And "alerts raised by the receiver reach the app's log and its learning of routers
+  that are always in one spot": that is how idea 75 was built and recorded; the owner is told again.
+
+### A fault found while checking, which the audit did not name
+
+A hidden network can send nothing for a name, or zeros. The receiver writes the zeros out as text, and the
+rules took that text for a name someone had typed: a hidden router of a make they know would have been shown
+as a fleet's and never spoken, and the phone's own hearing of it, which reads it rightly as hidden, would
+have been left out while the receiver fed it. That is the opposite of what the audit feared, and the worse
+direction: a missed alert. **It had not happened:** of 831 such networks on ten recordings, none is of a make
+the rules know. *Fixed* in the feed: a name is turned back into what a phone gives, byte for byte.
+
+All of the fixes: three new tests, each seen to fail on the old code; 831 unit tests run, none failed.
+
+### The audit's ideas, as they stand
+
+| Idea | For the map | Where it stands |
+|---|---|---|
+| File a timed reading where the car was; a sounder first frame kind | Timed places not a second of driving behind | Done (2 and 7 above) |
+| Ask sources that are still ahead first | Twice the answers on the move, and they are the ones before the pass | Idea 77 |
+| Take the backward lean out of every pass place | Every place some 20 ft nearer the truth | Idea 78. A fixed length failed its rule once (see the first audit); there are six drives to try it on now |
+| Mark scripts frozen before a drive; a half-minute desk check of a new recording line | Fewer wasted drives | Taken as a habit |
+| How long a source has been switched on, which every beacon carries and the receiver can read | A vehicle's router restarts with the ignition, a mounted one runs for weeks: vehicle or fixed, at the first hearing | Idea 18 was dropped because a phone does not show it. The receiver can. Needs a change to the receiver's script, so one visit to the car with the laptop |
+| What kinds of frame a router knows, from its beacon | The right frame at the first request | Small beside the step above; with it |
+| Shorter requests on the move | More requests a second | The test of 3 frames standing is on the phone; no reading yet |
+| Level per antenna of the receiver; a second receiver at the front on one clock | Direction in a fraction of a second | Hardware or a different driver; a second receiver was put aside by the owner before |
 
 ## Prior-art searches for the radar ideas (23 December 2026)
 

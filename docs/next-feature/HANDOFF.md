@@ -5,6 +5,25 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
+- **Newest of all (27 December 2026, midday): a second outside audit, checked.** It covered the 41 commits
+  since the first audit (ideas 64 to 76). Nine of its 13 findings held in whole or in part and are fixed or
+  written into the record; four did not hold; one fault it did not name was found while checking. All of it
+  is in IDEAS.md under "A second outside audit, before the push". The ones that matter most:
+  - The test switch stayed on across a stop and start of scanning. It is now cleared whenever asking starts
+    or stops.
+  - A timed reading was filed at the newest position fix, up to a second of driving behind the car. Fixed.
+  - Idea 74's "it is not the level" was wrong, and two thirds of the requests on the move went to sources
+    already behind the car, which answer 16 in 100 against 39 in 100 for those still ahead. So "the cycle is
+    at its end" was said too early.
+  - "Ahead or behind" (idea 64) did not hold on the next drive; the app's own check saw that and showed no
+    guess.
+  - Found here: a hidden network that sends zeros for a name passed for a named one when the receiver heard
+    it. Fixed; it had not happened on any drive.
+  **These fixes are NOT on the owner's phone yet.** The phone still runs the build of the small hours of
+  27 December. Installing needs the owner's yes.
+  **Before any push, tell the owner:** the branch `ui-redesign`, which this one was cut from, has never been
+  pushed. Pushing `next-feature` publishes its commits too, and neither audit looked at them.
+
 - **Newest of all (27 December 2026, just after midnight): the first drive with timed replies is driven and
   graded. On the road the replies do not come.** The horseshoe again, out and back, the receiver live for
   the whole of it, the test switch on. Of 1,734 requests 359 were answered (21 in 100; on a desk 9 in 10):
@@ -757,8 +776,8 @@ the owner reported", has the findings and the numbered list of what was built.
 - Receive only, with the exceptions the owner has allowed and no others: the app's own Wi-Fi ranging on
   a router that has already raised an alert; and, at the owner's word of 26 December 2026, a timed reply
   asked of a source the rules match the moment the rear receiver hears it (idea 74). The test switch that
-  asks ordinary routers as well is off at every start of the app and is set only by the owner's own tap,
-  at a standstill; never set it for them.
+  asks ordinary routers as well is off whenever asking starts or stops, is set only by the owner's own tap
+  at a standstill, and can be cleared at any speed; never set it for them.
 - It is about the road ahead of the driver, never about identifying, following or finding a
   person. Other people's devices in the recordings are test signals only.
 - Ask the owner before installing anything on the phone, changing stored settings, pushing, or
