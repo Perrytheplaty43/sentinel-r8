@@ -1972,7 +1972,7 @@ same two passes, so an error that both passes share does not show in this figure
 
 ### 65. A source met before is drawn ahead from memory
 
-**Status: the method is fixed here before anything is computed. Graded below.**
+**Status: measured on the out-and-back drive of 26 December 2026. Two marks passed, the place mark failed narrowly. Not built.**
 
 - **What:** Idea 62 showed that for a source met for the first time no level says how far ahead it is; the place
   comes as the car passes it. It left three ways open. One was a receiver at each end of the car (idea 64: real,
@@ -1996,6 +1996,28 @@ same two passes, so an error that both passes share does not show in this figure
 
 Written down, not marked: what the map as it stands shows at that same first reading; and how many seconds
 before the pass the memory would have put the source on the map, at the speed driven.
+
+**Graded (26 December 2026).** Of 1,705 boxes heard on the way out, 124 were remembered by the rule. Nothing was
+changed after the first look.
+
+| Question | Result |
+|---|---|
+| Early enough? | **Passed, narrowly.** At the first reading on the way back the remembered place is 200 ft or more ahead for 81 of 100 (mark: 80). 340 ft ahead in the middle case, one in ten nearer than 169 ft. My guess of 450 ft was too far |
+| The right place? | **Failed, narrowly.** Within 60 ft of the return pass's place for 65 of 100 (mark: 70); within 150 ft for 96 of 100 (mark: 90). 37 ft in the middle case, one in ten beyond 94 ft; 83 boxes had a close return pass |
+| No false memories? | **Passed.** All 124 were heard again; none with a close return pass lay over 300 ft from its remembered place |
+
+Written down: the first reading comes 10 s before the pass in the middle case, one in ten under 6 s, at a level
+of -92 as a phone would hear it, far too weak to say anything by itself. At that moment the map as it stands
+draws the source at the car, 336 ft too near in the middle case. From memory the error is the 37 ft above,
+whatever the distance.
+
+**What it says.** For a source that stands and has been passed once, the map could show where it is from the
+first faint reading on: about 340 ft ahead and ten seconds before the car reaches it, to about 40 ft, against
+"at the car" now. That is a place ahead of the car, which idea 62 found no level can give. It says nothing
+about a source met for the first time, or one that moves: a patrol car on the road is neither remembered nor
+standing. On this drive nothing remembered had moved, but the drive was a quarter of an hour long; over days
+some will have. And the memory here lasted one drive: keeping places from one day to the next means storing
+them on the phone, which is the owner's decision.
 
 ## An outside audit of the live-feed work (26 December 2026)
 

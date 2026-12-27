@@ -44,6 +44,13 @@ Written 23 December 2026 for the session that takes this work further. Read
   build with the fix is on the phone since that evening, with the owner's yes: installed over the old one,
   first-install date and settings file unchanged, every recording kept, opened once without a fault. Not yet
   driven.
+- **Idea 65, measured and not built: a source met before, drawn ahead from memory.** On the way back of the same
+  drive, a box placed on the way out could have been drawn about 340 ft ahead, ten seconds before the car
+  reached it, to about 40 ft; the map as it stands draws it at the car. Early enough: passed (81 of 100, mark
+  80). Right place: failed narrowly (65 of 100 within 60 ft, mark 70). No false memories: passed. It helps only
+  for sources that stand and were passed before. The placer already keeps each source's earlier passes with
+  their positions (`SourcePlacer.passesOf`), so within one drive it needs no new store; from one day to the
+  next it would, and that is the owner's call.
 - **Before that: an outside audit of the live-feed work, checked and acted on (26 December 2026).** A second AI system
   attacked the code, the record and the numbers; see "An outside audit" in IDEAS.md for all of it. Read the
   bullet below this one with these corrections: (1) a place along the road is good to about 45 ft in the middle
