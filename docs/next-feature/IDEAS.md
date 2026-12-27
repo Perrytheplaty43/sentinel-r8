@@ -2155,6 +2155,40 @@ be remembered at all. (3) Both drives passed the same sources, four passes of ea
 averaged over several passes is better than one pass's place can now be measured without another drive, and
 that is the measure of what keeping places from one day to the next would add.
 
+**The two fixes, and what their replay has to show (written before they were built).** At the owner's word.
+(1) A turn-round ends every pass in progress. (2) The range of a remembered place is set from both drives, by
+how strongly the remembered pass was heard. Replayed on the two drives the faults were found on, which shows a
+fault is gone and proves nothing more: after the fix no more than 3 of 100 remembered boxes are never drawn from
+memory (a box within 200 ft of the turn cannot be remembered by the rule), and no row for a remembered box that
+is still ahead is drawn more than 1,000 ft wrong. The range is a fit to these two drives of one route; how well
+a range fitted on one drive holds on the other is written down beside it.
+
+### 66. A place kept from earlier drives, averaged over several passes
+
+**Status: marks written 26 December 2026, before anything was computed.**
+
+- **What:** Idea 65 remembers a source for one drive, from one pass. If places were kept between drives, a
+  source would have several passes behind it, from both directions, and it would be known before it is first
+  heard on a new drive. Whether that is worth storing anything for was never measured.
+- **Where it comes from:** the two out-and-back drives of 26 December 2026 passed the same sources four times:
+  out and back, twice, two hours apart.
+- **The method fixed beforehand.** Every pass's place is found by the map's own rule and laid onto one line: the
+  way out of the first drive. A pass counts when it is close by the rule of idea 65. Only boxes with all four
+  passes close are used, so every row below is about the same boxes; at least 30 are needed. What is judged is
+  how far a predicted place lies from the place the way back of the second drive gives. Three predictions:
+  **A**, the way out of the second drive alone, which is what the build does now; **B**, the two passes of the
+  first drive averaged, with nothing from the second drive, which is what kept places would give before the
+  source is heard at all; **C**, all three earlier passes averaged.
+
+| Question | Pass mark | My guess beforehand |
+|---|---|---|
+| Does averaging help? | C's error in the middle case is at least 15 of 100 parts smaller than A's, and C is within 60 ft for at least 8 more boxes of 100 than A | 20 parts smaller (about 40 ft down to 32); 9 more of 100. Three passes with errors of their own should give 18 parts by plain arithmetic, and two directions cancel a lean besides |
+| Are kept places good enough with no pass today? | B's error in the middle case is no more than 1.1 times A's | B a little better than A, about 35 ft against 40, though the phone's position on another drive is off by some feet of its own |
+
+Written down, not marked: the same for the way *out* of the second drive predicted from the first drive's two
+passes, which is the case only kept places make possible (a source drawn ahead the first time it is heard on a
+drive); and by how much the two drives' positions disagree with each other as a whole.
+
 ## An outside audit of the live-feed work (26 December 2026)
 
 After the first two drives on the live feed were graded, the owner had the whole of this work attacked by a
