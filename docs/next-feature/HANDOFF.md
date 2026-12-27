@@ -44,8 +44,9 @@ Written 23 December 2026 for the session that takes this work further. Read
   build with the fix is on the phone since that evening, with the owner's yes: installed over the old one,
   first-install date and settings file unchanged, every recording kept, opened once without a fault. Not yet
   driven.
-- **Idea 65 is built into the experimental map, replayed, not yet driven or installed: a source met before is
-  drawn where it was (26 December 2026).** `SourcePlacer` remembers a pass that was close and, when the source
+- **Idea 65 is built into the experimental map, replayed, and ON THE PHONE since the evening of 26 December
+  2026; not yet driven. A source met before is drawn where it was.** The marks for its first drive are written
+  in IDEAS.md under idea 65 ("Marks for the first drive it was not made from"); do not move them. `SourcePlacer` remembers a pass that was close and, when the source
   is heard again, gives the remembered place until that pass is over (`Pin.remembered`, `Pin.acrossM`); never for
   a source that moved or rode along, nor from further off than it was heard before, nor against a strong
   hearing elsewhere. `SourcePinBoard` marks the row (`Row.remembered`, `Row.awayM`, `memoryWords`, `whereWords`),
@@ -54,7 +55,7 @@ Written 23 December 2026 for the session that takes this work further. Read
   off in the middle case, against 378 ft with the memory switched off; the range shown, 72 ft either way, is
   fitted on that drive. Not graded: the place drawn to the side when the road turns before the source. Next: a
   second out-and-back drive, marks written first. The memory ends with the app's run; storing it is the owner's
-  call. The phone build with it lies in the build folder; installing it needs the owner's yes.
+  call. The install kept the owner's settings and recordings; the new wording has not been seen on the screen.
 - **Idea 65 as first measured: a source met before, drawn ahead from memory.** On the way back of the same
   drive, a box placed on the way out could have been drawn about 340 ft ahead, ten seconds before the car
   reached it, to about 40 ft; the map as it stands draws it at the car. Early enough: passed (81 of 100, mark

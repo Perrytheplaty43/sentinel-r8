@@ -1972,7 +1972,7 @@ same two passes, so an error that both passes share does not show in this figure
 
 ### 65. A source met before is drawn ahead from memory
 
-**Status: measured on the out-and-back drive of 26 December 2026 (two marks passed, the place mark failed narrowly), then built into the experimental map the same day. Replayed on that drive; not yet driven.**
+**Status: measured on the out-and-back drive of 26 December 2026 (two marks passed, the place mark failed narrowly), then built into the experimental map the same day and installed on the owner's phone. Replayed on that drive; not yet driven. Marks for its first drive are written below.**
 
 - **What:** Idea 62 showed that for a source met for the first time no level says how far ahead it is; the place
   comes as the car passes it. It left three ways open. One was a receiver at each end of the car (idea 64: real,
@@ -2069,6 +2069,28 @@ fitted on, so it shows that the build does what was measured, and no more.
 **Still open.** It has not been driven. A second out-and-back drive would be its first test on data it was not
 made from; its marks are to be written before that drive. Nothing here was tested on a source that had moved in
 between, because none had. Keeping places from one day to the next is not built and is the owner's decision.
+
+**On the phone (26 December 2026).** At the owner's word the build with the memory was installed over the one
+before it, the owner's settings and recordings untouched. Opened once without a fault. The new wording has not
+been seen on the screen: it shows only for a source met a second time on a drive.
+
+**Marks for the first drive it was not made from, written before that drive.** Any drive that comes back the
+way it went, with the rear receiver cabled in and the recorder running. It is graded as above: the recording
+is replayed through the engine with the memory and without, a row each second for each remembered box, because
+the recording itself holds rows only for the few sources that are alerts. Rows the phone itself recorded as
+`remembered`, if there are any, are set beside the replay's rows for the same second, to show the phone did
+what the replay does. Only moments on straight road count: those where the straight distance from the car to
+the true place is at least 95 of 100 parts of the distance along the road. The truth is the place the return
+pass gives, as before.
+
+| Question | Pass mark | My guess beforehand |
+|---|---|---|
+| The right place at first sight? Drawn distance against the true one, at the first row for a box | Within 60 ft for at least 60 of 100 remembered boxes | 65 of 100; 40 ft in the middle case |
+| Is the range honest? The range shown at that first row holds the true place | For at least 70 of 100 boxes | 72: it was fitted to hold 80 on the drive before, and a fit loses some on new road |
+| Given up wrongly, or kept wrongly? | No more than 5 of 100 remembered boxes lose their memory before the car reaches them; no more than 5 of 100 are drawn from memory over 300 ft from where the return pass puts them | 1 and 2 of 100 |
+
+The marks count only if at least 30 remembered boxes have a close return pass. With fewer, the drive is written
+down and not graded.
 
 ## An outside audit of the live-feed work (26 December 2026)
 
