@@ -7,6 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.hypot
 
 class SourcePinBoardTest {
 
@@ -459,6 +461,72 @@ class SourcePinBoardTest {
         val both = with.snapshot(t, alert).rows.first()
         assertEquals("two hearings, on average well under the box: behind", -1, both.ends)
         assertEquals(2, both.endsHearings)
+    }
+
+    /**
+     * A drive at 13 m/s past twenty standing sources 250 m apart, 20 m off the road. The box at the back hears each
+     * twice a second within 250 m; the phone hears each every three seconds while it is 40 to 150 m off along the
+     * road, [aheadDb] against the box when the source is ahead and [behindDb] when it is behind, and its hearings
+     * arrive four seconds late. Ends 200 m past the last source.
+     */
+    private fun driveWithAReceiverAtEachEnd(board: SourcePinBoard, aheadDb: Int, behindDb: Int): Pair<Long, String> {
+        fun source(i: Int) = String.format("00:11:22:33:%02X:50", i)
+        fun place(i: Int) = 400.0 + i * 250.0
+        fun level(alongM: Double) = (-45.0 - (hypot(alongM, 20.0) - 20.0) / 6.0).roundToInt()
+        var t = 0L
+        while (t / 1000.0 * 13.0 < place(19) + 200.0) {
+            t += 500L
+            val at = t / 1000.0 * 13.0
+            if (t % 1000L == 0L) {
+                val p = SourcePlacer.moved(40.0, -100.0, 90.0, at)
+                board.onFix(t, p[0], p[1], 13.0, 90.0, 3.0)
+            }
+            for (i in 0 until 20) {
+                val x = place(i) - at
+                if (hypot(x, 20.0) <= 250.0) board.onListenerWifi(source(i), "", level(x), t, t)
+                if (t % 3000L == 0L) {
+                    val heardAt = t - 4_000L
+                    val xThen = place(i) - heardAt / 1000.0 * 13.0
+                    if (abs(xThen) in 40.0..150.0) {
+                        board.onPhoneWifiBeside(source(i), level(xThen) + if (xThen > 0) aheadDb else behindDb, heardAt + 3_000L)
+                    }
+                }
+            }
+            if (t % 1000L == 0L) board.snapshot(t, emptyList())
+        }
+        return t to source(19)
+    }
+
+    @Test
+    fun theBoardJudgesThePhonesHearingsOnceTheirSourcesArePassedAndFindsThatTheTwoEndsTellAheadFromBehind() {
+        val board = SourcePinBoard()
+        val judged = ArrayList<Double>()
+        board.onEndsJudged = { _, _, aheadM -> judged += aheadM }
+        val (t, last) = driveWithAReceiverAtEachEnd(board, aheadDb = -1, behindDb = -6)
+        val snap = board.snapshot(t, listOf(SourcePinBoard.Alert(last, true, "Patrol router (router)")))
+        val c = snap.endsCheck!!
+        assertEquals(EndsGuess.Standing.WORKS, c.standing)
+        assertTrue("at least thirty of each kind: ${c.ahead} ahead, ${c.behind} behind", c.ahead >= 30 && c.behind >= 30)
+        assertEquals("the phone reads 5 dB stronger for a source ahead", 5.0, c.gapDb, 1.0)
+        assertEquals(-3.5, c.cutDb, 1.0)
+        assertTrue("every judged hearing was made 100 to 500 ft off", judged.all { abs(it) in 30.5..152.4 })
+        assertEquals(c.ahead, judged.count { it > 0 })
+        assertTrue(SourcePinBoard.endsCheckWords(c), SourcePinBoard.endsCheckWords(c).startsWith("FRONT/BACK WORKS"))
+        // The last source is 200 m behind; the phone's newest hearings of it were made with it behind, 6 dB under the box.
+        assertEquals(-1, snap.rows.first().ends)
+    }
+
+    @Test
+    fun whenTheTwoEndsHearAlikeTheBoardSaysSoAndGivesNoGuess() {
+        val board = SourcePinBoard()
+        val (t, last) = driveWithAReceiverAtEachEnd(board, aheadDb = -3, behindDb = -3)
+        val snap = board.snapshot(t, listOf(SourcePinBoard.Alert(last, true, "Patrol router (router)")))
+        val c = snap.endsCheck!!
+        assertEquals(EndsGuess.Standing.ALIKE, c.standing)
+        assertEquals(0.0, c.gapDb, 1.0)
+        assertEquals("no guess on the row", 0, snap.rows.first().ends)
+        assertTrue(SourcePinBoard.endsCheckWords(c), SourcePinBoard.endsCheckWords(c).startsWith("FRONT/BACK OFF"))
+        assertEquals("", SourcePinBoard.endsCheckWords(null))
     }
 
     @Test

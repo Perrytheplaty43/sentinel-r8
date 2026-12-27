@@ -12,6 +12,7 @@ import com.sentinelr8.domain.model.SignalSource
 import com.sentinelr8.domain.model.ThreatCategory
 import com.sentinelr8.domain.signatures.DefaultSignatureCatalog
 import com.sentinelr8.domain.signatures.SignatureMatcher
+import com.sentinelr8.engine.location.EndsGuess
 import com.sentinelr8.engine.location.ListenerAlerts
 import com.sentinelr8.engine.location.ListenerFeed
 import com.sentinelr8.engine.location.SourcePinBoard
@@ -69,6 +70,8 @@ object DevPins {
                 String.format(Locale.US, "%s,%s,%d,%.1f,%d,%.1f,%d", c.key, c.address, c.phoneRssi, c.routerDb, c.routerReadings, c.diffDb, c.atMs)
             )
         }
+        // A comparison judged after the car passed its source: box, difference, and how many metres ahead (behind: negative) the source was.
+        board.onEndsJudged = { key, diffDb, aheadM -> DriveProbe.note("EJUD", String.format(Locale.US, "%s,%.1f,%.0f", key, diffDb, aheadM)) }
     }
 
     fun start(context: Context) {
@@ -189,6 +192,13 @@ object DevPins {
         }
         val snap = board.snapshot(now, all)
         if (!sampleOn) shown.value = snap
+        // The check of the two receivers, whenever it has moved on: what it found, hearings judged ahead and behind, their middles, the cut in use.
+        snap.endsCheck?.let { c ->
+            if (c.ahead + c.behind != endsCheckSaid) {
+                endsCheckSaid = c.ahead + c.behind
+                DriveProbe.note("ECHK", String.format(Locale.US, "%s,%d,%d,%.1f,%.1f,%.1f", c.standing.name, c.ahead, c.behind, c.aheadDb, c.behindDb, c.cutDb))
+            }
+        }
         // What the panel showed for each alert, once a second, so that its guesses can be graded afterwards:
         // box, label, metres along (and its range), live or passed, metres of steady level ("moves with you"),
         // side guess (-1 left, +1 right) with its share in percent, metres off the road, tag, note.
@@ -211,6 +221,8 @@ object DevPins {
             )
         }
     }
+
+    private var endsCheckSaid = 0
 
     /** The "mark test" button. Only does something while the phone stands still. */
     @Volatile private var sampleOn = false
@@ -237,7 +249,8 @@ object DevPins {
                 SourcePinBoard.Dot(-107f, -120f, -95f, bluetooth = false),
                 SourcePinBoard.Dot(-137f, -150f, -125f, bluetooth = false, offM = 61f)
             ),
-            message = "SAMPLE: made-up sources, to show the symbols. Hold the map's title again to end it."
+            message = "SAMPLE: made-up sources, to show the symbols. Hold the map's title again to end it.",
+            endsCheck = EndsGuess.Check(EndsGuess.Standing.WORKS, 31, 24, -0.5, -5.0, -2.75)
         )
     }
 

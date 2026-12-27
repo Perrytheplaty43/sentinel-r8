@@ -21,6 +21,7 @@ import kotlin.math.abs
  * `F,timeMs,lat,lon,speedMps,bearingDeg,accuracyM` a fix (bearing empty when there is none);
  * `W,arrivedMs,address,rssi,heardMs,open,name` a Wi-Fi hearing (open: 1 when the network asks for no password);
  * `B,timeMs,address,rssi` a Bluetooth hearing;
+ * `P,arrivedMs,address,rssi,stampMs` a Wi-Fi hearing of the phone itself while a listening box feeds the map (with SENTINEL_PINS_LISTENER=1);
  * `T,timeMs,address|w|label;address|b|label` one tick with the alerts shown (w: Wi-Fi, b: Bluetooth).
  *
  * Other settings, all optional: SENTINEL_PINS_OUT (where the rows go; default beside the feed),
@@ -32,7 +33,9 @@ import kotlin.math.abs
  * hearing that matches a rule until [ALERT_HOLD_MS] after the last, with none of the app's other conditions.
  *
  * Rows written: `R` an alert row as the developer build records it, with the time in front; `U` an alert
- * with no place yet; `A` a rule-made alert coming up; `S` and `D` the whole map at the asked-for times.
+ * with no place yet; `A` a rule-made alert coming up; `S` and `D` the whole map at the asked-for times;
+ * `J` a hearing of the phone judged ahead or behind once its source was passed (box, difference, metres ahead),
+ * and `E` the check of the two receivers whenever it has moved on.
  */
 class SourcePinBoardReplayTest {
 
@@ -66,12 +69,20 @@ class SourcePinBoardReplayTest {
             else -> c.name.lowercase(Locale.US).replace('_', ' ').replaceFirstChar { it.uppercase() }
         }
 
+        var judged = 0
+        var checkSaid = 0
+        var lastCheck: EndsGuess.Check? = null
         out.bufferedWriter().use { w ->
+            board.onEndsJudged = { key, diffDb, aheadM ->
+                judged++
+                w.write(String.format(Locale.US, "J,%s,%.1f,%.0f\n", key, diffDb, aheadM))
+            }
             File(path).forEachLine { line ->
                 val f = line.split(',', limit = 7)
                 when (f[0]) {
                     "F" -> board.onFix(f[1].toLong(), f[2].toDouble(), f[3].toDouble(), f[4].toDouble(), f[5].toDoubleOrNull(), f[6].toDouble())
                     "B" -> board.onBluetooth(f[2], f[3].toInt(), f[1].toLong())
+                    "P" -> board.onPhoneWifiBeside(f[2], f[3].toInt(), f[4].toLong())
                     "W" -> {
                         val arrived = f[1].toLong()
                         val address = f[2]
@@ -116,6 +127,13 @@ class SourcePinBoardReplayTest {
                         }
                         val snap = board.snapshot(t, alerts)
                         ticks++
+                        snap.endsCheck?.let { c ->
+                            lastCheck = c
+                            if (c.ahead + c.behind >= checkSaid + 20) {
+                                checkSaid = c.ahead + c.behind
+                                w.write(String.format(Locale.US, "E,%d,%s,%d,%d,%.1f,%.1f,%.1f\n", t, c.standing.name, c.ahead, c.behind, c.aheadDb, c.behindDb, c.cutDb))
+                            }
+                        }
                         for (r in snap.rows) {
                             rows++
                             w.write(
@@ -139,7 +157,10 @@ class SourcePinBoardReplayTest {
                 }
             }
         }
-        println("pin board replay: $ticks ticks, $rows alert rows, $made alerts made by the rules, written to ${out.name}")
+        lastCheck?.let { c ->
+            out.appendText(String.format(Locale.US, "E,end,%s,%d,%d,%.1f,%.1f,%.1f\n", c.standing.name, c.ahead, c.behind, c.aheadDb, c.behindDb, c.cutDb))
+        }
+        println("pin board replay: $ticks ticks, $rows alert rows, $made alerts made by the rules, $judged hearings judged, written to ${out.name}")
         assertTrue("the feed held no ticks", ticks > 0)
     }
 

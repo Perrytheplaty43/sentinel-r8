@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sentinelr8.engine.diagnostics.DevPins
 import com.sentinelr8.engine.diagnostics.ListenerLink
+import com.sentinelr8.engine.location.EndsGuess
 import com.sentinelr8.engine.location.SourcePinBoard
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -101,6 +102,14 @@ fun SourcePinsMap(modifier: Modifier = Modifier, upright: Boolean = true) {
                 Text(router, color = if (router.startsWith("ROUTER: live")) Ink else AlertColor, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // Every place on the map hangs on the car's own position: say so when that is rough or missing.
                 if (snap.fixNote.isNotEmpty()) Text(snap.fixNote, color = AlertColor, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // Whether the receivers at the two ends of the car tell ahead from behind in this car, as measured on this drive.
+                snap.endsCheck?.let { c ->
+                    Text(
+                        SourcePinBoard.endsCheckWords(c),
+                        color = if (c.standing == EndsGuess.Standing.ALIKE) AlertColor else if (c.standing == EndsGuess.Standing.WORKS) Ink else Dim,
+                        fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             MarkButton(snap)
         }

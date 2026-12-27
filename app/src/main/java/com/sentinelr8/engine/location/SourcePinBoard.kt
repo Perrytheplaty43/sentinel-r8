@@ -118,7 +118,24 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
          * the middle case for twenty minutes, and for three and a half of them there was none at all, while the
          * map drew its places as if nothing were wrong.
          */
-        val roughFixM: Double = 50.0
+        val roughFixM: Double = 50.0,
+        /** A hearing set beside the listening box waits this long for the car to pass its source; then it is dropped unjudged. */
+        val endsJudgeWithinMs: Long = 180_000L,
+        /** The waiting hearings are looked through this often; a source is not passed any sooner than that. */
+        val endsJudgeEveryMs: Long = 5_000L,
+        /** No more than this many hearings wait at once. */
+        val endsWaitingMax: Int = 1_500,
+        /** Only a source the car passed at this level or stronger is used to judge hearings: its place is the surest. */
+        val endsCloseRssi: Int = -70,
+        /** A hearing is judged when its source lay between these two distances along the road, ahead or behind: 100 and 500 ft. */
+        val endsNearM: Double = 30.5,
+        val endsFarM: Double = 152.4,
+        /**
+         * Only a source the car drove right through the range of is used: heard from at least this far before its
+         * place and at least this far after. One heard from where the car was parked and then left behind has a
+         * place that means little, and on the first replay such sources hid a difference that was there.
+         */
+        val endsThroughM: Double = 60.0
     )
 
     /** A source the app is showing as an alert right now. */
@@ -181,7 +198,9 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         /** True while the panel shows made-up sources, asked for by a long press on its title, to check the symbols. */
         val sample: Boolean = false,
         /** Says so when the car's own position is rough or missing, since every place on the map hangs on it; otherwise empty. */
-        val fixNote: String = ""
+        val fixNote: String = "",
+        /** The check of the receivers at the two ends of the car ([EndsGuess.check]); null until a hearing has been judged. */
+        val endsCheck: EndsGuess.Check? = null
     )
 
     /** A transmitter whose true place the driver marked. */
@@ -215,6 +234,11 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
 
     private val trail = ArrayDeque<Fix>()
     private val endsGuess = EndsGuess()
+
+    /** A hearing of the phone set beside the listening box, waiting for the car to pass its source so that it can be judged. */
+    private class EndsWaiting(val key: String, val atMs: Long, val diffDb: Double, val odoM: Double)
+    private val endsWaiting = ArrayDeque<EndsWaiting>()
+    private var endsJudgedAtMs = 0L
     private val passesHeard = HashMap<String, HeardPass>()
     private val publicSeen = HashMap<String, Long>()
     private var odoM = 0.0
@@ -239,6 +263,12 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
 
     /** Called with every hearing of the phone that could be set beside the listening box's readings of the same moment, to write it into the recording. */
     var onEnds: ((EndsGuess.Compared) -> Unit)? = null
+
+    /**
+     * Called when such a hearing has been judged, the car having passed its source: the box, the difference, and
+     * how many metres ahead of the car (behind: negative) the source was when the phone heard it.
+     */
+    var onEndsJudged: ((String, Double, Double) -> Unit)? = null
 
     /** Called when the car has finished another pass of the marked transmitter, with the number of passes so far. */
     var onPassSaved: ((Mark, Int) -> Unit)? = null
@@ -295,7 +325,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         val atMs = heardAtMs - stampLateMs
         placer.onLook(key, SourcePlacer.Kind.WIFI, rssi, atMs, dense)
         hear(key, rssi, atMs, dense)
-        if (dense) endsGuess.onRouter(address, rssi, atMs) else endsGuess.onPhone(address, rssi, atMs)?.let { onEnds?.invoke(it) }
+        if (dense) endsGuess.onRouter(address, rssi, atMs) else endsGuess.onPhone(address, rssi, atMs)?.let { compared(it) }
         if (open || passengerName(name)) publicSeen[key] = arrivedAtMs
         val looks = heard.getOrPut(key) { ArrayDeque() }
         looks.addLast(Look(name, rssi, arrivedAtMs))
@@ -316,7 +346,58 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
      */
     @Synchronized
     fun onPhoneWifiBeside(address: String, rssi: Int, heardAtMs: Long) {
-        endsGuess.onPhone(address, rssi, heardAtMs - config.wifiStampLateMs)?.let { onEnds?.invoke(it) }
+        endsGuess.onPhone(address, rssi, heardAtMs - config.wifiStampLateMs)?.let { compared(it) }
+    }
+
+    private fun compared(c: EndsGuess.Compared) {
+        onEnds?.invoke(c)
+        val odo = odoAt(c.atMs) ?: return
+        endsWaiting.addLast(EndsWaiting(c.key, c.atMs, c.diffDb, odo))
+        while (endsWaiting.size > config.endsWaitingMax) endsWaiting.removeFirst()
+    }
+
+    /** How far the car had driven at [tMs], between the two position fixes around it; null when they are missing or over five seconds apart. */
+    private fun odoAt(tMs: Long): Double? {
+        var after: Fix? = null
+        for (i in trail.indices.reversed()) {
+            val f = trail[i]
+            if (f.atMs <= tMs) {
+                val b = after ?: return f.odoM.takeIf { tMs - f.atMs <= 5_000L }
+                if (b.atMs - f.atMs > 5_000L) return null
+                return f.odoM + (b.odoM - f.odoM) * (tMs - f.atMs) / (b.atMs - f.atMs).coerceAtLeast(1L)
+            }
+            after = f
+        }
+        return null
+    }
+
+    /**
+     * Judges the waiting hearings whose source the car has now passed. The place of a passed source is known, so
+     * it is known whether the source lay ahead or behind when the phone heard it. Only standing sources passed
+     * closely and driven right through the range of count, and only hearings made 100 to 500 ft off, which is
+     * where the difference was measured.
+     */
+    private fun judgeEnds(nowMs: Long) {
+        if (endsWaiting.isEmpty() || abs(nowMs - endsJudgedAtMs) < config.endsJudgeEveryMs) return
+        endsJudgedAtMs = nowMs
+        val pins = HashMap<String, SourcePlacer.Pin?>()
+        val it = endsWaiting.iterator()
+        while (it.hasNext()) {
+            val w = it.next()
+            if (nowMs - w.atMs > config.endsJudgeWithinMs) { it.remove(); continue }
+            val pin = pins.getOrPut(w.key) { placer.pinOf(w.key) } ?: continue
+            if (pin.state != SourcePlacer.State.PASSED) continue
+            it.remove()
+            if (pin.movement == SourcePlacer.Movement.WITH_CAR || pin.movement == SourcePlacer.Movement.MOVED) continue
+            if (pin.strongestRssi < config.endsCloseRssi) continue
+            val pass = placer.passesOf(w.key).lastOrNull() ?: continue
+            val place = pass.roadM + pass.middleM
+            if (place - pass.fromRoadM < config.endsThroughM || pass.toRoadM - place < config.endsThroughM) continue
+            val aheadM = pin.alongM + (odoM - w.odoM)
+            if (abs(aheadM) < config.endsNearM || abs(aheadM) > config.endsFarM) continue
+            endsGuess.onJudged(w.diffDb, aheadM > 0)
+            onEndsJudged?.invoke(w.key, w.diffDb, aheadM)
+        }
     }
 
     @Synchronized
@@ -420,6 +501,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     fun clearPlaces() {
         placer.clear()
         endsGuess.clear()
+        endsWaiting.clear()
         heard.clear()
         passesHeard.clear()
         publicSeen.clear()
@@ -441,6 +523,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
     @Synchronized
     fun snapshot(nowMs: Long, alerts: List<Alert>): Snapshot {
         finishMark(nowMs)
+        judgeEnds(nowMs)
         val mark = marks.lastOrNull()
         val used = HashSet<String>()
         val rows = ArrayList<Row>()
@@ -502,7 +585,8 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         return Snapshot(
             placedNearby = nearby, withYou = withYou, rows = rows, unplaced = unplaced, dots = dots, test = test, message = message,
             canMark = pending == null && !lat.isNaN() && speed <= config.standingMps, marking = pending != null,
-            fixNote = fixNote(nowMs)
+            fixNote = fixNote(nowMs),
+            endsCheck = endsGuess.check().takeIf { it.ahead + it.behind > 0 }
         )
     }
 
@@ -677,6 +761,20 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             alongM > 2 -> "${feet(alongM)} ft ahead"
             alongM < -2 -> "${feet(alongM)} ft behind"
             else -> "beside you"
+        }
+
+        /**
+         * The check of the two receivers in a line: what it has found in this car and on how many hearings.
+         * Empty when there is nothing to say yet.
+         */
+        fun endsCheckWords(c: EndsGuess.Check?): String = when {
+            c == null -> ""
+            c.standing == EndsGuess.Standing.UNCHECKED ->
+                "FRONT/BACK CHECK: ${c.ahead} ahead, ${c.behind} behind judged; needs 30 of each"
+            c.standing == EndsGuess.Standing.WORKS ->
+                "FRONT/BACK WORKS: ahead reads ${String.format(java.util.Locale.US, "%.1f", c.gapDb)} dB stronger than behind (${c.ahead + c.behind} judged)"
+            else ->
+                "FRONT/BACK OFF: ahead and behind read alike, ${String.format(java.util.Locale.US, "%+.1f", c.gapDb)} dB (${c.ahead + c.behind} judged). Router at the very back?"
         }
 
         /**

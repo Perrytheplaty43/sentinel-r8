@@ -19,6 +19,16 @@ Written 23 December 2026 for the session that takes this work further. Read
   whatever the difference says); the guard for the store edition, which the whole map still needs. The build
   with the hint is on the phone since 26 December (installed over the old one, settings unchanged, started
   without a fault; the hint itself not yet seen on its screen).
+- **The hint checks itself (26 December 2026, later the same day).** After the car has passed a standing source
+  its place is known, so the board judges the phone's earlier hearings of it as made ahead or behind
+  (`SourcePinBoard.judgeEnds`, every 5 s; `EndsGuess.onJudged`). `EndsGuess.check()` then says UNCHECKED (fewer
+  than 30 of each kind: the first car's cut is used), WORKS (ahead reads 3 dB or more stronger: the cut is set
+  half way, as measured in this car) or ALIKE (no guess is given). One line on the panel says which
+  (`SourcePinBoard.endsCheckWords`); the recording gets `ECHK` and `EJUD`. A guess now rests on the newest
+  hearing and any within 5 s before it. The replay test takes `P` rows (the phone's own hearings beside the
+  box) and writes `J` and `E` rows. Replayed: "works" on the afternoon drive from minute 6, "alike" on the
+  evening drive. The marks for the next drive are under idea 64 in IDEAS.md, written before it is driven. The
+  build with the check is built and not installed.
 - **Before that: an outside audit of the live-feed work, checked and acted on (26 December 2026).** A second AI system
   attacked the code, the record and the numbers; see "An outside audit" in IDEAS.md for all of it. Read the
   bullet below this one with these corrections: (1) a place along the road is good to about 45 ft in the middle

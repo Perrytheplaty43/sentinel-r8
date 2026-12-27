@@ -1855,8 +1855,8 @@ rear one would let the difference be averaged over a few seconds.
 
 **Built the same day, as a crude hint in the experimental build.** `EndsGuess` (pure Kotlin, six tests) keeps
 the rear receiver's readings of the last 12 s for each network and sets every hearing of the phone, 3.0 s taken
-off its stamp, beside the readings within three quarters of a second of it. Their difference, averaged over
-the phone's hearings of the last 20 s and held against the cut of -3.5 dB, puts "AHEAD?" or "BEHIND?" on the
+off its stamp, beside the readings within three quarters of a second of it. Their difference, held against
+the cut of -3.5 dB, puts "AHEAD?" or "BEHIND?" on the
 alert's row, with the difference, the number of hearings and the age of the newest written beside it: a guess
 that rests on one hearing 12 s old is seen to be that. While the listening box is live the phone's own hearings
 still place nothing on the road. Every comparison goes into the recording (lines of kind END) and every guess
@@ -1867,6 +1867,56 @@ figures to the hearing (396 ahead, 150 behind, 117 without a reading of the rear
 Not checked: on the road. What the hint does not guard against: it shows whatever the difference says wherever
 the rear receiver lies, so with the box on a seat it means nothing; within 100 ft and beyond 500 ft the
 difference was never measured; and a source the phone heard once carries its guess for up to 20 s.
+
+**A flaw found by a test, and a check the hint now makes of itself (the same day).** As first built, the guess
+was the average of the phone's hearings of the last 20 s. A drive made up for a test showed what that does: for
+a source just passed, the hearings made while it was still ahead outvote the new one, and the row goes on
+saying "AHEAD?". Now a guess rests on the newest hearing and on any within 5 s before it, two scans of the
+phone at most, and is shown for up to 20 s with its age.
+
+The hint also no longer takes the car on trust. Once the car has passed a standing source the place of that
+source is known, so the app knows whether each earlier hearing was made with it ahead or behind, and it keeps
+the last 150 of each kind. Only a source passed closely and heard from at least 200 ft before its place and
+200 ft after counts, and only hearings made 100 to 500 ft off. With 30 of each kind the app says what it finds.
+If sources ahead read at least 3 dB stronger than sources behind (the mark of this idea), the hint goes on,
+with the cut set half way between the two kinds as measured in this car. If they read alike, the hint is
+withheld, and the screen says so and asks whether the router is at the very back. Until then the cut of the
+first car is used and the screen shows the count. All of it goes into the recording (ECHK, and EJUD for each
+judged hearing).
+
+Run through the engine as the app would have run it: on the afternoon drive (rear receiver under the rear
+window) the check read "works" from minute 6 to the end, with a gap of 5.0 dB and a cut of -3.5. On the evening
+drive (rear receiver on a back seat of the other car) it read "alike" from the first minute it had enough
+hearings to the end, with a gap of 2.3 dB. That corrects a figure above: by the script's judging the evening's
+gap is 1.0 dB the wrong way, by the app's own it is about 2 dB the right way. Either is too little to use.
+
+Said plainly: the rule for which sources count was tightened after a first replay, in which sources heard from
+where the car stood parked and then left behind hid the afternoon's gap for its first minutes, and the numbers
+30, 150 and 200 ft were chosen with both drives in view. So the two drives show that the check can be made to
+read them rightly, not that it will read the next one rightly. The whole suite: 752 tests, none failed.
+
+**The next drive, fixed before it is driven.** Rear receiver at the very back under the rear window, cabled
+to the phone in its mount at the front. About ten minutes through built-up streets at 20 to 35 mph, then back
+the same way, so that every source is passed in both directions. The truth for a source passed closely both
+ways is the point half way between its two places; where it was passed once, its own place. A hearing of the
+phone is judged when that point lay 100 to 500 ft ahead or behind.
+
+1. *The car's body, on the road:* the middle difference for sources ahead is at least 3 dB above that for
+   sources behind.
+2. *The app's own check:* it reads "works" within the first 15 minutes of driving and does not fall back.
+3. *The hint as the app would show it:* for every hearing set beside the router after the check first read
+   "works", the guess the app's rule gives at that moment is right for at least 70 of 100, and for at least 60
+   of 100 of the hearings ahead and of those behind taken apart.
+
+Written down, not marked: how many alerts carried a hint on their row and how many of those were right; and, if
+the owner drives a stretch with buildings on one side only, whether the direction with the stronger top level
+has the source on its near side, which there is the built side, for at least 80 of 100 sources passed closely
+both ways (idea 56; it counts only with 20 sources or more).
+
+My guesses. In the car of the afternoon drive: 4 to 5 dB, "works" by minute 8, the hint right for 72 of 100
+but for only 57 of 100 of the hearings behind, so the third mark fails on those. In the other car, which has no
+shelf under its rear window: 2 to 3 dB, the first mark fails narrowly and the check reads "alike". The two
+directions give the built side for 85 of 100.
 
 ## An outside audit of the live-feed work (26 December 2026)
 

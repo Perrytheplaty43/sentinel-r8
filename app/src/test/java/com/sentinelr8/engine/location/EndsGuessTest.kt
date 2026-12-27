@@ -57,19 +57,25 @@ class EndsGuessTest {
     }
 
     @Test
-    fun theGuessIsTheAverageOfTheLastHearingsAndGoesWhenTheyAreOld() {
+    fun theGuessRestsOnTheNewestHearingAndItsNeighbourAndGoesWhenTheyAreOld() {
         val ends = EndsGuess()
         ends.rear(a, -70, 0L, 10_000L)
         ends.onPhone(a, -72, 4_000L)      // -2: ahead
         ends.onPhone(a, -80, 8_000L)      // -10: behind
         val g = ends.guess(key, 9_000L)!!
-        assertEquals(2, g.hearings)
+        assertEquals("two hearings four seconds apart count together", 2, g.hearings)
         assertEquals(-6.0, g.diffDb, 0.01)
         assertFalse("on average 6 dB under: behind", g.ahead)
         assertEquals(8_000L, g.lastAtMs)
-        val later = ends.guess(key, 25_000L)!!
-        assertEquals("the first hearing is over 20 s old and no longer counts", 1, later.hearings)
-        assertNull("nothing newer than 20 s", ends.guess(key, 40_000L))
+
+        // The car has passed the source meanwhile; the phone hears it again eight seconds later, 1 dB under.
+        ends.rear(a, -70, 10_500L, 20_000L)
+        ends.onPhone(a, -71, 16_000L)
+        val after = ends.guess(key, 17_000L)!!
+        assertEquals("the hearings of eight and twelve seconds before were made from another place and no longer count", 1, after.hearings)
+        assertTrue(after.ahead)
+        assertEquals("shown for twenty seconds, with its age", 16_000L, ends.guess(key, 35_000L)!!.lastAtMs)
+        assertNull("nothing newer than 20 s", ends.guess(key, 37_000L))
     }
 
     @Test
@@ -82,6 +88,60 @@ class EndsGuessTest {
         assertEquals(-1.0, ends.onPhone(a, -61, 5_000L)!!.diffDb, 0.01)
         assertEquals("against its own network's level, not the other's", -1.0, ends.onPhone(second, -76, 5_200L)!!.diffDb, 0.01)
         assertEquals(2, ends.guess(key, 6_000L)!!.hearings)
+    }
+
+    @Test
+    fun theCheckSaysNothingUntilThirtyOfEachKindAreJudgedAndThenSetsTheCutHalfWayBetweenThem() {
+        val ends = EndsGuess()
+        ends.rear(a, -70, 0L, 10_000L)
+        ends.onPhone(a, -71, 5_000L)      // 1 dB under the rear receiver
+        repeat(29) { ends.onJudged(2.0, ahead = true) }
+        repeat(35) { ends.onJudged(-2.0, ahead = false) }
+        var c = ends.check()
+        assertEquals(EndsGuess.Standing.UNCHECKED, c.standing)
+        assertEquals(29, c.ahead)
+        assertEquals(35, c.behind)
+        assertEquals("until it is checked here, the cut measured in the first car", -3.5, c.cutDb, 0.001)
+        assertTrue("1 dB under is above that cut: ahead", ends.guess(key, 6_000L)!!.ahead)
+
+        ends.onJudged(2.0, ahead = true)
+        c = ends.check()
+        assertEquals(EndsGuess.Standing.WORKS, c.standing)
+        assertEquals(4.0, c.gapDb, 0.001)
+        assertEquals("half way between +2 and -2", 0.0, c.cutDb, 0.001)
+        assertFalse("1 dB under is below the cut measured in this car: behind", ends.guess(key, 6_000L)!!.ahead)
+    }
+
+    @Test
+    fun whenAheadAndBehindReadAlikeNoGuessIsGivenUntilNewHearingsSayOtherwise() {
+        val ends = EndsGuess()
+        ends.rear(a, -70, 0L, 10_000L)
+        ends.onPhone(a, -71, 5_000L)
+        repeat(50) { ends.onJudged(-3.0, ahead = true); ends.onJudged(-3.5, ahead = false) }
+        assertEquals(EndsGuess.Standing.ALIKE, ends.check().standing)
+        assertNull("half a dB apart is no difference: no guess", ends.guess(key, 6_000L))
+        // 2.5 dB apart is still too little to be of use.
+        val weak = EndsGuess()
+        repeat(50) { weak.onJudged(-1.0, ahead = true); weak.onJudged(-3.5, ahead = false) }
+        assertEquals(EndsGuess.Standing.ALIKE, weak.check().standing)
+
+        // A long stop forgets the readings, not what was learnt about the car.
+        ends.clear()
+        assertEquals(EndsGuess.Standing.ALIKE, ends.check().standing)
+
+        // The rear receiver is moved to the very back: the new hearings push the old ones out.
+        repeat(150) { ends.onJudged(-0.5, ahead = true); ends.onJudged(-5.0, ahead = false) }
+        val c = ends.check()
+        assertEquals(EndsGuess.Standing.WORKS, c.standing)
+        assertEquals(150, c.ahead)
+        assertEquals(-2.75, c.cutDb, 0.001)
+        ends.rear(a, -70, 20_000L, 30_000L)
+        ends.onPhone(a, -71, 25_000L)
+        assertNotNull(ends.guess(key, 26_000L))
+
+        ends.clearCheck()
+        assertEquals(EndsGuess.Standing.UNCHECKED, ends.check().standing)
+        assertEquals(0, ends.check().ahead)
     }
 
     @Test
