@@ -3372,6 +3372,27 @@ asked whether alerts that only the receiver hears should also speak: "yes obviou
   was counted on the same drive, and what a replaced request would have brought is not known. Passing earns
   the rule a place in the test build. Its real grade is a drive: more answers a second on the move than the
   0.39 of the first drive.
+- **Graded (27 December 2026), as written: failed.** The rebuilding put the source that was really asked
+  among the present rule's first three for 540 of the 1,060 requests, and the count is made on those; for the
+  other half the rebuilding does not know what the plan knew, which is a weakness of the count.
+
+  | Mark | Result |
+  |---|---|
+  | 1. Kept requests answered 1.4 times as often, 150 on each side | **Failed on the number of requests.** Kept by the new rule: 137 of 464, 30 in 100. Sent elsewhere by it: 14 of 76, 18 in 100. The ratio is 1.6; the smaller side has 76 where 150 were asked |
+  | 2. At least 1.2 times in each half | **Passed:** 1.5 and 1.7 |
+  | 3. One request in four sent elsewhere | **Failed:** one in seven (14 in 100) |
+
+  My guess of 28 against 16 was near; my guess of a third sent elsewhere was far off.
+- **Why it changes so little.** The three sources the plan follows are the three strongest, and of those
+  three only one in six is falling at the moment of asking. "Two thirds of the requests went to sources
+  already behind the car" is true looking back over 15 s either side; at the moment of asking the level has
+  not yet said so. Looked at after the grade, so worth less: with 10 dB in place of 5 the rule moves one
+  request in five, and with 20 dB one in four, each time from a kind answered 16 to 18 in 100 to a kind
+  answered 31 or 32. Over all requests that is about a tenth more answers.
+- **Fate: not built.** It failed its marks, and at its best it would add about a tenth.
+- **Bring back:** something that says ahead or behind at the moment of asking, before the level turns. The
+  two receivers compared (idea 64) would be that if it held from drive to drive, and it did not; a receiver
+  at the front of the car would.
 
 ### 78. Take the backward lean out of every pass place
 
@@ -3639,10 +3660,10 @@ All of the fixes: three new tests, each seen to fail on the old code; 831 unit t
 | Idea | For the map | Where it stands |
 |---|---|---|
 | File a timed reading where the car was; a sounder first frame kind | Timed places not a second of driving behind | Done (2 and 7 above) |
-| Ask sources that are still ahead first | Twice the answers on the move, and they are the ones before the pass | Idea 77 |
-| Take the backward lean out of every pass place | Every place some 20 ft nearer the truth | Idea 78. A fixed length failed its rule once (see the first audit); there are six drives to try it on now |
+| Ask sources that are still ahead first | Twice the answers on the move, and they are the ones before the pass | Idea 77: failed its marks. At the moment of asking the plan cannot tell; about a tenth more answers at best |
+| Take the backward lean out of every pass place | Every place some 20 ft nearer the truth | Idea 78: not built. The lean was 11 to 32 ft on four drives, so one length helps three and hurts one, and it would move the middle case by a few feet |
 | Mark scripts frozen before a drive; a half-minute desk check of a new recording line | Fewer wasted drives | Taken as a habit |
-| How long a source has been switched on, which every beacon carries and the receiver can read | A vehicle's router restarts with the ignition, a mounted one runs for weeks: vehicle or fixed, at the first hearing | Idea 18 was dropped because a phone does not show it. The receiver can. Needs a change to the receiver's script, so one visit to the car with the laptop |
+| How long a source has been switched on, which every beacon carries | A vehicle's router restarts with the ignition, a mounted one runs for weeks: vehicle or fixed, at the first hearing | Idea 18 was dropped because a phone does not show it. The receiver's scan command does not show it either (checked 27 December 2026); it needs a capture program on the router, as the first audit's table says, which the owner has set aside |
 | What kinds of frame a router knows, from its beacon | The right frame at the first request | Small beside the step above; with it |
 | Shorter requests on the move | More requests a second | The test of 3 frames standing is on the phone; no reading yet |
 | Level per antenna of the receiver; a second receiver at the front on one clock | Direction in a fraction of a second | Hardware or a different driver; a second receiver was put aside by the owner before |

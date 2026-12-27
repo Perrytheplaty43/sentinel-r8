@@ -19,6 +19,11 @@ Written 23 December 2026 for the session that takes this work further. Read
     guess.
   - Found here: a hidden network that sends zeros for a name passed for a named one when the receiver heard
     it. Fixed; it had not happened on any drive.
+  - The two follow-ups the audit's numbers pointed to were then tried and closed (ideas 77 and 78): asking
+    sources that are still coming first failed its marks (at the moment of asking the plan cannot tell, and
+    at best it adds a tenth more answers), and taking the backward lean out is not built (the lean is not one
+    number). **So the standing cycle is at its end again**, this time with the audit's objections answered:
+    nothing left on the list can be settled from the recordings in hand and add much for an alert source.
   **These fixes are NOT on the owner's phone yet.** The phone still runs the build of the small hours of
   27 December. Installing needs the owner's yes.
   **Before any push, tell the owner:** the branch `ui-redesign`, which this one was cut from, has never been
