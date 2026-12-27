@@ -2623,6 +2623,26 @@ route cannot do: with one real turn-round, "every real one found" rests on a sin
 - **Fate:** Not built, and not put to the owner as a request. It transmits to a source that the phone itself has not yet heard, which is more than the one exception to "receive only", so it is the owner's decision; and its ceiling is modest.
 - **Bring back:** the owner's yes; then a road test on ordinary routers with marks written first (replies per request at 20 mph or more, readings per meeting, and the spread of the timed distance against the place a close pass gives).
 
+### 71. An alert source that is always in the same spot: known before it is passed, and marked as fixed
+
+- **What:** Ideas 65 and 67 draw a source ahead only if it was passed earlier on the same drive. If the place of a source that has never been heard anywhere else were kept from one drive to the next, a source of the alert class that stands in the same spot every day would be drawn ahead at its place the moment it is heard, and marked "always here": a fixed installation or a vehicle that does not leave, not a patrol car on the move.
+- **From:** The stored "false alert" places of radar detectors.
+- **Counted before anything was built (26 December 2026; every recording on the laptop, five days, two of them with the rear receiver; a count, no marks).** A meeting counts as "on a road used before" when an earlier day's track with the same kind of receiver came within about 150 ft of the place where the source was heard strongest.
+
+| | Heard by the rear receiver | Heard by the phone alone |
+|---|---|---|
+| Alert-class meetings | 292 | 141 |
+| Of them on a road used on an earlier day | 10 | 29 |
+| Of those, within 300 ft of an earlier day's meeting with the same box | 10 | 7 |
+| Of those, near an earlier meeting with a different box only | 0 | 5 |
+| Different alert-class boxes met; met on two days or more; of those always within 600 ft of one place | 97; 11; 10 | 95; 6; 5 |
+
+- **My guess, written before the count:** 30 of 100 at the same place with the same box. Wrong for the receiver (10 of 10) and near for the phone (24 of 100), which misses many sources on any one pass. Ten meetings are far too few to rest anything on: nearly all of these recordings are long journeys made once.
+- **What it would and would not give:** on roads driven before, a place ahead of time and the word "fixed" for the sources that come back; nothing on a road driven for the first time, and nothing for a patrol car on the move, which is the source that matters most.
+- **The limit it touches:** it stores places between drives, which this work has not done, and a vehicle that is always parked in one spot would be held as a place. If built: only sources never heard anywhere else, under a scrambled key and not the address, no times, and a source dropped for good the first time it is heard somewhere else. The owner's decision; not asked yet, because ten cases do not carry a request.
+- **Fate:** Not built. The phone stores nothing between drives.
+- **Mark for the next drive, written before it:** alert-class meetings by the rear receiver on stretches that an earlier day's recording with the receiver also used: at least 60 of 100 lie within 300 ft of an earlier day's meeting with the same box; needs 10 meetings; my guess 80. If the drive falls on the same day as the earlier ones, the same is counted against recordings that ended an hour or more before and is reported as that, not as the mark. Passing does not build anything: it is what would make the request to the owner worth making.
+
 ## An outside audit of the live-feed work (26 December 2026)
 
 After the first two drives on the live feed were graded, the owner had the whole of this work attacked by a

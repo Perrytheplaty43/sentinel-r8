@@ -45,6 +45,16 @@ Written 23 December 2026 for the session that takes this work further. Read
   the recordings before building anything: about one alert-class meeting in six stays within asking range for
   three seconds. It transmits more than the one exception allows, so it is the owner's decision; not built,
   not put to the owner as a request. Private script: `ask_window.py`.
+  **Also counted, not built:** do alert-class sources come back to the same spot on a later day (idea 71)? On
+  roads the receiver had been on an earlier day: 10 meetings, all 10 the same box at the same place. Too few
+  to rest on; the next drive has a mark for it. Keeping places between drives is the owner's decision and has
+  not been asked. Private script: `recur.py`.
+  **How the owner wants this run from now on (26 December 2026):** as a standing cycle: pick the piece that
+  adds most for alert sources, do everything possible from the recordings, ask for a drive only when they
+  cannot settle a question and bundle the open questions into it, grade as written and go straight on. Stop
+  and ask only before an install, before anything that transmits more than the app does today, stores places
+  between drives or changes existing alerts, and before pushing. Stop when nothing left can meaningfully
+  improve where alert sources are placed, and then report what the map can and cannot tell and why.
 - **Before that: "ahead or behind" from a receiver at each end of the car (idea 64, 26 December 2026).** The owner
   said where the router sat: at the very back under the rear window on the afternoon drive, on a back seat of
   another car on the night drives. Tested on the afternoon drive by a rule committed first: for a source 100 to
