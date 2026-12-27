@@ -2360,7 +2360,7 @@ keeping one per direction of travel is what the numbers point to.
 
 ### 67. A source that was not passed closely: can its place be kept, and how wide is its honest range?
 
-**Status: marks written on 26 December 2026 before anything was computed.**
+**Status: measured on 26 December 2026 against marks written first. All three marks passed for both classes. Being built into the experimental map; marks for that are below.**
 
 - **Why:** On the T-shaped drive the phone raised five alerts and none was drawn from memory, because the
   rule for what is remembered asks for a close pass (strongest level -70 or better, heard for 200 ft on
@@ -2404,6 +2404,109 @@ keeping one per direction of travel is what the numbers point to.
 Written down, not marked: the two weakest classes; passes not heard on both sides; how many more boxes
 each class would add to what is remembered; and how many of the 152 alert-class stretches of the census
 each class would take in.
+
+**Measured (26 December 2026, the same evening).** 2,707, 2,767 and 2,782 passes on the three recordings;
+738, 770 and 880 of them counted. One real turn-round on each drive of the first road, two on the T. 517
+pairs on the first road, 315 on the T. Where the method left room it was read like this: a pair lies within
+one recording, because the engine keeps places only for one drive; "apart" is the straight line.
+
+| Strongest level of the first pass | First road: pairs | middle | 8 in 10 within | The T: pairs | middle | 8 in 10 within | T pairs inside the first road's distance | Over 500 ft apart, all three drives |
+|---|---|---|---|---|---|---|---|---|
+| -70 or better (the present rule) | 218 | 47 ft | 101 ft | 142 | 51 ft | 104 ft | 79 of 100 | 3 of 360 |
+| -70 to -75 | 102 | 46 ft | 115 ft | 58 | 53 ft | 144 ft | 74 of 100 | 1 of 160 |
+| -75 to -80 | 90 | 67 ft | 112 ft | 61 | 71 ft | 148 ft | 70 of 100 | 0 of 151 |
+| -80 to -85 | 69 | 86 ft | 201 ft | 35 | 107 ft | 158 ft | 89 of 100 | 1 of 104 |
+| under -85 | 38 | 104 ft | 222 ft | 19 | 76 ft | 141 ft | 89 of 100 | 1 of 57 |
+
+| Question | -70 to -75 | -75 to -80 | Against my guess |
+|---|---|---|---|
+| Tight enough (200 ft)? | **Passed:** 115 ft | **Passed:** 112 ft | I said 130 and 180; the weaker class is no wider than the stronger |
+| Honest on another drive (70 of 100)? | **Passed:** 74 of 100, 58 pairs | **Passed, exactly at the mark:** 70 of 100, 61 pairs | I said 75 and 70 |
+| Still there (5 in 100)? | **Passed:** 0.6 in 100 | **Passed:** 0 in 100 | I said 3 and 6; standing sources do not wander off between passes |
+
+A check on the measure itself: for the class the engine already remembers it gives 101 ft and 104 ft, and
+the range of 105 ft in the engine was set from another measure (the engine's rows against the return pass).
+The two agree.
+
+Over all three drives the two classes together have 8 pairs in 10 within 127 ft; 131 ft (40 m) holds 80 of
+100, where 105 ft holds 72. So a place remembered from such a pass gets a range of 131 ft either way.
+
+Written down, not marked:
+- **What it adds for sources in general: about double.** Boxes whose best counted pass is -70 or better:
+  161, 188 and 233 on the three drives. With the two classes added: 341, 370 and 431.
+- **What it adds for the sources the app alerts on: little.** Of 153 passes of alert-class sources on the
+  five recordings of the census, 15 are remembered by the present rule and 5 more would be by the new one.
+  The rest are left out for other reasons: 57 were not heard for 200 ft on both sides of their place, 41
+  had fewer than five readings, 35 were weaker than -80. So the strength limit is not what keeps an alert
+  source off the map; how briefly it is heard is.
+- **-80 to -85:** 8 in 10 within 201 ft on the first road (I said 260) and 158 ft on the T; 176 ft over all
+  three. No mark was written for it, so it is not taken up. It is the next class to mark before a drive.
+- **Passes not heard on both sides (a lead, not a result).** 1,960 pairs in which at least one pass was not
+  heard for 200 ft on both sides, leaving out hearings cut in two by a turn-round: the two places lie as
+  near each other as in the counted pairs (middle 43 to 58 ft by class; 8 in 10 within 94 to 138 ft). Where
+  it is the first pass that was not heard on both sides: 8 in 10 within 89 to 136 ft. So the condition may
+  not be needed for a place to repeat, and it is the one that leaves out most alert-class passes. It needs
+  a mark of its own, and a look at whether such a place is where the source is or only where it can be
+  heard from.
+
+**What is built from it, and the marks for the build (written before the build is replayed).** The engine
+remembers a pass whose strongest level is -80 or better. A place kept from a pass of -70 or better keeps its
+range of 105 ft; one kept only from weaker passes gets 131 ft. Where a source has passes of both kinds that
+agree, the stronger ones give the place. The three recordings are replayed through the engine before and
+after. The truth for a box at a moment is the place of the next counted pass of -80 or better that the car
+makes of it; only moments on straight road count (the straight line to that place is at least 0.95 of the
+road to it).
+
+| Question | Pass mark | My guess |
+|---|---|---|
+| Does the engine hold the range it states for the newly remembered boxes? Per box, the middle of drawn-minus-true over its moments from memory with the source more than 50 ft ahead (three or more moments) | Inside 131 ft for at least 70 of 100 boxes, on the two drives of the first road together and on the T, each needing 30 boxes | 78 and 72 |
+| Are the boxes it already remembered left alone? Their share inside 105 ft | Within 2 in 100 of what it was | Unchanged |
+
+This is a check that the engine does what the measurement says, on the drives the range was set on. It is
+not a test of the range; the next drive is.
+
+### 68. Where a place lies ahead of the car and the metres driven say it is behind, the place decides
+
+**Status: marks written on 26 December 2026 before it was built.**
+
+- **Why:** The turn-round mark failed on the T by a wait of ten seconds: until the turn-round rule can see
+  that the car has turned, a source passed before the turn is drawn further and further behind, by metres
+  driven, while the car is driving back towards it. And a car can come back to a place with no turn-round
+  at all, round a block.
+- **What:** A place is a point on the ground. When metres driven put a source more than 100 ft behind
+  while that point lies within 60 degrees of the car's nose and more than 100 ft off, the source is drawn
+  by where the point is, as it already is after a turn-round has been found. The phone's reported course,
+  when it has one, must agree that the point is ahead.
+- **Method.** The same three recordings, replayed before and after, with the same truth as in idea 67.
+  Rows of every state count, for a source still ahead on straight road. There are four real turn-rounds.
+  The rule was thought of from one of them (the west end of the T); the other three are new to it.
+
+| Question | Pass mark | My guess |
+|---|---|---|
+| In the 30 seconds after each real turn-round: rows more than 1,000 ft from the truth | None after the change, at all four | The present engine has such rows at three of the four; none after |
+| Is anything else made worse? Rows outside those 30 seconds | The share within 105 ft of the truth falls by no more than 1 in 100, and the number over 1,000 ft out does not rise | No change outside them |
+
+### 69. The turn-round rule takes the car's direction from the phone's reported course
+
+**Status: marks written on 26 December 2026 before anything was computed.**
+
+- **Why:** On the T the rule found a turn-round where there was none: at a slow, sharp bend the phone's
+  position stood still for a moment while the metres driven went on, and the direction worked out from
+  positions swung by 60 to 80 degrees. The course the phone reports stayed right there. Five sources lost
+  their memory to that cut.
+- **What:** Each position fix keeps the course the phone reported with it, when the phone gives one and the
+  car is doing 4.5 mph or more; below that, the last such course. The rule compares those courses. Where
+  the phone has never given a course it works from positions as before.
+- **Method.** A copy of the rule in both forms, run over every recording with a track of 200 fixes or more
+  (22 recordings). A turn-round that a form finds is real when the car, 260 ft of driving after it, is
+  within 130 ft of where it was 260 ft before it; otherwise it is false. Two forms have found the same one
+  when their turning points lie within 330 ft of driving of each other.
+
+| Question | Pass mark | My guess |
+|---|---|---|
+| Does it still find the real ones? Of the real turn-rounds the present form finds | At least 95 of 100 | All but one of about 40 |
+| Fewer false ones? | At most half as many as the present form. Needs six in the present form, or it is not graded | 10 now, 2 after |
+| No longer a wait? Road driven between the turning point and the moment the rule sees it, middle case | Not longer than now | 60 ft against 75 ft now |
 
 ## An outside audit of the live-feed work (26 December 2026)
 
