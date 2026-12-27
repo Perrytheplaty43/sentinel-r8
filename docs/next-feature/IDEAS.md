@@ -1970,6 +1970,15 @@ ft along the road, one in ten beyond 56 ft, leaning 9 ft further along the direc
 strongest stretches only (within 3 to 20 dB of the top) changes none of it. The half-way point is made from the
 same two passes, so an error that both passes share does not show in this figure.
 
+**A second drive of the same route the same evening, the receiver in the same place (written down, not
+marked; first drive of the corrected check).** By the same script: phone minus rear receiver came to 1.0 dB
+higher for sources ahead than behind (109 and 79 hearings), against 4.3 dB two hours before. It was 5.0 dB on
+the long straight street and 3.5 dB the *other* way in the streets near the start. The app's own check read
+"alike" first, changed its mind many times and ended on "works" at 3.1 dB (106 and 100 judged). Single hearings
+were right for 53 of 100, which is a coin. One row carried a hint, "behind", for a source that was then beside
+the car. So the difference is real on open straight road and not elsewhere; as a hint for one source it is not
+to be relied on, and the check that guards it is not steady either.
+
 ### 65. A source met before is drawn ahead from memory
 
 **Status: measured on the out-and-back drive of 26 December 2026 (two marks passed, the place mark failed narrowly), then built into the experimental map the same day and installed on the owner's phone. Replayed on that drive; not yet driven. Marks for its first drive are written below.**
@@ -2091,6 +2100,60 @@ pass gives, as before.
 
 The marks count only if at least 30 remembered boxes have a close return pass. With fewer, the drive is written
 down and not graded.
+
+**The first drive with the build, graded (26 December 2026). All three marks failed.** The owner drove the same
+out-and-back route again the same evening, the rear receiver where it had been. One recording, the app running
+throughout. 137 boxes were remembered from the way out by the rule; 78 had a close return pass, which gives the
+truth (30 were needed). 58 of those had their first row on straight road. At that row the source was 395 ft
+ahead in the middle case.
+
+| Question | Mark | Result |
+|---|---|---|
+| The right place at first sight? | Within 60 ft for 60 of 100 | **Failed: 52 of 100.** 58 ft off in the middle case, one in ten beyond 226 ft. Without the memory, same boxes and moments: 0 of 100, 342 ft off |
+| Is the range honest? | Holds the true place for 70 of 100 | **Failed: 55 of 100.** The range is 72 ft either way; the error ran from 223 ft short to 139 ft beyond for 8 of 10 |
+| Given up wrongly, or kept wrongly? | No more than 5 of 100 each | **Failed on the first half: 6 of 100.** Of 137 boxes, 1 lost its memory before the car reached it and 7 were never drawn from memory. None was drawn from memory over 300 ft wrong at its first row |
+
+So the memory still puts a source far nearer its place than the map without it (58 ft against 342 ft, about
+400 ft before the car reaches it), but it is not as good as the replay of the first drive made it look, and the
+range it shows claims more than it knows. The marks stand as failed. My guesses (65, 72, 1 and 2) were all too
+kind.
+
+**The phone did what the replay does.** One alert source was passed on the way out and met again on the way
+back. The phone itself recorded 33 rows for it as drawn from memory; the replay drew the same 33 from memory,
+the two distances the same in the middle case and 62 ft apart at most. Its first such row read "311 ft ahead,
+seen here 6 min ago" when the return pass puts it 186 ft ahead: 126 ft off, one of the poorer cases. That row
+came only four seconds before the pass, because a row appears when the alert is raised, not when the source is
+first heard.
+
+**Looked at after the marks were graded, so none of this changes them.**
+
+- *The turn-round.* All seven boxes never drawn from memory, and the two worst errors of all (over 2,000 ft),
+  lie within 1,100 ft before the point where the car turned round. Their pass of the way out had not ended when
+  the car came back, so nothing was remembered yet; and the engine counts a pass along one line of metres
+  driven, so after the turn it drew them behind the car when they were ahead. That is a fault of the engine at
+  a turn-round, older than the memory, and the memory does not reach it.
+- *The long street against the streets near the start.* On the long straight street, boxes drawn from memory at
+  their first row: 45; within 60 ft for 67 of 100; 40 ft off in the middle case; the range holds for 71 of 100.
+  That is what the first drive showed there (68 of 100, 37 ft). In the streets near the start the place is
+  poor: by the straight distance the screen shows, within 60 ft for 41 of 100 and 85 ft off in the middle case
+  (27 boxes). The two passes' own places lie 90 ft apart there against 31 ft on the long street, so it is the
+  places that are worse where the car is slow and turning, not the memory's use of them.
+- *How strongly the remembered pass was heard.* On the long street: remembered at -65 or stronger, within 60 ft
+  for 79 of 100 (28 boxes, about 33 ft off in the middle case); remembered at -66 to -70, 47 of 100 (17 boxes,
+  60 ft). The rule of -70 lets in passes whose place is twice as loose.
+- *The measure.* Half of the rows drawn from memory at first sight were shown to one side, with their straight
+  distance. Graded by that number against the true straight distance, all 74 boxes drawn from memory at their
+  first row: within 60 ft for 62 of 100, 45 ft off in the middle case. This reading was made after the result
+  was known and is not the mark.
+- *The truth carries its own error.* It is one pass's place, as the remembered place is. Two such places 58 ft
+  apart in the middle case mean each is wrong by about 40 ft, which is what the audit found for one pass.
+
+**What follows from it, not yet done.** (1) A turn-round should end every pass in progress, so that what was
+just passed is remembered and nothing is drawn behind the car that lies ahead of it. (2) The range of a
+remembered place should be what two drives show, and wider for a pass heard weakly, or such passes should not
+be remembered at all. (3) Both drives passed the same sources, four passes of each in all: whether a place
+averaged over several passes is better than one pass's place can now be measured without another drive, and
+that is the measure of what keeping places from one day to the next would add.
 
 ## An outside audit of the live-feed work (26 December 2026)
 

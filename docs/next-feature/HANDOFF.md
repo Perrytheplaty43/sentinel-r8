@@ -44,8 +44,17 @@ Written 23 December 2026 for the session that takes this work further. Read
   build with the fix is on the phone since that evening, with the owner's yes: installed over the old one,
   first-install date and settings file unchanged, every recording kept, opened once without a fault. Not yet
   driven.
-- **Idea 65 is built into the experimental map, replayed, and ON THE PHONE since the evening of 26 December
-  2026; not yet driven. A source met before is drawn where it was.** The marks for its first drive are written
+- **Idea 65 driven once and graded: all three marks failed, narrowly on two (26 December 2026).** Same route
+  again. Place at first sight within 60 ft for 52 of 100 (mark 60; without the memory 0 of 100, 342 ft off);
+  range holds for 55 of 100 (mark 70); 6 of 100 never or no longer from memory (mark 5). The phone's own rows
+  agree with the replay. Causes found afterwards, in IDEAS.md under idea 65: a turn-round leaves passes open,
+  so nothing is remembered near it and sources ahead are drawn behind (an older fault of the one-line count of
+  metres); the place is poor in slow streets with corners; passes heard at -66 to -70 give a place twice as
+  loose; the range of 72 ft is too tight. On the long street alone it matched the first drive (67 of 100,
+  40 ft). Next, not done: end passes at a turn-round; an honest range; measure what averaging the four passes
+  of the two drives gives. The same drive also showed the ahead-or-behind hint (idea 64) at 1.0 dB overall,
+  5 dB on the straight street only: not to be relied on.
+- **Idea 65 as built, before that drive (still ON THE PHONE): not yet driven. A source met before is drawn where it was.** The marks for its first drive are written
   in IDEAS.md under idea 65 ("Marks for the first drive it was not made from"); do not move them. `SourcePlacer` remembers a pass that was close and, when the source
   is heard again, gives the remembered place until that pass is over (`Pin.remembered`, `Pin.acrossM`); never for
   a source that moved or rode along, nor from further off than it was heard before, nor against a strong
