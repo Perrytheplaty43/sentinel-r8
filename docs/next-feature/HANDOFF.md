@@ -24,9 +24,9 @@ Written 23 December 2026 for the session that takes this work further. Read
     at best it adds a tenth more answers), and taking the backward lean out is not built (the lean is not one
     number). **So the standing cycle is at its end again**, this time with the audit's objections answered:
     nothing left on the list can be settled from the recordings in hand and add much for an alert source.
-  **These fixes are NOT on the owner's phone yet.** The phone still runs the build of the small hours of
-  27 December. Installing needs the owner's yes. The fixed build is built and waiting in the phone-build
-  folder, whose five changed files equal this branch's.
+  **These fixes are on the owner's phone since 27 December 2026, midday:** installed over the old build at
+  the owner's word, the settings file unchanged byte for byte, the first-install date kept. Not opened
+  since, so its first start is unchecked. The phone-build folder's five changed files equal this branch's.
   **Pushed on 27 December 2026 at the owner's word,** as a new branch on the server; the main branch was not
   touched. With it went the 15 commits of `ui-redesign` from before this branch was cut. The later commits
   of `ui-redesign` are not on the server. Any further push needs the owner's yes again.
