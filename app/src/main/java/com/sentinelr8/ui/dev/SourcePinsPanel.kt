@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sentinelr8.engine.diagnostics.DevPins
 import com.sentinelr8.engine.diagnostics.ListenerLink
+import com.sentinelr8.engine.diagnostics.ListenerRanger
 import com.sentinelr8.engine.location.EndsGuess
 import com.sentinelr8.engine.location.SourcePinBoard
 import kotlinx.coroutines.delay
@@ -48,9 +49,11 @@ import kotlin.math.abs
 
 private val Ink = Color(0xFFEFEFEF)
 private val Dim = Color(0xFF9C9C9C)
+
+/** The lines of a plate under its heading: what is known of where the source is. */
+private val Fact = Color(0xFFC9C9C9)
 private val Panel = Color(0xFF14171C)
 private val Road = Color(0xFF2A2F37)
-private val Other = Color(0xFF338CED)
 private val AlertColor = Color(0xFFE76624)
 private val TestColor = Color(0xFF00A888)
 
@@ -66,33 +69,31 @@ private const val AHEAD_M = 243.84f
 private const val SPAN_M = BEHIND_M + AHEAD_M
 
 /** On the upright screen the road runs this far across the map from its left edge, and the small things float over this share of its right. */
-private const val ROAD_AT = 0.32f
-private const val FLOAT_SHARE = 0.42f
+private const val ROAD_AT = 0.27f
+private const val FLOAT_SHARE = 0.47f
 
 /*
- * The developer's road map, shown only in the build with the drive recorder: where the placing
- * engine puts each heard source around the car, to scale. It covers the road from 300 ft behind
- * the car to 800 ft ahead; most of it lies ahead since the engine began to draw a source it has
- * passed before at its remembered place, well before the car reaches it again.
- *
- * Colour says what a source is: orange one the app is alerting on, green the marked test
- * transmitter, blue everything else. Shape says how its place is known: a filled dot is being
- * heard now, a diamond is drawn from memory, a small faint dot has been passed. The bar through a
- * symbol is the range the place lies in.
+ * The driving screen of the build with the drive recorder: a road map, to scale, of the sources the
+ * app is alerting on, and of nothing else. It covers the road from 300 ft behind the car to 800 ft
+ * ahead. Everything it draws is orange; the shape says how a place is known: a filled dot is being
+ * heard now, a dot inside a white ring is a place measured from timed distances, a diamond is
+ * drawn from memory, a faint ring has been passed. The bar through a symbol is the range the place
+ * lies in. A thin circle round the car is a timed distance: the source lies somewhere on it.
  *
  * How far along the road a source lies is the engine's measured figure. Where it lies across the
- * road is a guess and is drawn as one: a symbol off the road is a guessed side and distance; two
- * rings mirrored across the road mean the source is about that far off on one side or the other,
- * the brighter ring on the side the guess leans to. A place drawn from memory is the exception:
- * it has a true position across the car's path.
+ * road is a guess and is drawn as one, unless it is timed or from memory: a symbol off the road is
+ * a guessed side and distance; two signs mirrored across the road mean the source is about that
+ * far off on one side or the other.
  *
- * On the upright screen the map is the screen ([SourcePinsStage]): a thin strip of status above
- * it (the receiver's cable, what the memory holds, turn-rounds found), and the map itself at full
- * width and all the height there is. The road runs left of the middle, and the small things
- * float over the map's right: what the screen hands in (speed, the scan pills), then a plate for
- * each alert with the distance first. Nothing floats over the road. On the sideways screen,
- * where height is short, the map is a band with the car driving to the right ([SourcePinsMap])
- * and the words for each alert are rows ([SourcePinsRows]).
+ * On the upright screen the map is the screen ([SourcePinsStage]): two short lines of status above
+ * it (the receiver's cable, the timed replies), and the map itself at full width and all the
+ * height there is. The road runs left of the middle, and over the map's right float what the
+ * screen hands in (speed, the scan pills) and a plate for each alert. A plate says, always in the
+ * same order: how far and which way, what it is, how its place is known, the range, the side and
+ * the distance off the road, the timed distance and how fast it shrinks, and ahead or behind by the
+ * two receivers. Nothing floats over the road. On the sideways screen, where height is short, the
+ * map is a band with the car driving to the right ([SourcePinsMap]) and the words for each alert
+ * are rows ([SourcePinsRows]).
  */
 
 /**
@@ -113,8 +114,8 @@ fun SourcePinsStage(modifier: Modifier = Modifier, corner: @Composable () -> Uni
             verticalAlignment = Alignment.CenterVertically
         ) {
             StatusLines(snap, Modifier.weight(1f))
-            // The button for the transmitter test only works at a standstill, and only then is it on the screen.
-            if (snap.canMark || snap.marking) MarkButton(snap)
+            // The one switch of this screen is only offered while the car stands still.
+            if (snap.standing) AskAllButton()
         }
         BoxWithConstraints(
             modifier = Modifier
@@ -137,7 +138,8 @@ fun SourcePinsStage(modifier: Modifier = Modifier, corner: @Composable () -> Uni
                 Plates(snap)
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "dot = heard now\ndiamond = from memory\nfaint = passed · bar = range\nleft or right is a guess",
+                    // Short lines: the column is narrow, and a line that wraps pushes the last one off the plate.
+                    "dot = heard · faint = passed\nringed dot = timed place\ndiamond = from memory\nbar = range · circle = timed",
                     color = Dim, fontSize = 9.sp, lineHeight = 12.sp, maxLines = 4, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Float).padding(horizontal = 6.dp, vertical = 4.dp)
                 )
@@ -165,13 +167,14 @@ fun SourcePinsMap(modifier: Modifier = Modifier, upright: Boolean = true, status
         if (status) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusLines(snap, Modifier.weight(1f))
+                if (snap.standing) AskAllButton()
                 MarkButton(snap)
             }
         }
         RoadMap(snap, upright = upright, modifier = Modifier.fillMaxWidth().weight(1f))
         Text(
-            if (upright) "dot = heard now · diamond = memory\nfaint = passed · bar = range · side ?"
-            else "dot = heard now · diamond = from memory · faint = passed · bar = range · which side is a guess",
+            if (upright) "dot = heard now · ringed = timed place\ndiamond = memory · circle = timed distance"
+            else "dot = heard now · ringed dot = timed place · diamond = from memory · faint = passed · bar = range · thin circle = timed distance",
             color = Dim, fontSize = 9.sp, lineHeight = 12.sp, maxLines = if (upright) 2 else 1, overflow = TextOverflow.Ellipsis
         )
     }
@@ -194,64 +197,109 @@ private fun StatusLines(snap: SourcePinBoard.Snapshot, modifier: Modifier) {
             Text(router, color = if (router.startsWith("ROUTER: live")) Ink else AlertColor, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (snap.sample) Text("   SAMPLE DATA", color = AlertColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        // What the memory holds, and what is on the map.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "MEMORY ${snap.memoryPlaces} kept · ${snap.fromMemory} drawn now",
-                color = if (snap.fromMemory > 0) Kept else Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
-            )
-            Text(
-                "   ${snap.placedNearby} on map" + (if (snap.withYou > 0) " · ${snap.withYou} with you" else "") + " · turns ${snap.turnRounds}",
-                color = Dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-            )
-        }
+        // The timed replies: how many were asked for and how many came back, and whether the test that asks every router is on.
+        val timed by ListenerRanger.status.collectAsStateWithLifecycle()
+        Text(timed, color = if (timed.contains("TEST")) AlertColor else Dim, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // Every place on the map hangs on the car's own position: say so when that is rough or missing.
         if (snap.fixNote.isNotEmpty()) Text(snap.fixNote, color = AlertColor, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         // A turn-round the engine has just found: shown for 20 s, so that one found at an ordinary corner is seen as it happens.
         if (snap.turnAgoS in 0..20) Text("TURNED ROUND ${snap.turnAgoS} s ago", color = Kept, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        // Whether the receivers at the two ends of the car tell ahead from behind in this car, as measured on this drive.
+        // "Ahead?" and "behind?" on the plates come from comparing the two receivers. Said only when, in this car on this drive, they cannot tell.
         snap.endsCheck?.let { c ->
-            Text(
-                SourcePinBoard.endsCheckWords(c),
-                color = if (c.standing == EndsGuess.Standing.ALIKE) AlertColor else if (c.standing == EndsGuess.Standing.WORKS) Ink else Dim,
-                fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+            if (c.standing == EndsGuess.Standing.ALIKE) Text(SourcePinBoard.endsCheckWords(c), color = AlertColor, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 /**
- * One plate for each alert on the map: the distance first and large, then what it is, then how
- * its place is known (heard now, from memory, passed), the range the place lies in and its side.
- * Nothing when no alert is showing.
+ * The test switch: with it on, ordinary routers are asked for timed replies too, since sources the app alerts on
+ * are too rare to measure the asking on. Off whenever the app starts; offered, and taken, only at a standstill.
+ */
+@Composable
+private fun AskAllButton() {
+    val on by ListenerRanger.askAll.collectAsStateWithLifecycle()
+    Text(
+        text = if (on) "TEST: ASK ALL ON" else "TEST: ASK ALL OFF",
+        color = if (on) Color.Black else Dim,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (on) AlertColor else Road)
+            .clickable { ListenerRanger.setAskAll(!on) }
+            .padding(horizontal = 8.dp, vertical = 7.dp)
+    )
+}
+
+/**
+ * One plate for each alert: the distance first and large, then what it is, then how its place is
+ * known, and under that, always in the same order, the range the place lies in, its side and
+ * distance off the road, the timed distance, and ahead or behind by the two receivers. An alert
+ * without a place still gets a plate, with whatever is known of it. Nothing when no alert is showing.
  */
 @Composable
 private fun Plates(snap: SourcePinBoard.Snapshot) {
     val rows = snap.rows.take(3)
-    val bare = snap.unplaced.take(3 - rows.size)
+    val bare = snap.bare.take(3 - rows.size)
     rows.forEachIndexed { i, r -> Plate(r, full = i < 2) }
-    for (label in bare) Plate("NO PLACE YET", label, "too few readings to put it on the road", Dim, emptyList(), full = false)
-    val more = snap.rows.size + snap.unplaced.size - rows.size - bare.size
+    bare.forEachIndexed { i, r -> BarePlate(r, full = rows.size + i < 2) }
+    // A snapshot made without rows for its placeless alerts has their names only.
+    val named = if (snap.bare.isEmpty()) snap.unplaced.take(3 - rows.size) else emptyList()
+    for (label in named) Plate("NO PLACE YET", label, "too few readings to put it on the road", Dim, emptyList(), full = false)
+    val more = snap.rows.size + snap.unplaced.size - rows.size - bare.size - named.size
     if (more > 0) Text("+$more more", color = Dim, fontSize = 10.sp, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Float).padding(horizontal = 6.dp, vertical = 2.dp))
 }
 
 @Composable
 private fun Plate(r: SourcePinBoard.Row, full: Boolean) {
     val title = if (r.tag.isNotEmpty()) "${r.label}  ${r.tag}" else r.label
-    val ends = SourcePinBoard.endsWords(r)
+    val ends = SourcePinBoard.endsWords(r).takeIf { it.isNotEmpty() }
+    val timed = SourcePinBoard.timedWords(r).takeIf { it.isNotEmpty() }
     if (r.withYouM > 0) {
         // A source that rides along has no place on the road; ahead or behind is all there is to say of it.
-        Plate("WITH YOU?", title, "moves along with you", Ink, listOfNotNull(ends.ifEmpty { "ahead or behind" }), full)
+        Plate("WITH YOU?", title, "moves along with you", Ink, listOfNotNull(timed, ends ?: "ahead or behind ?"), full)
         return
     }
-    val state = if (r.remembered) "FROM MEMORY · ${r.note}" else if (r.passed) "PASSED" else "HEARD NOW · coming up"
-    val more = if (!full) emptyList() else listOfNotNull(
+    // What the timed distances say the source does goes before how its place is known: a source that moves has no place to speak of.
+    val moving = r.timedKind == "ONCOMING" || r.timedKind == "WITH_YOU" || r.timedKind == "MOVING"
+    val state = when {
+        moving -> SourcePinBoard.timedKindWords(r)
+        r.timedPlace -> "TIMED PLACE · it stands still"
+        r.remembered -> "FROM MEMORY · ${r.note}"
+        r.passed -> "PASSED"
+        else -> "HEARD NOW · coming up"
+    }
+    val stateColor = if (moving) AlertColor else if (r.remembered && !r.timedPlace) Kept else if (r.passed) Dim else Ink
+    val more = if (!full) listOfNotNull(timed) else listOfNotNull(
         "range ${rangeShort(r.lowM, r.highM)}",
         sideWords(r),
-        ends.takeIf { it.isNotEmpty() },
+        timed,
+        ends,
         r.note.takeIf { !r.remembered && it.isNotEmpty() }
     )
-    Plate(SourcePinBoard.whereWords(r), title, state, if (r.remembered) Kept else if (r.passed) Dim else Ink, more, full)
+    Plate(SourcePinBoard.whereWords(r), title, state, stateColor, more, full)
+}
+
+/** The plate of an alert that has no place on the road: its timed distance if there is one, and ahead or behind if that is known. */
+@Composable
+private fun BarePlate(r: SourcePinBoard.Row, full: Boolean) {
+    val kind = SourcePinBoard.timedKindWords(r)
+    Plate(
+        bareBig(r), r.label,
+        kind.ifEmpty { "no place on the road yet" }, if (kind.isEmpty()) Dim else AlertColor,
+        listOfNotNull(SourcePinBoard.timedWords(r).takeIf { it.isNotEmpty() }, SourcePinBoard.endsWords(r).takeIf { it.isNotEmpty() }),
+        full
+    )
+}
+
+/** The heading of an alert without a place: the timed distance, else ahead or behind, else that there is nothing yet. */
+private fun bareBig(r: SourcePinBoard.Row): String = when {
+    r.timedM > 0 -> "${SourcePinBoard.feet(r.timedM)} ft AWAY" + (if (r.ends > 0) " · AHEAD?" else if (r.ends < 0) " · BEHIND?" else "")
+    r.ends > 0 -> "AHEAD?"
+    r.ends < 0 -> "BEHIND?"
+    else -> "NO PLACE YET"
 }
 
 @Composable
@@ -264,10 +312,10 @@ private fun Plate(big: String, title: String, state: String, stateColor: Color, 
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
-        Text(big, color = AlertColor, fontSize = if (full) 21.sp else 16.sp, lineHeight = if (full) 23.sp else 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(title, color = Ink, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = if (full) 2 else 1, overflow = TextOverflow.Ellipsis)
-        Text(state, color = stateColor, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        for (l in more) Text(l, color = Dim, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(big, color = AlertColor, fontSize = if (full) 24.sp else 18.sp, lineHeight = if (full) 26.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, color = Ink, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = if (full) 2 else 1, overflow = TextOverflow.Ellipsis)
+        Text(state, color = stateColor, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        for (l in more) Text(l, color = Fact, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -280,6 +328,12 @@ private fun rangeShort(lowM: Int, highM: Int): String = when {
 
 /** Which side of the road and how far off it, as far as the map knows either. */
 private fun sideWords(r: SourcePinBoard.Row): String {
+    // A place from timed distances has a measured distance off the road; its side only where the car's path bent.
+    if (r.timedPlace) return when {
+        r.offM == 0 -> "on or near the road (timed)"
+        r.sideSure && r.side != 0 -> "${if (r.side < 0) "LEFT" else "RIGHT"} · ${SourcePinBoard.feet(r.offM)} ft off the road (timed)"
+        else -> "${SourcePinBoard.feet(r.offM)} ft off the road (timed) · side ?"
+    }
     // A place drawn from memory has a true position across the car's path: there is no guess to word.
     if (r.remembered) return if (r.side != 0) "${if (r.side < 0) "left" else "right"} of straight ahead" else "on the road you drove"
     val side = when {
@@ -339,20 +393,26 @@ private fun PinRows(snap: SourcePinBoard.Snapshot, alerts: Boolean) {
     for (r in if (alerts) snap.rows else emptyList()) {
         val tag = if (r.tag.isEmpty()) "" else "${r.tag}  "
         val ends = SourcePinBoard.endsWords(r).let { if (it.isEmpty()) "" else "$it  " }
+        val timed = listOf(SourcePinBoard.timedKindWords(r), SourcePinBoard.timedWords(r)).filter { it.isNotEmpty() }.joinToString(" · ").let { if (it.isEmpty()) "" else "$it  " }
         if (r.withYouM > 0) {
             PinRow(
                 "WITH YOU?", AlertColor, r.label,
-                "$ends${tag}level steady over ${SourcePinBoard.feet(r.withYouM)} ft of driving: it moves along with you${if (ends.isEmpty()) ", ahead or behind" else ""}. No place on the road."
+                "$timed$ends${tag}level steady over ${SourcePinBoard.feet(r.withYouM)} ft of driving: it moves along with you${if (ends.isEmpty()) ", ahead or behind" else ""}. No place on the road."
             )
         } else {
             PinRow(
                 SourcePinBoard.whereWords(r), AlertColor, r.label,
-                "$ends$tag${if (r.passed) "PASSED" else if (r.remembered) "FROM MEMORY" else "HEARD NOW"}  ${sideWords(r)}  range ${SourcePinBoard.range(r.lowM, r.highM)}  ${r.note}"
+                "$timed$ends$tag${if (r.timedPlace) "" else if (r.passed) "PASSED  " else if (r.remembered) "FROM MEMORY  " else "HEARD NOW  "}${sideWords(r)}  range ${SourcePinBoard.range(r.lowM, r.highM)}  ${r.note}"
             )
         }
     }
-    for (label in if (alerts) snap.unplaced else emptyList()) {
-        PinRow("NO PLACE YET", AlertColor, label, "heard, but too few readings to put it on the road")
+    if (alerts && snap.bare.isNotEmpty()) {
+        for (r in snap.bare) {
+            val known = listOf(SourcePinBoard.timedKindWords(r), SourcePinBoard.timedWords(r), SourcePinBoard.endsWords(r)).filter { it.isNotEmpty() }.joinToString("  ")
+            PinRow(bareBig(r), AlertColor, r.label, known.ifEmpty { "heard, but too few readings to put it on the road" })
+        }
+    } else if (alerts) {
+        for (label in snap.unplaced) PinRow("NO PLACE YET", AlertColor, label, "heard, but too few readings to put it on the road")
     }
     snap.test?.let { t ->
         val side = t.rightM?.let { if (abs(it) < 3) "on the road line" else if (it > 0) "${SourcePinBoard.feet(it)} ft to the right" else "${SourcePinBoard.feet(it)} ft to the left" } ?: "${SourcePinBoard.feet(t.distanceM)} ft away"
@@ -476,38 +536,6 @@ private fun DrawScope.roadMap(snap: SourcePinBoard.Snapshot, upright: Boolean, r
             drawLine(Road.copy(alpha = 0.55f), pt(-BEHIND_M, s * off), pt(AHEAD_M, s * off), 1.dp.toPx())
         }
     }
-    for (d in snap.dots) {
-        val c = Other.copy(alpha = if (d.passed) 0.4f else if (d.bluetooth) 0.55f else 0.9f)
-        /** One source of the ordinary kind at a point: faint and small once passed, a diamond from memory, else a dot. */
-        fun sign(at: Offset) {
-            when {
-                d.passed -> drawCircle(c, 2.dp.toPx(), at)
-                d.remembered -> diamond(at, 4.5.dp.toPx(), c, 1.5.dp.toPx())
-                else -> drawCircle(c, 3.dp.toPx(), at)
-            }
-        }
-        when {
-            // A side the guess commits to, or the true side of a remembered place: one sign there.
-            d.side != 0 && d.sideSure -> {
-                val r = d.side * d.offM
-                if (!d.passed) drawLine(c.copy(alpha = if (d.remembered) 0.35f else 0.2f), pt(d.lowM, r), pt(d.highM, r), 1.5.dp.toPx(), StrokeCap.Round)
-                sign(pt(d.alongM, r))
-            }
-            // Either side: the same place mirrored across the road as two rings, the brighter one on the side the guess leans to.
-            d.offM > 0f && !d.remembered -> {
-                if (!d.passed) drawLine(c.copy(alpha = 0.08f), pt(d.alongM, -d.offM), pt(d.alongM, d.offM), 1.dp.toPx())
-                for (s in listOf(-1, 1)) {
-                    val a = (if (d.side == s) 0.9f else if (d.side == 0) 0.5f else 0.3f) * (if (d.passed) 0.5f else 1f)
-                    drawCircle(c.copy(alpha = a), (if (d.passed) 2f else 2.6f).dp.toPx(), pt(d.alongM, s * d.offM), style = Stroke(1.2.dp.toPx()))
-                }
-            }
-            // Nothing known across the road: on the road line.
-            else -> {
-                if (!d.passed) drawLine(c.copy(alpha = if (d.remembered) 0.35f else 0.2f), pt(d.lowM, 0f), pt(d.highM, 0f), 1.5.dp.toPx(), StrokeCap.Round)
-                sign(pt(d.alongM, 0f))
-            }
-        }
-    }
     // The car: a white arrow pointing the way it drives.
     val u = if (upright) 1.5f else 1f
     val tip = rel(7.dp.toPx() * u, 0f)
@@ -524,8 +552,18 @@ private fun DrawScope.roadMap(snap: SourcePinBoard.Snapshot, upright: Boolean, r
         },
         Ink
     )
-    // An alert that is showing but has no place yet: a broken ring round the car.
-    if (snap.unplaced.isNotEmpty()) {
+    // The timed distance to an alert: a thin circle round the car, on which the source lies. Broken while the source has no place.
+    for (r in snap.rows + snap.bare) {
+        if (r.timedM <= 0) continue
+        val rad = r.timedM * perM
+        if (rad < 12.dp.toPx()) continue
+        drawCircle(
+            AlertColor.copy(alpha = if (r.placed) 0.4f else 0.85f), rad, car,
+            style = Stroke(1.5.dp.toPx(), pathEffect = if (r.placed) null else PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())))
+        )
+    }
+    // An alert that is showing and has neither a place nor a timed distance: a broken ring round the car.
+    if (snap.unplaced.isNotEmpty() && snap.bare.none { it.timedM > 0 }) {
         drawCircle(AlertColor.copy(alpha = 0.8f), 20.dp.toPx() * u, car, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))))
     }
     for (r in snap.rows) {
@@ -536,9 +574,14 @@ private fun DrawScope.roadMap(snap: SourcePinBoard.Snapshot, upright: Boolean, r
         }
         val along = r.alongM.toFloat()
         val off = r.offM.toFloat()
-        /** An alert at a point: a ring once passed, a diamond from memory, a filled dot while it is heard. */
-        fun sign(at: Offset) {
+        /** An alert at a point: a dot in a white ring for a timed place, a ring once passed, a diamond from memory, a filled dot while it is heard. */
+        fun sign(at: Offset, alpha: Float = 1f) {
             when {
+                r.timedPlace -> {
+                    val a = alpha * (if (r.passed) 0.6f else 1f)
+                    drawCircle(AlertColor.copy(alpha = a), 7.dp.toPx(), at)
+                    drawCircle(Ink.copy(alpha = a), 10.5.dp.toPx(), at, style = Stroke(2.dp.toPx()))
+                }
                 r.remembered -> {
                     diamond(at, 9.dp.toPx(), AlertColor, 3.dp.toPx())
                     drawCircle(AlertColor, 2.dp.toPx(), at)
@@ -552,12 +595,18 @@ private fun DrawScope.roadMap(snap: SourcePinBoard.Snapshot, upright: Boolean, r
                 drawLine(AlertColor.copy(alpha = 0.55f), pt(r.lowM.toFloat(), r.side * off), pt(r.highM.toFloat(), r.side * off), 3.dp.toPx(), StrokeCap.Round)
                 sign(pt(along, r.side * off))
             }
+            // A measured distance off the road, the side not known: the same sign on both sides.
+            off > 0f && r.timedPlace -> {
+                drawLine(AlertColor.copy(alpha = 0.4f), pt(r.lowM.toFloat(), 0f), pt(r.highM.toFloat(), 0f), 3.dp.toPx(), StrokeCap.Round)
+                drawLine(AlertColor.copy(alpha = 0.25f), pt(along, -off), pt(along, off), 2.dp.toPx())
+                for (sd in listOf(-1, 1)) sign(pt(along, sd * off), 0.8f)
+            }
             off > 0f && !r.remembered -> {
                 drawLine(AlertColor.copy(alpha = 0.4f), pt(r.lowM.toFloat(), 0f), pt(r.highM.toFloat(), 0f), 3.dp.toPx(), StrokeCap.Round)
                 drawLine(AlertColor.copy(alpha = 0.25f), pt(along, -off), pt(along, off), 2.dp.toPx())
-                for (s in listOf(-1, 1)) {
-                    val a = (if (r.side == s) 1f else if (r.side == 0) 0.75f else 0.35f) * (if (r.passed) 0.6f else 1f)
-                    drawCircle(AlertColor.copy(alpha = a), 6.dp.toPx(), pt(along, s * off), style = Stroke(2.5.dp.toPx()))
+                for (sd in listOf(-1, 1)) {
+                    val a = (if (r.side == sd) 1f else if (r.side == 0) 0.75f else 0.35f) * (if (r.passed) 0.6f else 1f)
+                    drawCircle(AlertColor.copy(alpha = a), 6.dp.toPx(), pt(along, sd * off), style = Stroke(2.5.dp.toPx()))
                 }
             }
             else -> {

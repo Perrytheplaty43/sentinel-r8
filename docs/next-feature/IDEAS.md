@@ -2998,6 +2998,42 @@ sent.** The owner's words on idea 70: "yes implement literally anything you can 
 
   Written down, not marked: how many alert-class meetings were asked and how many answered; the distance off
   the road the fit gives (there is no truth for it); answers by band and by how the request was built.
+- **Built (26 December 2026, late night), and on the owner's phone in the experimental build.** New:
+  `AskPlan` and `TimedFix` (pure Kotlin, `engine/location`), `ListenerRanger` (`engine/diagnostics`, the part
+  that sends), and a timed path through `SourcePinBoard` and `DevPins`. 29 new unit tests; the whole suite is
+  812 run, none failed.
+  - *Where the build differs from the method above, changed before any request was sent:* of one box at most
+    two networks go into a request, one on each band, not every network (three sources fit in a request, and
+    one box should not fill it). Channels a phone has to share with weather radar, and the band above
+    5.9 GHz, are heard and never asked.
+  - *How a request is built:* from the phone's own scan result when it has one no older than 20 s, otherwise
+    from the receiver's line alone (address, channel, width of the block, and the plainest frame such a
+    network is sure to take). With the test switch on, a source the phone has also scanned is asked both
+    ways in turn, which is what the first mark needs. Once per source the recording gets Android's own
+    reading of how to tune to it beside this code's reading from the channel alone (ACFG), so a wrong block
+    centre shows as a mismatch and not as a silent miss.
+  - *In this build it takes over the app's own ranging:* alert sources the phone has scanned are asked here
+    too, and their closing speed goes to the alert engine as before. The owner's "Wi-Fi ranging" setting
+    switches it.
+  - *The place:* searched on a grid along the car's path, coarse then fine (a grid cannot run away the way a
+    step-by-step solver can on few, noisy distances). The router's own fixed length is held near zero with a
+    spread of 50 ft: **an assumption, not measured.** A place needs four distances over 80 ft of driving that
+    miss it by no more than 23 ft in the usual case. Which side is decided by comparing the place with its
+    mirror image across the car's line: on a straight road the two fit alike and the side stays open.
+  - *Moving:* "coming towards you" needs four distances over two seconds that shrink at least 13 mph faster
+    than the car drove over that same stretch. A weakness found on review, before the first drive: the bar
+    was first the car's speed now, and braking hard at a standing source ahead would have cleared it. A test
+    for exactly that was added and passes with the fix.
+  - *In the recording:* ASK (each request: how many sources, whether the receiver was live, whether the test
+    was on, and per source how the request was built, its level, frequency and width), ANS (each answer:
+    status, distance, its spread, level, attempts, the phone's own time stamp, how long it took), AFAIL (a
+    request that failed whole), ACFG, ATEST (the test switch), TROW (what the map made of it each second).
+  - **Checked on the phone:** the build installs over the old one with the owner's settings file unchanged
+    byte for byte; a scan starts without a fault; the status line reads "0 of 0 answered", so the asking loop
+    runs; the test switch appears at a standstill. **Not checked: that this phone gets an answer to a request
+    built from a channel alone.** Nothing was asked: no source the rules match was in reach of the desk, the
+    receiver was not cabled in, and the test switch, which sends to ordinary routers, was left for the owner
+    to set.
 - **Fate:** open until that drive.
 
 ### 75. The receiver's hearings raise real alerts
@@ -3024,6 +3060,21 @@ asked whether alerts that only the receiver hears should also speak: "yes obviou
 | Nothing quiet is spoken | No alert is spoken for a source the app has muted or learned as mounted, or that its rules only show | Passes (it is the same engine) |
 | Not a flood | Spoken router alerts per 10 miles no more than 3 times the count the phone's own hearings of that drive would have raised | Uncertain |
 
+- **Built (26 December 2026, late night), in the same build.** A matched hearing of the receiver is turned
+  into the very kind of hearing the phone's own scanner makes and put into the same queue, so there is no
+  second alert path to keep in step. The built-in rules decide whether a hearing is handed over; the alert
+  engine then matches it again with the owner's own rules, and those decide.
+  - *Where the build differs from the method above, and why:* "while the receiver feeds a source, the phone's
+    own hearings of that source are left out" could have lost an alert. The receiver's reading, brought to
+    the phone's scale, can be under the owner's weakest-signal setting while the phone's own is over it (a
+    source ahead of the car is nearer the phone). So a hearing is handed over only at or above that setting,
+    and the phone's own hearing is left out only for the very network handed over within the last six
+    seconds, not for the whole box. No alert the phone would raise by itself is lost by it.
+  - The alert engine smooths and judges by time, not by count of hearings, so readings several times a second
+    need nothing changed in it (checked in its code; Bluetooth already feeds it that fast).
+  - The map-only rows for the receiver's matches are gone: what the alert engine makes of them is on the map.
+  - *In the recording:* LFED, the moment the receiver begins to feed the alert engine a network.
+  - **Not checked on the phone:** the receiver was not cabled in.
 - **Fate:** open until that drive.
 
 ### 76. A driving screen for alerts only
@@ -3034,6 +3085,15 @@ asked whether alerts that only the receiver hears should also speak: "yes obviou
   what it is, how its place is known, the range, the side and the distance off the road, the timed distance
   and how fast it shrinks, ahead or behind by the two receivers. The developer's counts leave the screen
   and stay in the recording.
+- **Built (26 December 2026, late night), in the same build.** The blue signs for every ordinary source are
+  gone from the map. Above it two short lines: the receiver's cable and the timed replies (asked and
+  answered). The note on the car's own position stays, since every place hangs on it; the note that the two
+  receivers cannot tell ahead from behind shows only when that is so. A timed distance is a thin circle
+  round the car, broken while the source has no place; a place from timed distances is a dot in a white
+  ring, drawn on both sides of the road while the side is open. An alert without a place still has a plate,
+  with its timed distance and "ahead?" or "behind?" if either is known. The test switch of idea 74 is on the
+  screen only while the car stands still, and is taken only then.
+  **Seen on the phone** at a standstill with no alert showing; the plates were not seen with a real alert.
 - **Fate:** built with ideas 74 and 75; a matter of taste and use, no marks.
 
 ## An outside audit of the live-feed work (26 December 2026)

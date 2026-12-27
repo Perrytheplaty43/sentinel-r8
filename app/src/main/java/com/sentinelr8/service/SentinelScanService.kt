@@ -1399,6 +1399,8 @@ class SentinelScanService : Service() {
         stopAllScanning()
         cancelLocationRestartWarning()
         com.sentinelr8.engine.diagnostics.DriveProbe.stop()
+        com.sentinelr8.engine.diagnostics.ListenerRanger.stop()
+        com.sentinelr8.engine.diagnostics.DevPins.alertSink = null
         if (::rttEngine.isInitialized) rttEngine.release()
         audioEngine.shutdown()
         serviceScope.cancel()
@@ -1453,8 +1455,27 @@ class SentinelScanService : Service() {
                 com.sentinelr8.engine.diagnostics.DriveProbe.stop()
             }
         }
-        if (::rttEngine.isInitialized) {
+        // The experimental build (with the drive recorder): what the listening box in the car hears and the rules
+        // match becomes an alert like any other, and timed replies are asked on the box's word. That asking takes
+        // over the work of the app's own ranging below; the owner's "Wi-Fi ranging" setting switches either.
+        val experimental = com.sentinelr8.engine.diagnostics.DevPins.enabled
+        if (experimental) {
+            com.sentinelr8.engine.diagnostics.DevPins.minAlertRssi = settings.minRssiThreshold
+            com.sentinelr8.engine.diagnostics.DevPins.alertSink =
+                if (scanningStarted) { obs -> observationChannel.trySend(obs) } else null
             if (scanningStarted && settings.wifiRttEnabled) {
+                com.sentinelr8.engine.diagnostics.ListenerRanger.start(
+                    context = this,
+                    scans = { wifiScanner.latestScanResults.value },
+                    alertMacs = { SentinelServiceController.fusionEngine.activeWifiTrackMemberMacs() },
+                    onVelocity = { bssid, sample -> SentinelServiceController.fusionEngine.ingestRttVelocity(bssid, sample) }
+                )
+            } else {
+                com.sentinelr8.engine.diagnostics.ListenerRanger.stop()
+            }
+        }
+        if (::rttEngine.isInitialized) {
+            if (scanningStarted && settings.wifiRttEnabled && !experimental) {
                 rttEngine.start(
                     scope = serviceScope,
                     scanResultsFlow = wifiScanner.latestScanResults,
@@ -1530,7 +1551,7 @@ class SentinelScanService : Service() {
             wifiScanner.rawSink = { recorder.add(it) }
         }
         val bleStarted = bleScanner.start { obs -> observationChannel.trySend(obs) }
-        val wifiStarted = wifiScanner.start(serviceScope) { obs -> observationChannel.trySend(obs) }
+        val wifiStarted = wifiScanner.start(serviceScope) { obs -> if (!com.sentinelr8.engine.diagnostics.DevPins.routerFeeds(obs.macOrId)) observationChannel.trySend(obs) }
         val resolver = CurrentRoadResolver.android(this, serviceScope).also { roadResolver = it }
         startLocationTracking()
         registerNetworkCallback()
@@ -1697,7 +1718,7 @@ class SentinelScanService : Service() {
                         // in between is never undone.
                         if (!wifiScanner.isScanning.value) mainHandler.post {
                             if (scanningStarted && !destroyed && !wifiScanner.isScanning.value &&
-                                wifiScanner.start(serviceScope) { obs -> observationChannel.trySend(obs) }
+                                wifiScanner.start(serviceScope) { obs -> if (!com.sentinelr8.engine.diagnostics.DevPins.routerFeeds(obs.macOrId)) observationChannel.trySend(obs) }
                             ) {
                                 SentinelServiceController.updateHudState { it.copy(wifiActive = true) }
                             }
@@ -2511,6 +2532,8 @@ class SentinelScanService : Service() {
         SentinelServiceController.lastValidHeadingMs = 0L
         stopSabre()
         com.sentinelr8.engine.diagnostics.DriveProbe.stop()
+        com.sentinelr8.engine.diagnostics.ListenerRanger.stop()
+        com.sentinelr8.engine.diagnostics.DevPins.alertSink = null
         if (::rttEngine.isInitialized) rttEngine.stop()
         if (::r8MuteSender.isInitialized) r8MuteSender.stop()
         if (::r8Client.isInitialized) r8Client.stop()

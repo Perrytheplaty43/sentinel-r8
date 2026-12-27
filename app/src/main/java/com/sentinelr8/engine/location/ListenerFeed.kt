@@ -30,8 +30,11 @@ class ListenerFeed(private val config: Config = Config()) {
         val gain5Db: Int = 5
     )
 
-    /** One reading of the box: [rssi] is the level a phone would have read, [rawRssi] what the box read. */
-    data class Hearing(val address: String, val name: String, val channel: Int, val rssi: Int, val rawRssi: Int, val heardAtMs: Long)
+    /**
+     * One reading of the box: [rssi] is the level a phone would have read, [rawRssi] what the box read. [spec] is the
+     * channel as the box wrote it, with the width of a wide network (`157/80`, `36l`); [channel] is its number alone.
+     */
+    data class Hearing(val address: String, val name: String, val channel: Int, val rssi: Int, val rawRssi: Int, val heardAtMs: Long, val spec: String = "")
 
     private val recent = ArrayDeque<Double>()
     private var order24: List<Int> = emptyList()
@@ -97,7 +100,7 @@ class ListenerFeed(private val config: Config = Config()) {
         }
         hearings++
         val gain = if (channel <= 14) config.gain24Db else config.gain5Db
-        return Hearing(f[2].uppercase(), if (f.size > 7) f[7] else "", channel, level - gain, level, heard)
+        return Hearing(f[2].uppercase(), if (f.size > 7) f[7] else "", channel, level - gain, level, heard, f[3].trim())
     }
 
     private fun tie(boxSeconds: Double, arrivedMs: Long) {

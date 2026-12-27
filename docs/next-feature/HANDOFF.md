@@ -5,7 +5,30 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
-- **Newest of all (26 December 2026, late night): the owner's steer on places kept between drives, measured
+- **Newest of all (26 December 2026, towards midnight): ideas 74, 75 and 76 are built and ON THE PHONE, not
+  yet driven.** The owner answered the five decisions of the last report: yes to timed replies asked on the
+  receiver's word ("implement literally anything you can think of to improve it"); places between drives
+  stay parked; alerts that only the receiver hears should speak ("yes obviously"); the plan is all code into
+  the experimental build, then the new design into it, then the production app; **no push until the owner
+  has had a second outside audit made.** The owner also asked for a quick, practical driving screen for
+  alerts only, to drive with until the new design is in.
+  - *Timed replies (74):* `AskPlan` says whom to ask, `ListenerRanger` sends, `TimedFix` turns the distances
+    into a place or into "coming towards you", "driving along", "moving". In this build it takes over the
+    app's own ranging; the owner's "Wi-Fi ranging" setting switches it.
+  - *The receiver raises alerts (75):* a matched hearing goes into the same queue as the phone's own, only at
+    or above the owner's weakest-signal setting; the phone's hearing of that very network is left out while
+    the receiver feeds it. The hooks are in `SentinelScanService.syncOptionalEngines()` and in the two
+    `wifiScanner.start` callbacks; the phone-build folder's copy of that file differs from the branch's and
+    got the same patch in place.
+  - *The screen (76):* `SourcePinsPanel.kt`, alerts only.
+  - **Open, in this order:** (1) nobody has seen this phone answer a request built from a channel alone. A
+    desk check needs the owner: start a scan, set the test switch at the top right of the map, leave the
+    phone two minutes; then read the ASK, ANS and ACFG lines of that recording. (2) The first drive with the
+    receiver cabled in and the test switch set at a standstill before driving off; grade it against the
+    marks of ideas 74 and 75 exactly as written in IDEAS.md.
+  - The test switch sends timing requests to ordinary routers as well. It is off at every start of the app
+    and is set by the owner's own tap; do not set it for them.
+- **Before that (26 December 2026, late night): the owner's steer on places kept between drives, measured
   (idea 73). Not built into the app.** Asked whether places should be kept from one drive to the next, the
   owner said: only if it helps what the app was made to detect, such as quieting false alerts, and things
   that never move, such as plate-reader cameras.

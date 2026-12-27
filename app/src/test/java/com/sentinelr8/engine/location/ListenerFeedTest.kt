@@ -42,6 +42,10 @@ class ListenerFeedTest {
         assertEquals(1_000L + 10_875L, five.heardAtMs)   // the last quarter of a one-second look
         assertEquals(-75, five.rssi)
         val wide = feed.onLine("10.00,11.00,AA:BB:CC:DD:EE:03,44/80,-60,0,1,", 12_100L)!!   // a wide network: channel and width
+        // The channel is also kept as the box wrote it: a timed reply has to be asked for on the whole block.
+        assertEquals("44/80", wide.spec)
+        assertEquals("48", five.spec)
+        assertEquals(AskPlan.Channel(44, 5220, 80, 5210), AskPlan.channelOf(wide.spec))
         assertEquals(44, wide.channel)
         assertEquals(1_000L + 10_625L, wide.heardAtMs)   // the third quarter
         val two = feed.onLine("10.00,10.40,AA:BB:CC:DD:EE:02,1,-70,-95,1,", 12_100L)!!

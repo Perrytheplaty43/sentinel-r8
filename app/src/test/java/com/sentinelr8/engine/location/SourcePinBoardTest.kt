@@ -704,4 +704,109 @@ class SourcePinBoardTest {
         assertEquals("never nearer than 3 m", 3, SourcePinBoard.offRoadByLevel(-20, false))
         assertEquals("never further than 150 m", 150, SourcePinBoard.offRoadByLevel(-110, false))
     }
+
+    // ---- Timed distances (the phone times a reply of the source; see TimedFix)
+
+    /** One second of driving, and a timed distance to the transmitter at the end of it, with a fixed extra length of the router's own. */
+    private fun Street.timedStep(speedMps: Double, hear: Boolean, extraM: Double = 6.0) {
+        step(speedMps, hear)
+        val d = hypot(x, sideM)
+        if (d <= 160.0) board.onTimed(address, d + extraM, 1.0, tMs, -60)
+    }
+
+    @Test
+    fun timedDistances_giveAnAlertAMeasuredPlace_withItsDistanceOffTheRoad() {
+        val s = Street(sideM = 30.0)
+        s.x = -260.0
+        val alert = listOf(SourcePinBoard.Alert(s.address, true, "Test alert"))
+        while (s.x < -20.0) s.timedStep(15.0, hear = true)
+        val snap = s.snap(alert)
+        assertEquals(1, snap.rows.size)
+        val r = snap.rows[0]
+        assertTrue("its place is the timed one", r.timedPlace)
+        assertEquals("STANDING", r.timedKind)
+        // The car is 20 m short of the point the transmitter stands beside.
+        assertTrue("along ${r.alongM}", abs(r.alongM - (-s.x).roundToInt()) <= 10)
+        assertTrue("off the road ${r.offM}", abs(r.offM - 30) <= 12)
+        // A straight street cannot say which side.
+        assertEquals(0, r.side)
+        assertFalse(r.sideSure)
+        assertFalse(r.passed)
+        assertTrue("timed ${r.timedM}", abs(r.timedM - (hypot(s.x, 30.0) + 6.0)) <= 3.0)
+        assertTrue("closing ${r.closingMps}", r.closingMps > 3f)
+        assertTrue(r.timedN >= 5)
+        assertTrue(snap.bare.isEmpty() && snap.unplaced.isEmpty())
+    }
+
+    @Test
+    fun anAlertWithNoPlace_stillShowsItsTimedDistance() {
+        val s = Street(sideM = 10.0)
+        s.x = -120.0
+        val alert = listOf(SourcePinBoard.Alert(s.address, true, "Test alert"))
+        // Never heard by the scans the place is made from; two timed distances only.
+        repeat(2) { s.timedStep(15.0, hear = false) }
+        val snap = s.snap(alert)
+        assertTrue(snap.rows.isEmpty())
+        assertEquals(listOf("Test alert"), snap.unplaced)
+        assertEquals(1, snap.bare.size)
+        val r = snap.bare[0]
+        assertFalse(r.placed)
+        assertFalse(r.timedPlace)
+        assertEquals(2, r.timedN)
+        assertTrue("timed ${r.timedM}", abs(r.timedM - (hypot(s.x, 10.0) + 6.0)) <= 2.0)
+    }
+
+    @Test
+    fun timedDistancesAlone_placeAnAlertTheLevelsNeverPlaced() {
+        val s = Street(sideM = 0.0)
+        s.x = -200.0
+        val alert = listOf(SourcePinBoard.Alert(s.address, true, "Test alert"))
+        while (s.x < -40.0) s.timedStep(15.0, hear = false)
+        val snap = s.snap(alert)
+        assertEquals(1, snap.rows.size)
+        assertTrue(snap.unplaced.isEmpty() && snap.bare.isEmpty())
+        val r = snap.rows[0]
+        assertTrue(r.placed && r.timedPlace)
+        assertTrue("along ${r.alongM}", abs(r.alongM - (-s.x).roundToInt()) <= 12)
+    }
+
+    @Test
+    fun aTimedDistanceGrownOld_isNoLongerShownAsTheDistanceNow() {
+        val s = Street(sideM = 10.0)
+        s.x = -120.0
+        val alert = listOf(SourcePinBoard.Alert(s.address, true, "Test alert"))
+        repeat(2) { s.timedStep(15.0, hear = false) }
+        repeat(8) { s.step(15.0, hear = false) }
+        val r = s.snap(alert).bare[0]
+        assertEquals(0, r.timedM)
+        assertEquals(8, r.timedAgeS)
+        assertEquals(2, r.timedN)
+        // And after half a minute nothing of it is left.
+        repeat(30) { s.step(15.0, hear = false) }
+        assertEquals(0, s.snap(alert).bare[0].timedN)
+    }
+
+    @Test
+    fun aTimedDistanceWithNoPositionFix_isLeftOut() {
+        val board = SourcePinBoard()
+        board.onTimed("00:11:22:33:44:50", 40.0, 1.0, 5_000L, -60)
+        val snap = board.snapshot(6_000L, listOf(SourcePinBoard.Alert("00:11:22:33:44:50", true, "Test alert")))
+        assertEquals(0, snap.bare[0].timedN)
+    }
+
+    @Test
+    fun timedWords_areInFeetAndMilesAnHour() {
+        fun row(m: Int, age: Int, n: Int, closing: Float, kind: String = "", place: Boolean = false) =
+            SourcePinBoard.Row("x", 0, 0, 0, false, "", timedM = m, timedAgeS = age, timedN = n, closingMps = closing, timedKind = kind, timedPlace = place)
+        assertEquals("", SourcePinBoard.timedWords(row(0, 0, 0, Float.NaN)))
+        assertEquals("TIMED 470 ft away · closing 31 mph", SourcePinBoard.timedWords(row(142, 0, 5, 13.9f)))
+        assertEquals("TIMED 100 ft away · 3 s ago · going away 20 mph", SourcePinBoard.timedWords(row(30, 3, 5, -9f)))
+        assertEquals("TIMED 100 ft away · distance steady", SourcePinBoard.timedWords(row(30, 1, 5, 0.3f)))
+        assertEquals("TIMED 100 ft away", SourcePinBoard.timedWords(row(30, 0, 1, Float.NaN)))
+        assertEquals("TIMED 9 s ago", SourcePinBoard.timedWords(row(0, 9, 4, Float.NaN)))
+        assertEquals("COMING TOWARDS YOU", SourcePinBoard.timedKindWords(row(30, 0, 5, 30f, "ONCOMING")))
+        assertEquals("DRIVING ALONG WITH YOU", SourcePinBoard.timedKindWords(row(30, 0, 5, 0f, "WITH_YOU")))
+        assertEquals("TIMED PLACE · it stands still", SourcePinBoard.timedKindWords(row(30, 0, 5, 9f, "STANDING", place = true)))
+        assertEquals("", SourcePinBoard.timedKindWords(row(30, 0, 2, Float.NaN)))
+    }
 }
