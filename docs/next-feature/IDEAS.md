@@ -3149,8 +3149,17 @@ sent.** The owner's words on idea 70: "yes implement literally anything you can 
     one of them, wild or not, and readings with all eight frames answered are wild as often as readings
     with three. One router on the upper band, at a weak level, gave readings in two clusters some 350 ft
     apart. So no reading is thrown out on arrival; the engine's own handling of wild readings stands.
-- **Fate:** open. On the owner's phone is the corrected build of the second desk check. The build with the
-  change to the kind of frame is made and not installed.
+- **What the test switch will catch on a street, simulated before the drive** (`AskPlanStreetTest`; a
+  made-up street with a router every 32 ft of road, every number of it a guess of roughly the right size).
+  A timed place needs a router asked both before and after the car is nearest. With three routers followed
+  in turn at two requests a second, the plan as built follows a router through its whole pass 4 to 5 times
+  a mile at 24 mph, 11 times at 15 mph and twice at 33 mph. Following two in place of three, and letting a
+  router go once the car is past it, gave up to half as many again at 24 mph and fewer at 15 mph: within
+  what a made-up street can say, so the rules were left as they are on the phone. What limits it is the
+  number of requests a second, far more than which routers are picked. A source the rules match is not
+  touched by any of this: it has every request to itself.
+- **Fate:** open. On the owner's phone is the build with the change to the kind of frame (installed over the
+  old one, the settings file unchanged byte for byte), not yet driven.
 
 ### 75. The receiver's hearings raise real alerts
 

@@ -23,10 +23,13 @@ Written 23 December 2026 for the session that takes this work further. Read
     request, one way of asking per source, no fault. Two things came of it (IDEAS.md, idea 74, "The second
     desk check"): a request takes half a second with the app scanning, not a quarter; and routers asked by
     the channel alone answer the older kind of frame only half the time when they advertise the newer.
-    **A build that tries both kinds in turn and keeps the one that is answered is made and NOT installed.**
-  - **Do next, in this order:** (1) ask the owner before installing that build. (2) A short desk check
-    with the test switch: in the ASK lines, sources asked by the channel (CSv, CSh) should come to be
-    answered about as often as scan-built ones (S1). (3) The
+    **A build that tries both kinds in turn and keeps the one that is answered is ON THE PHONE** (the
+    owner's word; settings file unchanged byte for byte). The branch and the phone hold the same code.
+  - **Do next:** the drive. There is no third desk check: the first minute of the drive, standing with the
+    test switch on, is the check (in the ASK lines, sources asked by the channel, CSv and CSh, should come
+    to be answered about as often as scan-built ones, S1). The route is the horseshoe of the last drive
+    again, on purpose: it is out and back, the receiver's places of its routers are known, and driven on a
+    later day it also serves the mark of idea 71 and the later-day marks of idea 73. The
     first drive, receiver cabled in, test switch set at a standstill, **out
     and back along the same road** (the "same router twice" mark needs both directions). Grade against the
     five marks of idea 74 as written (the third fails in its first half, known beforehand) and the six
