@@ -25,7 +25,8 @@ Written 23 December 2026 for the session that takes this work further. Read
     number). **So the standing cycle is at its end again**, this time with the audit's objections answered:
     nothing left on the list can be settled from the recordings in hand and add much for an alert source.
   **These fixes are NOT on the owner's phone yet.** The phone still runs the build of the small hours of
-  27 December. Installing needs the owner's yes.
+  27 December. Installing needs the owner's yes. The fixed build is built and waiting in the phone-build
+  folder, whose five changed files equal this branch's.
   **Before any push, tell the owner:** the branch `ui-redesign`, which this one was cut from, has never been
   pushed. Pushing `next-feature` publishes its commits too, and neither audit looked at them.
 
