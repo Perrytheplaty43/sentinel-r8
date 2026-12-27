@@ -469,7 +469,7 @@ class SourcePinBoardTest {
      * road, [aheadDb] against the box when the source is ahead and [behindDb] when it is behind, and its hearings
      * arrive four seconds late. Ends 200 m past the last source.
      */
-    private fun driveWithAReceiverAtEachEnd(board: SourcePinBoard, aheadDb: Int, behindDb: Int): Pair<Long, String> {
+    private fun driveWithAReceiverAtEachEnd(board: SourcePinBoard, aheadDb: Int, behindDb: Int, fixesStretch: Double = 1.0): Pair<Long, String> {
         fun source(i: Int) = String.format("00:11:22:33:%02X:50", i)
         fun place(i: Int) = 400.0 + i * 250.0
         fun level(alongM: Double) = (-45.0 - (hypot(alongM, 20.0) - 20.0) / 6.0).roundToInt()
@@ -478,7 +478,8 @@ class SourcePinBoardTest {
             t += 500L
             val at = t / 1000.0 * 13.0
             if (t % 1000L == 0L) {
-                val p = SourcePlacer.moved(40.0, -100.0, 90.0, at)
+                // With a stretch the fixes lie further apart than the reported speed covers in a second.
+                val p = SourcePlacer.moved(40.0, -100.0, 90.0, at * fixesStretch)
                 board.onFix(t, p[0], p[1], 13.0, 90.0, 3.0)
             }
             for (i in 0 until 20) {
@@ -514,6 +515,27 @@ class SourcePinBoardTest {
         assertTrue(SourcePinBoard.endsCheckWords(c), SourcePinBoard.endsCheckWords(c).startsWith("FRONT/BACK WORKS"))
         // The last source is 200 m behind; the phone's newest hearings of it were made with it behind, 6 dB under the box.
         assertEquals(-1, snap.rows.first().ends)
+    }
+
+    @Test
+    fun aHearingIsJudgedByTheSameCountOfMetresItsSourceIsPlacedIn() {
+        // The fixes lie 8 of 100 further apart than the reported speed says, as a position that wanders does on a
+        // real road. A count summed from the distances between fixes then runs 8 of 100 longer than the placer's,
+        // which is summed from the speeds; over the half minute and more between a hearing and its judging that
+        // is 150 ft. The first drive with the check went wrong on exactly this.
+        val board = SourcePinBoard()
+        val judged = ArrayList<Pair<Double, Double>>()
+        board.onEndsJudged = { _, diffDb, aheadM -> judged += diffDb to aheadM }
+        val (t, last) = driveWithAReceiverAtEachEnd(board, aheadDb = -1, behindDb = -6, fixesStretch = 1.08)
+        val c = board.snapshot(t, listOf(SourcePinBoard.Alert(last, true, "Patrol router (router)"))).endsCheck!!
+        assertTrue("hearings of both kinds were judged: ${c.ahead} ahead, ${c.behind} behind", c.ahead >= 30 && c.behind >= 30)
+        assertTrue("about as many behind as ahead, as they were made: ${c.ahead} and ${c.behind}", abs(c.ahead - c.behind) <= (c.ahead + c.behind) / 5)
+        // The made-up phone reads 1 dB under the box for a source ahead and 6 dB under it for one behind.
+        val wrongSide = judged.count { (diffDb, aheadM) -> (aheadM > 0) != (diffDb > -3.5) }
+        assertEquals("every hearing is put on the side it was made on", 0, wrongSide)
+        assertTrue("every judged hearing was made 100 to 500 ft off", judged.all { abs(it.second) in 30.5..152.4 })
+        assertEquals(EndsGuess.Standing.WORKS, c.standing)
+        assertEquals(5.0, c.gapDb, 1.0)
     }
 
     @Test

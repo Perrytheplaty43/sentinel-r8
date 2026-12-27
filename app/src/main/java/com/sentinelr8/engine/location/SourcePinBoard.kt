@@ -135,7 +135,9 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
          * place and at least this far after. One heard from where the car was parked and then left behind has a
          * place that means little, and on the first replay such sources hid a difference that was there.
          */
-        val endsThroughM: Double = 60.0
+        val endsThroughM: Double = 60.0,
+        /** A hearing is judged against a pass only if it was made no more than this long before the pass's first or after its last hearing. */
+        val endsPassSlackMs: Long = 2_000L
     )
 
     /** A source the app is showing as an alert right now. */
@@ -351,24 +353,10 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
 
     private fun compared(c: EndsGuess.Compared) {
         onEnds?.invoke(c)
-        val odo = odoAt(c.atMs) ?: return
+        // In the placer's count of metres driven, because that is the count the source's place will be in.
+        val odo = placer.drivenAt(c.atMs) ?: return
         endsWaiting.addLast(EndsWaiting(c.key, c.atMs, c.diffDb, odo))
         while (endsWaiting.size > config.endsWaitingMax) endsWaiting.removeFirst()
-    }
-
-    /** How far the car had driven at [tMs], between the two position fixes around it; null when they are missing or over five seconds apart. */
-    private fun odoAt(tMs: Long): Double? {
-        var after: Fix? = null
-        for (i in trail.indices.reversed()) {
-            val f = trail[i]
-            if (f.atMs <= tMs) {
-                val b = after ?: return f.odoM.takeIf { tMs - f.atMs <= 5_000L }
-                if (b.atMs - f.atMs > 5_000L) return null
-                return f.odoM + (b.odoM - f.odoM) * (tMs - f.atMs) / (b.atMs - f.atMs).coerceAtLeast(1L)
-            }
-            after = f
-        }
-        return null
     }
 
     /**
@@ -376,6 +364,13 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
      * it is known whether the source lay ahead or behind when the phone heard it. Only standing sources passed
      * closely and driven right through the range of count, and only hearings made 100 to 500 ft off, which is
      * where the difference was measured.
+     *
+     * The distance is the place minus where the car was at the hearing, both in the placer's count of metres
+     * driven. It used to be worked out through this board's own count, which is summed from the distances between
+     * fixes and runs a little longer than the placer's: over the minute between a hearing and its judging that
+     * put the source about 35 ft further ahead than it was, on the first drive made with the check. Hearings made
+     * right beside a source were then counted as made ahead of it and many made behind it were dropped, and the
+     * check read "alike" in a car where the difference was 4 dB.
      */
     private fun judgeEnds(nowMs: Long) {
         if (endsWaiting.isEmpty() || abs(nowMs - endsJudgedAtMs) < config.endsJudgeEveryMs) return
@@ -391,9 +386,11 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             if (pin.movement == SourcePlacer.Movement.WITH_CAR || pin.movement == SourcePlacer.Movement.MOVED) continue
             if (pin.strongestRssi < config.endsCloseRssi) continue
             val pass = placer.passesOf(w.key).lastOrNull() ?: continue
+            // A hearing counts for the pass it was made on, not for a later pass of the same source.
+            if (w.atMs < pass.firstAtMs - config.endsPassSlackMs || w.atMs > pass.lastAtMs + config.endsPassSlackMs) continue
             val place = pass.roadM + pass.middleM
             if (place - pass.fromRoadM < config.endsThroughM || pass.toRoadM - place < config.endsThroughM) continue
-            val aheadM = pin.alongM + (odoM - w.odoM)
+            val aheadM = place - w.odoM
             if (abs(aheadM) < config.endsNearM || abs(aheadM) > config.endsFarM) continue
             endsGuess.onJudged(w.diffDb, aheadM > 0)
             onEndsJudged?.invoke(w.key, w.diffDb, aheadM)

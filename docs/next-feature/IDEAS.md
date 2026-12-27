@@ -1918,6 +1918,58 @@ but for only 57 of 100 of the hearings behind, so the third mark fails on those.
 shelf under its rear window: 2 to 3 dB, the first mark fails narrowly and the check reads "alike". The two
 directions give the built side for 85 of 100.
 
+**The drive, graded (26 December 2026, the same day).** The owner drove it: out and back along one street, 2.1
+miles each way, in the larger car, with the rear receiver on the cover of the luggage space right under the rear
+window and the phone in its mount. 13.5 minutes, 23 mph in the middle. 274 addresses were passed closely in both
+directions and 353 in one.
+
+1. *The car's body, on the road:* **passed.** 175 hearings of the phone with the source ahead and 133 with it
+   behind: phone minus rear receiver +1.0 dB ahead, -3.3 dB behind, so 4.3 dB. Beside it: 5.8 dB where the truth
+   is the half-way point of two passes (118 and 97 hearings), 1.3 dB where it is the place of one pass (57 and
+   36); 4.0 dB under 25 mph, 1.4 dB at 25 mph and over (86 and 51); 4.0 dB on the 2.4 GHz band, 3.0 dB on the
+   5 GHz band.
+2. *The app's own check:* **failed.** It read "alike" from minute 8 to the end: 2.4 dB on the last 150 and 89
+   hearings it judged, 1.0 dB over all 318.
+3. *The hint as the app would show it:* **not reached.** The check never read "works", so no hearing came
+   after it. Beside it, single hearings judged by the script: at the first car's cut the guess is right for 68
+   of 100 (82 of the hearings ahead, 49 of those behind).
+
+Written down: one row carried a hint, "AHEAD?" on one hearing, for 20 seconds; its source was not passed
+closely, so there is no truth for it. No stretch with buildings on one side only was driven as such, so idea 56
+was not marked.
+
+Against my guesses: I guessed the first mark would fail narrowly in this car. It passed: with the receiver at
+the very back, this car's body carries about as much as the first car's. I guessed the check would read "alike".
+It did, but for a reason I had not seen, which follows.
+
+**Why the check was wrong: a fault of mine, found from the recording.** The check judges a hearing in hindsight
+by how far ahead the source lay when the phone heard it. It worked that out through two different counts of
+metres driven: the source's place in the placer's count, summed from the speeds, and the car's travel since the
+hearing in the board's count, summed from the distances between fixes. The second runs a little longer, and a
+hearing is judged about a minute after it is made. Set hearing by hearing against the script: where both place
+the source, the app put it on the same side for 109 of 122, but 34 ft further ahead in the middle, and by 64 ft
+either way typically. So it counted 75 hearings made nearer than 100 ft, where a source is beside the car more
+than ahead of it, left out half of the hearings ahead and two thirds of those behind, and the difference sank
+below the check's 3 dB. *Fixed:* the distance is now the place minus where the car was at the hearing, both in
+the placer's count (`SourcePlacer.drivenAt`), and a hearing counts only for the pass it was made on. A unit
+test drives a made-up road whose fixes lie 8 of 100 further apart than the speed says; it fails on the old code.
+
+**Replayed through the corrected engine.** These are the same recordings, so this shows that the fault is gone,
+not that the hint is proven. This drive: "works" from minute 5 to the end, 3.9 dB over the drive (165 ahead and
+116 behind judged), against the script's 4.3. The first car's afternoon drive: "works" from minute 5 (it was
+minute 6), 6.0 dB. The evening drive with the receiver on the back seat: "alike", 0.7 dB, which is what a check
+should say there. The hint's rule on the hearings after "works": right for 60 of 100 on this drive (70 of the
+hearings ahead, 44 of those behind) and for 67 of 100 on the first car's (69 and 64). So the third mark's bar is
+not met on replay either. The difference is real in both cars with the receiver at the very back, but it shows
+in the middle of many hearings; one hearing of the phone is a weak hint, and the phone gives one every 3.3 s.
+
+**What the drive adds for the place of a source.** Driving every source in both directions also grades the
+place a single pass gives. For the 143 boxes passed closely both ways, the place from the way out and the place
+from the way back lie 36 ft apart in the middle. So one pass of the rear receiver puts a source within about 20
+ft along the road, one in ten beyond 56 ft, leaning 9 ft further along the direction of travel. Placing by the
+strongest stretches only (within 3 to 20 dB of the top) changes none of it. The half-way point is made from the
+same two passes, so an error that both passes share does not show in this figure.
+
 ## An outside audit of the live-feed work (26 December 2026)
 
 After the first two drives on the live feed were graded, the owner had the whole of this work attacked by a

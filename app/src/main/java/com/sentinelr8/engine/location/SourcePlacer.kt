@@ -220,6 +220,14 @@ class SourcePlacer(private val config: Config = Config()) {
     /** Metres driven since the engine started, at the latest position fix. */
     val drivenM: Double @Synchronized get() = odo
 
+    /**
+     * Metres driven at a moment, in the same count the places are kept in; null when no position fix covers that
+     * moment. Anything set against a place must be taken from this count and no other: a count summed from the
+     * distances between fixes runs a little longer than this one, which is summed from the speeds.
+     */
+    @Synchronized
+    fun drivenAt(tMs: Long): Double? = odoAt(tMs)
+
     internal val trackSize: Int @Synchronized get() = track.size
     internal val sourceCount: Int @Synchronized get() = sources.size
 

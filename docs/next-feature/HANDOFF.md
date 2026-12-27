@@ -32,6 +32,16 @@ Written 23 December 2026 for the session that takes this work further. Read
   one, first-install date and settings file unchanged, every recording still there, opened once without a
   fault. The check line itself has not been seen on the phone's screen, and no drive has been made with it. The
   app was recording at the desk when it was replaced, so that one desk recording ends early.
+- **The first drive with the check, graded, and a fault of the check fixed (26 December 2026, evening).** Out
+  and back along one street in the larger car, rear receiver right under the rear window. The car's body
+  carried 4.3 dB (mark passed), but the app's check read "alike" (mark failed) and so gave no guesses (third
+  mark not reached). The cause was in `SourcePinBoard.judgeEnds`: the distance to a passed source was worked
+  out through two counts of metres driven that drift apart, the placer's and the board's. It now uses the
+  placer's alone (`SourcePlacer.drivenAt`), and a hearing counts only for the pass it was made on
+  (`endsPassSlackMs`). Replayed: "works" on this drive and on the first car's, "alike" where the receiver sat
+  on the back seat. One hearing is still a weak hint: right for 60 to 67 of 100 after "works". The same drive
+  puts a single pass's place within about 20 ft along the road. All figures under idea 64 in IDEAS.md. The
+  build with the fix is built and not installed.
 - **Before that: an outside audit of the live-feed work, checked and acted on (26 December 2026).** A second AI system
   attacked the code, the record and the numbers; see "An outside audit" in IDEAS.md for all of it. Read the
   bullet below this one with these corrections: (1) a place along the road is good to about 45 ft in the middle
