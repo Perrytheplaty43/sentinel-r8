@@ -2823,6 +2823,85 @@ Private scripts: `horseshoe.py` (the feed and the drive's facts), `horseshoe_gra
   stronger than the patrol car was.
 - Private scripts: `rides.py` (the fit), `rides_judge.py`, `rides_sea.py`, `rides_more.py`.
 
+### 73. A place memory between drives that serves the alerts: which routers stay, which come and go, which travel
+
+**Status: method and marks written 26 December 2026 (night), before the engine was built or replayed.**
+
+- **Where from:** the owner, on being asked about idea 71: places kept between drives are wanted only if they
+  help with what the app was made to detect, such as quieting false alerts, and things that never move,
+  such as plate-reader cameras.
+- **What the app already does** (read in the code, then counted on the app's own alert log, copied from the
+  phone read-only: 13 days, 327 logged alerts, 282 of them routers of the patrol class, 135 different
+  routers). The app has kept places between drives all along, in that log:
+  - `FixedRouterLearner`: a router logged at one spot on separate occasions, never far from it, never beside
+    a police Bluetooth unit, and there on most visits, is shown and not spoken near that spot. On the log it
+    has learned 14 routers, and as the log grew 31 of the 282 router alerts fell on a router already learned
+    (11 in 100).
+  - `KnownSiteIndex`: a camera heard strongly once, or twice at one spot, is remembered and announced ahead.
+    The log holds nine camera-class rows, seven from the low-confidence hint. One camera was matched by its
+    name on two days, 240 ft apart: the first plate-reader camera this phone has confirmed, and the rule now
+    holds it.
+  - Also a suggested mute by place (`LockoutSuggester`), a known patrol spot ahead (`PatrolSpotLearner`) and
+    the "seen before" badge.
+  What these rules lack is evidence. They know only what the phone itself alerted on, and 115 of the 135
+  routers were logged on a single day.
+- **What the receiver in the car adds, counted before anything was built** (its recordings of two days, 213
+  miles; 103 patrol-class routers, 170 passes; a count with hindsight, no marks):
+
+| | Routers |
+|---|---|
+| Heard on one occasion only | 68 |
+| At one place on two occasions or more | 21 |
+| Heard a mile or more apart: they travel | 9 |
+| In between: places 500 ft to a mile apart | 5 |
+
+  - Of the 14 routers the app has learned as mounted, the receiver has passed nine. It agrees on the place
+    for seven, heard one only once, and **heard one a mile or more from the spot where the app keeps it
+    quiet: that one travels.** The phone never logged it elsewhere, so the app's own test for that could
+    not see it.
+  - Of the phone's 40 router alerts on those two days, 10 were kept quiet by the app's rule, and 7 were for
+    routers the receiver knows to travel.
+  - **Cameras: the receiver hears none.** It passed within 13 ft of the camera named above and heard 226
+    boxes there, none with a camera's address prefix; over every recording, no box with a plate-reader
+    prefix. Cameras stay with the phone's Bluetooth and the existing rule. Nothing to build there.
+- **The idea.** A small book kept on the phone between drives, for Wi-Fi routers the app alerts on and
+  nothing else, fed by the receiver (or by the phone when there is none). For each router it keeps one of
+  two things: one place with a few counts, or the bare fact that the router moves. From that it says, the
+  moment a router is heard again:
+  - **always here**: found at this place on two days or more, and there whenever the car passed with a
+    receiver that would have heard it;
+  - **sometimes here**: found at this place before, but missing on four passes in ten or more: a vehicle
+    that parks here and leaves. For a patrol-class router that is the opposite of a false alert;
+  - **moves**: heard before a mile or more from here: a vehicle;
+  - nothing, for a router met for the first time.
+  It can then do three things for the real alerts: stop the app from quieting a router that travels or
+  comes and goes; let it quiet a mounted router after two days and not whenever the phone happens to log
+  it again; and draw the kept places on the map before they are heard.
+- **What is kept, and what is not.** One place per router, the number of days it was found there, the hour
+  of the last such day, the number of passes and of passes on which it was heard, and its best level. Under
+  a scrambled key, not the address. For a router that moves, the place is thrown away and only the word
+  "moves" stays: no trail of any vehicle is kept. Nothing at all about Bluetooth units, which people wear.
+  On the phone only. This is less than the app's alert log already holds about the same routers.
+- **The engine's rules, fixed beforehand** (the app's own figures where it has one): a hearing's place is
+  where the car was at its strongest reading; within 500 ft of the kept place is the same place; a mile
+  (5,000 ft) or more away means it moves; a day is counted when the router is found at its place 20 hours
+  or more after the last counted day; "always here" needs two days; a pass counts when the car comes
+  within 200 ft of a kept place with the receiver live and the place was once heard at -80 or better;
+  "sometimes here" is three passes or more with the router heard on fewer than six in ten.
+
+| Question | Pass mark | My guess beforehand |
+|---|---|---|
+| Safety, by replay in the order driven (the book carried from one recording to the next): the routers the whole set shows travelling | None of them is ever called "always here"; needs 5 such routers met on two occasions or more | Passes |
+| The word "moves" comes in time: later occasions of those routers | On 80 of 100 the book says "moves" from the first reading of the occasion | 90 |
+| The phone's own alerts: the router alerts it logged on the two receiver days (40), each given the word the book had at that moment, the book built only from the receiver's hearings before it | At least 4 of 40 carry "moves" or "always here" | 4. The count above gave 7 with hindsight; at the moment it must be fewer |
+| The router the app keeps quiet although it travels | The book says "moves" for it before the end of the recordings | Passes |
+| Later days, cannot be graded yet: passes of a place the book calls "always here", with the receiver live | The router is heard on 90 of 100; needs 20 passes | 95 |
+| Later days, cannot be graded yet: alerts the owner notes as a real patrol car | None is called "always here" | Passes |
+
+- **What it does not do, until the owner says so:** it changes no alert. In the experimental build it only
+  shows its word on the map and writes it into the recording beside what the app's own rule did, so that
+  a few days of ordinary driving can be graded before anything is quieted or un-quieted.
+
 ## An outside audit of the live-feed work (26 December 2026)
 
 After the first two drives on the live feed were graded, the owner had the whole of this work attacked by a
