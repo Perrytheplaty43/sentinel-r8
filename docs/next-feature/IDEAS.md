@@ -3233,8 +3233,9 @@ sent.** The owner's words on idea 70: "yes implement literally anything you can 
   answers through its whole pass, so that one drive gives enough placed routers to grade the marks above.
   Beyond those: a radio that is answered more often on the move, which neither this phone nor this receiver
   is known to be.
-- **Repaired after the drive (27 December 2026, the small hours); built, not on the phone.** Four small
-  things. None of them changes when the app alerts.
+- **Repaired after the drive (27 December 2026, the small hours); on the owner's phone since the same
+  night** (installed over the old build at the owner's word, the settings file unchanged byte for byte; not
+  opened since, so its first start is unchecked). Four small things. None of them changes when the app alerts.
   1. *The channel the phone refuses.* A network on a double-width channel at 2.4 GHz is asked on its main
      half alone (`AskPlan.asAsked`), and the request is then built by hand even where the phone has a scan
      result, because Android's own request names the wide block. Not checked: whether such a router answers.

@@ -32,7 +32,8 @@ Written 23 December 2026 for the session that takes this work further. Read
     alone; in the test the source that has just answered is asked alone (about one router a mile followed
     through its pass on a made-up street that answers as the road did, against none); in the test, standing,
     every other request carries 3 frames; and the recording writes down what the app speaks (SAID) and when it
-    plays a tone (TONE). **A build with them is made and is NOT on the phone** until the owner says so; the
+    plays a tone (TONE). **The build with them is ON THE PHONE** (the owner's word; installed over the old
+    one, the settings file unchanged byte for byte; not opened since, so its first start is unchecked). The
     phone-build folder holds the same three source files as the branch. With it on the phone, every ordinary
     drive with the receiver can be read for idea 75's speaking path and for whether the refused channel now
     answers.
