@@ -41,7 +41,9 @@ Written 23 December 2026 for the session that takes this work further. Read
   (`endsPassSlackMs`). Replayed: "works" on this drive and on the first car's, "alike" where the receiver sat
   on the back seat. One hearing is still a weak hint: right for 60 to 67 of 100 after "works". The same drive
   puts a single pass's place within about 20 ft along the road. All figures under idea 64 in IDEAS.md. The
-  build with the fix is built and not installed.
+  build with the fix is on the phone since that evening, with the owner's yes: installed over the old one,
+  first-install date and settings file unchanged, every recording kept, opened once without a fault. Not yet
+  driven.
 - **Before that: an outside audit of the live-feed work, checked and acted on (26 December 2026).** A second AI system
   attacked the code, the record and the numbers; see "An outside audit" in IDEAS.md for all of it. Read the
   bullet below this one with these corrections: (1) a place along the road is good to about 45 ft in the middle
