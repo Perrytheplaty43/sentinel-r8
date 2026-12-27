@@ -28,7 +28,10 @@ Written 23 December 2026 for the session that takes this work further. Read
   hearing and any within 5 s before it. The replay test takes `P` rows (the phone's own hearings beside the
   box) and writes `J` and `E` rows. Replayed: "works" on the afternoon drive from minute 6, "alike" on the
   evening drive. The marks for the next drive are under idea 64 in IDEAS.md, written before it is driven. The
-  build with the check is built and not installed.
+  build with the check is on the phone since later that afternoon, with the owner's yes: installed over the old
+  one, first-install date and settings file unchanged, every recording still there, opened once without a
+  fault. The check line itself has not been seen on the phone's screen, and no drive has been made with it. The
+  app was recording at the desk when it was replaced, so that one desk recording ends early.
 - **Before that: an outside audit of the live-feed work, checked and acted on (26 December 2026).** A second AI system
   attacked the code, the record and the numbers; see "An outside audit" in IDEAS.md for all of it. Read the
   bullet below this one with these corrections: (1) a place along the road is good to about 45 ft in the middle
