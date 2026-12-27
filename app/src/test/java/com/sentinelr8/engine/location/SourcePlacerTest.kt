@@ -247,8 +247,8 @@ class SourcePlacerTest {
         assertEquals(140.0, back.distanceM, 12.0)
         assertTrue("straight ahead", abs(back.relativeDeg!!) < 8.0)
         assertTrue("the remembered place lies on the road the car drove", abs(back.acrossM) < 8.0)
-        assertEquals("the range of a remembered place", -22.0, back.lowM - back.alongM, 0.01)
-        assertEquals(22.0, back.highM - back.alongM, 0.01)
+        assertEquals("the range of a remembered place", -32.0, back.lowM - back.alongM, 0.01)
+        assertEquals(32.0, back.highM - back.alongM, 0.01)
         assertEquals(State.LIVE, back.state)
         assertTrue("remembered from the pass a minute or two ago", back.sinceLastMs!! in 30_000L..300_000L)
         // Driven past it: still the remembered place until the pass is over, now behind the car.
@@ -321,6 +321,52 @@ class SourcePlacerTest {
         val again = r.placer.onLook("v", Kind.WIFI, -88, r.t)!!
         assertFalse(again.remembered)
         assertEquals(Movement.MOVED, again.movement)
+    }
+
+    @Test
+    fun afterATurnRoundASourceJustPassedIsAheadOfTheCarAgain() {
+        val d = Drive()
+        d.source("near", alongM = 500.0, sideM = 10.0, kind = Kind.WIFI)
+        d.source("far", alongM = 250.0, sideM = 10.0, kind = Kind.WIFI)
+        d.go(620.0)
+        // 120 m past "near" and still hearing it; "far" was last heard some 210 m back. Neither pass has ended.
+        assertEquals(1, d.placer.passesOf("near").size)
+        assertEquals(1, d.placer.passesOf("far").size)
+        d.heading = 270.0
+        d.go(70.0)
+        // The car is at 550 m, driving back: "near" is 50 m ahead of it and "far" 300 m ahead.
+        val near = d.placer.pinOf("near")!!
+        assertEquals("the part before the turn is a finished pass, what is heard since is a new one", 2, d.placer.passesOf("near").size)
+        assertTrue("and the finished pass, passed closely and through, is remembered", near.remembered)
+        assertEquals("ahead again, where metres driven alone would say 190 m behind", 50.0, near.alongM, 12.0)
+        assertTrue(abs(near.relativeDeg!!) < 12.0)
+        val far = d.placer.pinOf("far")!!
+        assertEquals("not heard since the turn: its one pass stands", 1, d.placer.passesOf("far").size)
+        assertEquals("but it is drawn by its place, 300 m ahead, not 440 m behind", 300.0, far.alongM, 12.0)
+        assertTrue(abs(far.relativeDeg!!) < 8.0)
+        assertTrue("its range lies round that place", far.lowM < far.alongM && far.alongM < far.highM && far.highM - far.lowM < 80.0)
+        // Driving on, "far" is heard again: that begins a new pass, drawn where the pass before the turn put it.
+        d.go(130.0)
+        val again = d.placer.pinOf("far")!!
+        assertEquals(2, d.placer.passesOf("far").size)
+        assertTrue(again.remembered)
+        assertEquals("the car is at 420 m: 170 m ahead", 170.0, again.alongM, 12.0)
+    }
+
+    @Test
+    fun aCornerOrASecondLapIsNotATurnRound() {
+        // A right-angled corner.
+        val d = Drive()
+        d.source("a", alongM = 480.0, sideM = 10.0, kind = Kind.WIFI)
+        d.go(500.0)
+        d.heading = 0.0
+        d.go(120.0)
+        assertEquals(1, d.placer.passesOf("a").size)
+        // Round a block and over the same road a second time, in the same direction.
+        val b = Drive()
+        b.source("b", alongM = 60.0, sideM = 10.0, kind = Kind.WIFI)
+        for (lap in 1..2) for (h in listOf(90.0, 180.0, 270.0, 0.0)) { b.heading = h; b.go(120.0) }
+        assertEquals("heard all the way round a small block: one pass, never cut", 1, b.placer.passesOf("b").size)
     }
 
     @Test

@@ -137,13 +137,28 @@ class SourcePlacer(private val config: Config = Config()) {
         val rememberNearRssi: Int = -60,
         val rememberNearM: Double = 100.0,
         /**
-         * The range around a remembered place, metres along the car's direction. Fitted, not proven: it is the
-         * span that held the source for 8 of 10 remembered boxes when the recording of the out-and-back drive
-         * was replayed through this engine, on its long straight street. A drive it was not fitted on has yet
-         * to confirm it.
+         * The car has turned round when a point of the road it drove between [turnMinM] and [turnMaxM] ago lies
+         * within [turnNearM] of it and was driven in the opposite direction, by more than [turnDeg]. Every pass
+         * in progress ends there: the engine counts a pass along one line of metres driven, and after a
+         * turn-round that line folds back on itself, so that a source passed just before the turn would be drawn
+         * further and further behind the car while the car drives back towards it. Found on the out-and-back
+         * drives of 26 December 2026, where the two worst places of all, over 2,000 ft out, were such sources.
          */
-        val rememberLowM: Int = -22,
-        val rememberHighM: Int = 22
+        val turnMinM: Double = 40.0,
+        val turnMaxM: Double = 400.0,
+        val turnNearM: Double = 25.0,
+        val turnDeg: Double = 135.0,
+        /**
+         * The range around a remembered place, metres along the car's direction. A first range of 22 m, fitted on
+         * one drive, held the place on the next drive for only 55 of 100 boxes. This one is fitted on both
+         * out-and-back drives of 26 December 2026, which were of one route: 32 m either way held the place the
+         * return pass gives for 80 of 100 boxes over the two, for 91 on the first drive and 67 on the second. So
+         * it is "about 8 in 10, somewhere between 2 in 3 and 9 in 10" until a drive on other roads says more.
+         * It was tried by how strongly the remembered pass was heard; that moves the middle of the error (41 ft
+         * at -65 or stronger, 57 ft weaker) but not the width that holds 8 of 10, so there is one range.
+         */
+        val rememberLowM: Int = -32,
+        val rememberHighM: Int = 32
     )
 
     /**
@@ -252,6 +267,9 @@ class SourcePlacer(private val config: Config = Config()) {
     private val track = ArrayDeque<Fix>()
     private var odo = 0.0
     private var lastSpeed = 0.0
+
+    /** Metres driven at the point where the car last turned round; null if it has not. */
+    private var turnOdo: Double? = null
     private val sources = object : LinkedHashMap<String, Source>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Source>?): Boolean = size > config.maxSources
     }
@@ -289,6 +307,7 @@ class SourcePlacer(private val config: Config = Config()) {
             track.addLast(Fix(tMs, odo, lat, lon))
         }
         while (track.size > 2 && odo - track[1].odo > config.trackKeepM && tMs - track[1].tMs > config.trackKeepMs) track.removeFirst()
+        findTurn()
     }
 
     /**
@@ -301,6 +320,16 @@ class SourcePlacer(private val config: Config = Config()) {
         val o = odoAt(heardAtMs) ?: return null
         val s = sources.getOrPut(id) { Source(kind) }
         var c = s.live
+        val turn = turnOdo
+        if (c != null && turn != null && !c.withCar) {
+            // A late result from before the turn-round, for a pass begun after it: it belongs to the pass that has ended.
+            if (o <= turn && c.lowOdo > turn) return pin(id, s, c)
+            // Heard again after the car turned round: what was heard before the turn is a finished pass.
+            if (o > turn && c.highOdo <= turn) {
+                close(s, c)
+                c = null
+            }
+        }
         if (c != null && abs(o - c.lastOdo) > config.passGapM) {
             close(s, c)
             c = null
@@ -379,6 +408,7 @@ class SourcePlacer(private val config: Config = Config()) {
         sources.clear()
         odo = 0.0
         lastSpeed = 0.0
+        turnOdo = null
     }
 
     private fun close(s: Source, c: Live) {
@@ -450,6 +480,21 @@ class SourcePlacer(private val config: Config = Config()) {
                 remembered = true, acrossM = across
             )
         }
+        val turn = turnOdo
+        if (turn != null && c.highOdo <= turn && odo > turn) {
+            // Heard before the car turned round and not since. Metres driven no longer say where it is; the place itself does.
+            val d = distanceM(car.lat, car.lon, lat, lon)
+            val rel = heading?.let { normalise(bearing - it) }
+            val along = if (rel == null) d else d * cos(Math.toRadians(rel))
+            // The car drives that road the other way now: what lay beyond the place then lies before it now.
+            return Pin(
+                id = id, kind = s.kind, state = if (passed) State.PASSED else State.LIVE, lat = lat, lon = lon,
+                alongM = along, lowM = along - (r.highM - r.middleM), highM = along - (r.lowM - r.middleM),
+                distanceM = d, bearingDeg = bearing, relativeDeg = rel, roadM = c.rawOdo,
+                places = c.bins.size, looks = c.looks, strongestRssi = c.strongest, movement = movement,
+                earlierPasses = earlier, fromLastPlaceM = fromLast, sinceLastMs = sinceLast
+            )
+        }
         return Pin(
             id = id, kind = s.kind, state = if (passed) State.PASSED else State.LIVE, lat = lat, lon = lon,
             alongM = bestOdo - odo, lowM = c.rawOdo + r.lowM - odo, highM = c.rawOdo + r.highM - odo,
@@ -494,6 +539,132 @@ class SourcePlacer(private val config: Config = Config()) {
         if (distanceM(car.lat, car.lon, lat, lon) > reach * config.rememberReach + config.rememberSlackM) return null
         if (c.strongest >= config.rememberNearRssi && !c.lat.isNaN() && distanceM(c.lat, c.lon, lat, lon) > config.rememberNearM) return null
         return Memory(lat, lon, last.atMs)
+    }
+
+    /** Looks for a turn-round at the latest fix, and ends there every pass that was in progress; see [Config.turnMinM]. */
+    private fun findTurn() {
+        val car = track.lastOrNull() ?: return
+        val h = directionAt(track.size - 1) ?: return
+        var best = -1
+        var bestD = config.turnNearM
+        for (i in track.size - 2 downTo 0) {
+            val p = track[i]
+            val back = car.odo - p.odo
+            if (back < config.turnMinM) continue
+            if (back > config.turnMaxM) break
+            val d = distanceM(car.lat, car.lon, p.lat, p.lon)
+            if (d > bestD) continue
+            val dir = directionAt(i) ?: continue
+            if (abs(normalise(dir - h)) < config.turnDeg) continue
+            best = i
+            bestD = d
+        }
+        if (best < 0) return
+        val apex = (car.odo + track[best].odo) / 2.0
+        val before = turnOdo
+        // The same turn is found again at every fix while the car drives back along the road it came by.
+        if (before != null && apex - before < config.turnMinM) return
+        turnOdo = apex
+        for (s in sources.values) {
+            val c = s.live ?: continue
+            if (!c.withCar) splitAt(s, c, apex)
+        }
+    }
+
+    /** Direction of travel at a point of the kept road, over the [Config.headingOverM] before it, twice over for steadiness; null near its start. */
+    private fun directionAt(i: Int): Double? {
+        val at = track[i]
+        for (j in i - 1 downTo 0) {
+            val p = track[j]
+            if (at.odo - p.odo >= 2.0 * config.headingOverM) return bearingDeg(p.lat, p.lon, at.lat, at.lon)
+        }
+        return null
+    }
+
+    /**
+     * Ends the part of a pass that was heard before the car turned round at [apex] metres driven. What was heard
+     * since the turn begins a new pass. A pass with nothing heard since the turn is left as it is: it ends when
+     * the source is next heard ([onLook]), and until then it is drawn by its place and not by metres driven ([pin]).
+     */
+    private fun splitAt(s: Source, c: Live, apex: Double) {
+        if (c.lowOdo > apex) return
+        var firstAfter = Double.MAX_VALUE
+        for (b in c.bins.values) if (b.odo > apex) firstAfter = min(firstAfter, b.odo)
+        if (firstAfter == Double.MAX_VALUE) return
+        val n = Live(timeAt(firstAfter) ?: c.lastAtMs, firstAfter)
+        val it = c.bins.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (e.value.odo > apex) { n.bins[e.key] = e.value; it.remove() }
+        }
+        n.lastRssi = c.lastRssi
+        n.lastAtMs = c.lastAtMs
+        if (c.bins.isEmpty()) {
+            // Every place it was heard from lies after the turn: it is one pass, begun there.
+            n.looks = c.looks
+            settle(n)
+            n.lastOdo = n.highOdo
+            s.live = n
+            return
+        }
+        // Hearings are not kept one by one: they are shared out by the places each part was heard from.
+        val share = n.bins.size.toDouble() / (n.bins.size + c.bins.size)
+        n.looks = max(1, (c.looks * share + 0.5).toInt())
+        c.looks = max(1, c.looks - n.looks)
+        settle(n)
+        n.lastOdo = n.highOdo
+        settle(c)
+        var lastBin: Bin? = null
+        for (b in c.bins.values) if (lastBin == null || b.odo > lastBin.odo) lastBin = b
+        c.lastOdo = c.highOdo
+        c.lastRssi = lastBin?.rssi ?: c.strongest
+        c.lastAtMs = timeAt(c.highOdo) ?: c.strongestAtMs
+        close(s, c)
+        s.live = n
+    }
+
+    /** Works a pass's strongest hearing, its ends and its place out again from the places it was heard from, after some were taken away. */
+    private fun settle(c: Live) {
+        var top: Bin? = null
+        var low = Double.MAX_VALUE
+        var high = -Double.MAX_VALUE
+        var sum = 0.0
+        var w = 0.0
+        for (b in c.bins.values) {
+            if (top == null || b.rssi > top.rssi) top = b
+            low = min(low, b.odo)
+            high = max(high, b.odo)
+            val p = 10.0.pow(b.rssi / 10.0)
+            sum += p * b.odo
+            w += p
+        }
+        if (top == null) return
+        c.strongest = top.rssi
+        c.strongestAtMs = timeAt(top.odo) ?: c.strongestAtMs
+        c.lowOdo = low
+        c.highOdo = high
+        c.rawOdo = sum / w
+        c.weight = w
+        c.lat = Double.NaN
+        c.lon = Double.NaN
+        placeAt(c.rawOdo)?.let { c.lat = it[0]; c.lon = it[1] }
+    }
+
+    /** The moment the car had driven [odoM] metres, by the fixes; null for a count the kept road does not cover. */
+    private fun timeAt(odoM: Double): Long? {
+        val first = track.firstOrNull() ?: return null
+        val last = track.last()
+        if (odoM < first.odo || odoM > last.odo) return null
+        var lo = 0
+        var hi = track.size - 1
+        while (hi - lo > 1) {
+            val mid = (lo + hi) ushr 1
+            if (track[mid].odo <= odoM) lo = mid else hi = mid
+        }
+        val a = track[lo]
+        val b = track[hi]
+        val f = if (b.odo > a.odo) (odoM - a.odo) / (b.odo - a.odo) else 0.0
+        return a.tMs + (f * (b.tMs - a.tMs)).toLong()
     }
 
     /** Metres driven at a moment, between two fixes or up to [Config.maxFixGapMs] after the last one. */

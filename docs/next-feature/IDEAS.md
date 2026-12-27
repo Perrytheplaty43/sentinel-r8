@@ -2163,9 +2163,38 @@ memory (a box within 200 ft of the turn cannot be remembered by the rule), and n
 is still ahead is drawn more than 1,000 ft wrong. The range is a fit to these two drives of one route; how well
 a range fitted on one drive holds on the other is written down beside it.
 
+**The two fixes, built and replayed (26 December 2026).**
+
+- *The turn-round (`SourcePlacer.findTurn`, `splitAt`).* The car has turned round when a point of the road it
+  drove 40 to 400 m ago lies within 25 m of it and was driven the opposite way. The part of each pass heard
+  before the turn ends there and can be remembered; what was heard since begins a new pass; a pass with nothing
+  heard since the turn is drawn by its place, not by metres driven. Unit tests: a source passed 120 m before a
+  turn-round is drawn 50 m ahead on the way back, where metres driven alone say 190 m behind (the test fails
+  with the rule switched off); a right-angled corner and a second lap round a block cut nothing.
+- *What the replay had to show.* Never drawn from memory: 0 of 124 boxes on the first drive and 0 of 137 on the
+  second (they were 2 and 7; allowed 3 of 100). Rows over 1,000 ft wrong for a remembered box still ahead: on
+  straight road none on either drive, where there were 75 and 70. **Over all rows it is not met as I wrote
+  it:** 41 of 1,220 rows and 39 of 952 still differ by more than 1,000 ft from the distance along the road, all
+  of them at moments when the road to the source is not straight, where a row's "feet ahead" is the part of the
+  way that lies before the car's nose and never was the distance by road. I wrote the criterion without the
+  words "on straight road", so by its letter it failed. What it was written to catch, a source ahead drawn
+  behind the car after a turn-round, is gone.
+- *The range.* Taken per box as the middle of its error over the straight-road moments of its approach, which
+  is the place itself and not a moment at a corner: 47 ft off in the middle case over both drives (34 ft on the
+  long street, 62 ft in the streets near the start), 8 of 10 within 107 ft. One even range of 32 m, 105 ft
+  either way, holds the place for 80 of 100 boxes over both drives: 91 on the first, 67 on the second. A range
+  fitted on one drive and judged on the other held 67 of 100 one way and 90 the other, so "8 in 10" is good to
+  a dozen either way. By how strongly the remembered pass was heard: 41 ft in the middle case at -65 or
+  stronger, 57 ft weaker, but the same width for 8 of 10, so there is one range. What I wrote above about weak
+  passes being twice as loose was the long street's and did not hold over all streets.
+- *The drive's marks again, with both fixes.* Not a new test: the range is fitted on these drives. Second
+  drive: place at first sight within 60 ft for 55 of 100 (still under the mark of 60: the fixes do not touch
+  how good one pass's place is), range holds for 71, left out 1 of 100. First drive: 66, 84 and 0.
+- Whole suite: 759 run, 0 failed, 6 skipped. Not yet driven.
+
 ### 66. A place kept from earlier drives, averaged over several passes
 
-**Status: marks written 26 December 2026, before anything was computed.**
+**Status: measured 26 December 2026 against marks written first. Both marks failed. It answers the question of what keeping places would add; nothing is built or stored.**
 
 - **What:** Idea 65 remembers a source for one drive, from one pass. If places were kept between drives, a
   source would have several passes behind it, from both directions, and it would be known before it is first
@@ -2188,6 +2217,42 @@ a range fitted on one drive holds on the other is written down beside it.
 Written down, not marked: the same for the way *out* of the second drive predicted from the first drive's two
 passes, which is the case only kept places make possible (a source drawn ahead the first time it is heard on a
 drive); and by how much the two drives' positions disagree with each other as a whole.
+
+**Graded (26 December 2026). Both marks failed.** 44 boxes had all four passes close (30 were needed). Nothing
+was changed after the first look.
+
+| The place the way back of the second drive gives, predicted from | Middle case | Within 60 ft | One in ten beyond |
+|---|---|---|---|
+| A, the way out of the second drive alone (the build now) | 31 ft off | 68 of 100 | 154 ft |
+| B, the first drive's two passes averaged | 38 ft | 75 of 100 | 80 ft |
+| C, all three earlier passes averaged | 36 ft | 68 of 100 | 97 ft |
+
+- *Does averaging help?* **Failed.** C's middle case is 18 parts in 100 larger than A's, where the mark asked
+  for 15 smaller, and no more boxes come within 60 ft. My guess was wrong in its direction.
+- *Are kept places good enough with no pass today?* **Failed.** B's middle case is 1.26 times A's (mark 1.1),
+  though B is ahead on the other two columns.
+
+Written down:
+
+- Averaging does not sharpen the usual case. It halves the bad ones: one in ten beyond 154 ft becomes one in ten
+  beyond 80 to 97 ft.
+- A pass predicts another pass in the same direction of travel better than one in the opposite direction: 29
+  and 34 ft in the middle case against 45 and 58 ft. So the error of a place is not all chance; part of it
+  belongs to the direction the car came from. It is not one lean that could be taken out: the way back lay
+  22 ft before the way out on the first drive and 14 ft beyond it on the second, in the middle case.
+- The way *out* of the second drive, predicted from the first drive's two passes: 35 ft off in the middle
+  case, within 60 ft for 73 of 100, one in ten beyond 113 ft. This is the case only kept places allow.
+- The two drives agree as wholes: 3 ft apart in the middle case, half of the boxes within 22 ft. Position
+  from one drive to the next, two hours apart, cost nothing here.
+- On the long street A and C are both 27 ft off in the middle case (30 boxes); in the streets near the start
+  70 and 76 ft (14 boxes).
+
+**What it says.** Keeping places between drives would not make a remembered place better in the usual case.
+It would do two other things. It would let a source the car has passed on an earlier day be drawn ahead the
+first time it is heard on a drive, to about 35 ft, where today every source is unplaced until the car has
+passed it once that drive. And it would make gross misplacements rarer. Whether that is worth storing places
+on the phone is the owner's decision; this measurement neither forces nor forbids it. If places are ever kept,
+keeping one per direction of travel is what the numbers point to.
 
 ## An outside audit of the live-feed work (26 December 2026)
 

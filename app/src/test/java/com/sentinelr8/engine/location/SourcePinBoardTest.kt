@@ -571,8 +571,8 @@ class SourcePinBoardTest {
         assertFalse(row.passed)
         assertTrue(row.note, row.note.startsWith("seen here"))
         assertTrue(SourcePinBoard.memoryWords(row), SourcePinBoard.memoryWords(row).startsWith("FROM MEMORY: seen here"))
-        assertEquals("the range of a remembered place, not the wide one of a source only just heard", 22, row.highM - row.alongM)
-        assertEquals(-22, row.lowM - row.alongM)
+        assertEquals("the range of a remembered place, not the wide one of a source only just heard", 32, row.highM - row.alongM)
+        assertEquals(-32, row.lowM - row.alongM)
         assertEquals("on the road the car drove: no side", 0, row.side)
         assertTrue(SourcePinBoard.whereWords(row), SourcePinBoard.whereWords(row).endsWith("ft ahead"))
         // The same place seen from a side road: its straight distance and its side, since it is not ahead.
