@@ -17,8 +17,9 @@ package com.sentinelr8.engine.location
  *    than one each of many), then the strongest; while a matched source is in reach, nothing else is asked;
  *  - of one box one network only: each network of a box answers after a wait of its own, so their distances
  *    cannot be put together;
- *  - one source in a request. Measured on a desk (26 December 2026): a request for one source takes a quarter
- *    of a second, for three a second and a half. The few sources that are followed are asked in turn.
+ *  - one source in a request. Measured on a desk with the app scanning (26 December 2026): a request for one
+ *    source takes half a second, for three a second and a half. So one a request is no faster overall; what
+ *    it gives is that a matched source gets every request. The few sources that are followed are asked in turn.
  */
 class AskPlan(private val rules: Rules = Rules()) {
 

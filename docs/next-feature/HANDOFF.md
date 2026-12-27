@@ -19,11 +19,14 @@ Written 23 December 2026 for the session that takes this work further. Read
     `TimedFixReplayTest` (private feed): it speaks twice in 24 passes, one place and one "driving along",
     both believable, neither with a truth.
   - **The corrected build is on the phone** (installed over the old one at the owner's word, the settings
-    file unchanged byte for byte; not yet opened).
-  - **Do next, in this order:** (1) A second two-minute desk check with the test switch, by the owner. At
-    a desk nothing is placed, so there is no plate to read: check the status line ("TIMED: n of m
-    answered") and, in the recording, that every ASK line names one source, that a source keeps one way of
-    asking, how long a request takes, and that ACFG now agrees with Android on the block centre. (2) The
+    file unchanged byte for byte), and the owner ran a second two-minute desk check with it: one source a
+    request, one way of asking per source, no fault. Two things came of it (IDEAS.md, idea 74, "The second
+    desk check"): a request takes half a second with the app scanning, not a quarter; and routers asked by
+    the channel alone answer the older kind of frame only half the time when they advertise the newer.
+    **A build that tries both kinds in turn and keeps the one that is answered is made and NOT installed.**
+  - **Do next, in this order:** (1) ask the owner before installing that build. (2) A short desk check
+    with the test switch: in the ASK lines, sources asked by the channel (CSv, CSh) should come to be
+    answered about as often as scan-built ones (S1). (3) The
     first drive, receiver cabled in, test switch set at a standstill, **out
     and back along the same road** (the "same router twice" mark needs both directions). Grade against the
     five marks of idea 74 as written (the third fails in its first half, known beforehand) and the six

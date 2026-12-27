@@ -3057,7 +3057,8 @@ sent.** The owner's words on idea 70: "yes implement literally anything you can 
     of building a request read 30 to 40 ft apart (a different kind of frame), so one source has to be asked
     one way throughout. For a plain narrow channel Android names the channel's own frequency as the centre
     of the block and this code named none; corrected.
-  - *How long a request takes:* one source in a request, a quarter of a second; three, a second and a half
+  - *How long a request takes:* one source in a request, a quarter of a second (**wrong for the road:
+    half a second with the app scanning; see the second desk check below**); three, a second and a half
     (older desk recordings agree: two sources, over a second). Fewer frames per source save one part in
     seven of the time and make the scatter twenty times wider. So: one source a request, eight frames.
 - **Reworked on those readings (the same night; a method changed after seeing data, and labelled so).**
@@ -3125,8 +3126,31 @@ sent.** The owner's words on idea 70: "yes implement literally anything you can 
   "One make, one length" decides whether a distance can be had from the first reply: with the make's length
   known beforehand, the reading less that length is the distance. That would mean keeping a short table of
   lengths by make between drives, which names no source and no place; it is asked before it is kept.
-- **Fate:** open. The corrected build is on the owner's phone (installed over the old one, the settings
-  file unchanged byte for byte), not yet opened or driven.
+- **The second desk check, with the corrected build (26 December 2026, close to midnight).** Two minutes
+  at the owner's desk with the test switch on: eleven routers in reach, the receiver not cabled in.
+  - *Held:* 202 requests, one source in each; no source asked more than one way; no request failed whole;
+    no fault; the centre of the block now agrees with Android's for every source.
+  - **A correction: a request takes about half a second, not a quarter.** The quarter came from older desk
+    recordings made with the app's scanning paused. With the scanning running, as it always is on the road,
+    a request for one source took 545 ms in the middle case. So one source a request is no faster overall
+    than three in one (a second and a half); what it gives is that a source the rules match gets every
+    request, about two readings a second. "Coming towards you" needs seven readings, so three and a half
+    seconds. A source met at 45 mph between the two cars is in reach for some six seconds, which is in
+    time; at 65 mph and more the word comes as the source passes, or not at all.
+  - *The kind of frame matters.* Asked by the channel alone with the older kind of frame, routers that
+    advertise the newer kind answered 2 of 5 here and 10 of 20 in the first check; asked with the newer
+    kind (the requests built from the scan) the same routers answered 9 times in 10. The channel does not
+    say which kind a router takes, and a router that does not know the newer kind cannot answer it.
+    **Changed:** the two kinds are tried in turn, the newer first, until one is answered, and that one is
+    kept for the source (the two read some 40 ft apart, so they are never mixed). The ASK line of the
+    recording now says which kind went out (v or h after C or CS).
+  - *Nothing the phone reports gives a wild reading away.* Over both desk checks (364 readings of sources
+    asked five times or more): the phone's own figure for the spread of a reading is under 3 ft for all but
+    one of them, wild or not, and readings with all eight frames answered are wild as often as readings
+    with three. One router on the upper band, at a weak level, gave readings in two clusters some 350 ft
+    apart. So no reading is thrown out on arrival; the engine's own handling of wild readings stands.
+- **Fate:** open. On the owner's phone is the corrected build of the second desk check. The build with the
+  change to the kind of frame is made and not installed.
 
 ### 75. The receiver's hearings raise real alerts
 

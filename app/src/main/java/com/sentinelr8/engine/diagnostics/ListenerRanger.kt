@@ -97,6 +97,18 @@ object ListenerRanger {
     private val configSaid = HashSet<String>()
     private class Way(val viaScan: Boolean, var atMs: Long)
     private val wayOf = HashMap<String, Way>()
+
+    /**
+     * The kind of frame a network asked by its channel alone has answered to ([frameOf]), how often it has been
+     * asked that way without an answer ([frameMisses]), and the kind in the request now under way ([frameAsked]).
+     * A router that sends the newer kind of frame answers the older kind about half the time, and a router that
+     * does not know the newer kind cannot answer it at all (two desk checks, 26 December 2026); the channel does
+     * not say which it is. So the two kinds are tried in turn until one is answered, and that one is kept for
+     * the source: the two read some 40 ft apart, and one source's readings must not be mixed.
+     */
+    private val frameOf = HashMap<String, Int>()
+    private val frameMisses = HashMap<String, Int>()
+    private val frameAsked = HashMap<String, Int>()
     @Volatile private var sent = 0L
     @Volatile private var got = 0L
 
@@ -253,8 +265,10 @@ object ListenerRanger {
                 if (viaScan && seen != null) {
                     if (seen.sr.is80211mcResponder) { b.addAccessPoint(seen.sr); "S2" } else { b.addNon80211mcCapableAccessPoint(seen.sr); "S1" }
                 } else {
-                    b.addResponder(config(t))
-                    if (seen != null) "CS" else "C"
+                    val frame = frameFor(t, asking = true)
+                    b.addResponder(config(t, frame))
+                    // C: from the channel alone; CS: the same, though the phone has a scan result; v or h: the newer or the older kind of frame.
+                    (if (seen != null) "CS" else "C") + (if (frame == ScanResult.PREAMBLE_VHT) "v" else "h")
                 }
             } catch (e: Throwable) {
                 Log.d(TAG, "a source could not be put into the request", e)
@@ -267,7 +281,7 @@ object ListenerRanger {
                 .append(t.channel.widthMhz).append('/').append(if (t.matched) 1 else 0).append('/').append(now - t.heardAtMs)
             if (seen != null && configSaid.size < 3_000 && configSaid.add(t.address)) {
                 // How Android itself would tune to this network, beside how this code does from the channel alone.
-                try { DriveProbe.note("ACFG", "${t.address},${describe(ResponderConfig.fromScanResult(seen.sr))},${describe(config(t))}") } catch (_: Throwable) { }
+                try { DriveProbe.note("ACFG", "${t.address},${describe(ResponderConfig.fromScanResult(seen.sr))},${describe(config(t, frameFor(t)))}") } catch (_: Throwable) { }
             }
         }
         if (asked.isEmpty()) return
@@ -279,6 +293,7 @@ object ListenerRanger {
             override fun onRangingFailure(code: Int) {
                 val at = SystemClock.elapsedRealtime()
                 DriveProbe.note("AFAIL", "$id,$code,${at - now}")
+                asked.forEach { frameAnswered(it, false) }
                 plan.onFailed(asked, at)
                 done(id)
             }
@@ -316,6 +331,7 @@ object ListenerRanger {
             val mac = r.macAddress?.toString()?.uppercase(Locale.US) ?: continue
             if (r.status != RangingResult.STATUS_SUCCESS) {
                 DriveProbe.note("ANS", "$id,$mac,${r.status},,,,,,,,$took")
+                frameAnswered(mac, false)
                 plan.onAnswer(mac, false, now)
                 continue
             }
@@ -324,6 +340,7 @@ object ListenerRanger {
                 "ANS",
                 "$id,$mac,0,${r.distanceMm},${r.distanceStdDevMm},${r.rssi},${r.numAttemptedMeasurements},${r.numSuccessfulMeasurements},${if (mc) 1 else 0},${r.rangingTimestampMillis},$took"
             )
+            frameAnswered(mac, true)
             plan.onAnswer(mac, true, now)
             got++
             if (r.distanceMm < MIN_READING_MM || r.distanceMm > MAX_READING_MM) continue
@@ -347,15 +364,39 @@ object ListenerRanger {
 
     /** A request for a network of which only the address and the channel are known. */
     @SuppressLint("NewApi")
-    private fun config(t: AskPlan.Target): ResponderConfig {
+    /**
+     * The kind of frame to ask a network with when only its channel is known; with [asking], noted as the kind
+     * of the request now going out. See [frameOf]. Answers come in on another thread, hence the lock.
+     */
+    private fun frameFor(t: AskPlan.Target, asking: Boolean = false): Int = synchronized(frameOf) {
+        val frame = when {
+            // A wide block at 5 GHz is only ever sent by a router that takes the newer kind.
+            t.channel.band5 && t.channel.widthMhz >= 80 -> ScanResult.PREAMBLE_VHT
+            t.address in frameOf -> frameOf.getValue(t.address)
+            (frameMisses[t.address] ?: 0) % 2 == 0 -> ScanResult.PREAMBLE_VHT
+            else -> ScanResult.PREAMBLE_HT
+        }
+        if (asking) frameAsked[t.address] = frame
+        frame
+    }
+
+    private fun frameAnswered(address: String, answered: Boolean) = synchronized(frameOf) {
+        val frame = frameAsked.remove(address) ?: return@synchronized
+        if (frameOf.size > 3_000) { frameOf.clear(); frameMisses.clear() }
+        if (answered) {
+            if (address !in frameOf) frameOf[address] = frame
+        } else if (address !in frameOf) {
+            frameMisses[address] = (frameMisses[address] ?: 0) + 1
+        }
+    }
+
+    private fun config(t: AskPlan.Target, preamble: Int): ResponderConfig {
         val width = when (t.channel.widthMhz) {
             40 -> ScanResult.CHANNEL_WIDTH_40MHZ
             80 -> ScanResult.CHANNEL_WIDTH_80MHZ
             160 -> ScanResult.CHANNEL_WIDTH_160MHZ
             else -> ScanResult.CHANNEL_WIDTH_20MHZ
         }
-        // The plainest frame the network is sure to take: every router that sends a wide block at 5 GHz takes that kind.
-        val preamble = if (t.channel.band5 && t.channel.widthMhz >= 80) ScanResult.PREAMBLE_VHT else ScanResult.PREAMBLE_HT
         val b = ResponderConfig.Builder()
             .setMacAddress(MacAddress.fromString(t.address.lowercase(Locale.US)))
             .setFrequencyMhz(t.channel.freqMhz)
