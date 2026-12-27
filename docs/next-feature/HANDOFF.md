@@ -27,8 +27,9 @@ Written 23 December 2026 for the session that takes this work further. Read
   **These fixes are NOT on the owner's phone yet.** The phone still runs the build of the small hours of
   27 December. Installing needs the owner's yes. The fixed build is built and waiting in the phone-build
   folder, whose five changed files equal this branch's.
-  **Before any push, tell the owner:** the branch `ui-redesign`, which this one was cut from, has never been
-  pushed. Pushing `next-feature` publishes its commits too, and neither audit looked at them.
+  **Pushed on 27 December 2026 at the owner's word,** as a new branch on the server; the main branch was not
+  touched. With it went the 15 commits of `ui-redesign` from before this branch was cut. The later commits
+  of `ui-redesign` are not on the server. Any further push needs the owner's yes again.
 
 - **Newest of all (27 December 2026, just after midnight): the first drive with timed replies is driven and
   graded. On the road the replies do not come.** The horseshoe again, out and back, the receiver live for
