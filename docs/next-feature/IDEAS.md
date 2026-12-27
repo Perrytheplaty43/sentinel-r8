@@ -3334,6 +3334,60 @@ asked whether alerts that only the receiver hears should also speak: "yes obviou
   **Seen on the phone** at a standstill with no alert showing; the plates were not seen with a real alert.
 - **Fate:** built with ideas 74 and 75; a matter of taste and use, no marks.
 
+### 77. Ask the source that is still coming first
+
+- **Where it comes from:** the second outside audit (below). On the move the plan asks the strongest fresh
+  source, and at a receiver in the back of the car the strongest is the one just passed. Looking back over
+  the drive of idea 74, a source still coming nearer answered 39 requests in 100 and one already falling away
+  16; two thirds of the requests on the move went to the second kind.
+- **Who it serves, said plainly:** the test with ordinary routers (set by the owner's tap), which is the only
+  way timed places can be graded, and the rare moment when more than three alert sources are in reach at
+  once. **For one alert source alone it changes nothing:** that one is asked as before. What the finding says
+  for an alert source without any change: its replies come mostly before the pass, which is when they are
+  wanted, and few after it.
+- **What the plan can know at the moment of asking** (hindsight it has not): the slope of the receiver's
+  level over the last 4 s. Counted on the same drive before this entry was written, so already seen:
+
+  | The receiver's level over the last 4 s | Requests on the move | Answered |
+  |---|---|---|
+  | Rising by 1 dB a second or more | 371 | 32 in 100 |
+  | About level | 185 | 21 in 100 |
+  | Falling by 1 dB a second or more | 154 | 16 in 100 |
+  | Too few readings to say | 350 | 17 in 100 |
+
+- **The rule:** a source is ranked by its level, plus 5 dB while its level rises by 1 dB a second or more,
+  less 5 dB while it falls by as much. The slope is taken from the receiver's readings of the last 4 s, four
+  or more of them over a second and a half or more; the phone's own scans do not count, they are on another
+  scale. Everything else stays: a matched source first, one that has just answered next, one network of a
+  box, and staying with the one that answers.
+- **Marks, written before the count.** On that drive's 1,060 requests on the move, the sources the plan
+  could have asked are rebuilt at each request and ranked by the new rule.
+  1. Requests whose source is among the new rule's first three (the plan follows three) are answered at
+     least 1.4 times as often as the rest, with 150 requests or more on each side.
+  2. The same in each half of the drive taken alone: at least 1.2 times in both.
+  3. The new rule would have sent at least one request in four to another source. Less, and it changes too
+     little to matter.
+
+  My guess: 28 against 16 in 100, and a third sent elsewhere. **This is not a blind test:** the table above
+  was counted on the same drive, and what a replaced request would have brought is not known. Passing earns
+  the rule a place in the test build. Its real grade is a drive: more answers a second on the move than the
+  0.39 of the first drive.
+
+### 78. Take the backward lean out of every pass place
+
+- **Where it comes from:** the same audit. A place read off the levels of one pass lies behind the true one
+  along the direction of travel, and the audit proposed to move every such place forward by about 20 ft.
+- **What is known, from counts made before any mark was written, so none of it is a test:** on the four
+  drives it was measured on, the lean was 11, 27, 19 and 32 ft a pass. Taking from each drive the average of
+  the other three leaves 15, 6, 4 and 13 ft: better on three drives, worse on one. The first audit's test of
+  a fixed length failed for the same reason: the lean is real and it is not one number.
+- **What it would buy:** a place is some 40 ft from the truth in the middle case, most of it chance. Taking
+  20 ft of lean out of that moves the middle case by a few feet.
+- **Fate: not built.** It adds little, and a wrong length makes a drive worse.
+- **Bring back:** knowing why the lean differs from drive to drive. The likeliest cause is where the
+  receiver sits in the car, which changed between drives. One car and one fixed spot for the receiver over
+  three drives would show whether the lean is then one number.
+
 ## An outside audit of the live-feed work (26 December 2026)
 
 After the first two drives on the live feed were graded, the owner had the whole of this work attacked by a
