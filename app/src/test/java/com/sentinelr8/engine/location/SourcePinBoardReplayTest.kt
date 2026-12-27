@@ -27,6 +27,7 @@ import kotlin.math.abs
  * Other settings, all optional: SENTINEL_PINS_OUT (where the rows go; default beside the feed),
  * SENTINEL_PINS_LATE_MS (how late the feed's Wi-Fi stamps run: 3000 for a phone, 0 for a listener that stamps
  * a hearing when it happens), SENTINEL_PINS_MAX_ROWS (alert rows kept; the app keeps 2),
+ * SENTINEL_PINS_MEMORY=0 (no source is drawn from an earlier pass),
  * SENTINEL_PINS_SNAP_AT (times in ms, separated by `;`, at which every dot of the map is written too), and
  * SENTINEL_PINS_ALERTS=rules, which takes the Wi-Fi alerts from the app's own rules applied to the feed's
  * hearings instead of from the T rows. That last one is a simplification: an alert is up from the first
@@ -52,7 +53,10 @@ class SourcePinBoardReplayTest {
         val snapAt = (System.getenv("SENTINEL_PINS_SNAP_AT") ?: "").split(';').mapNotNull { it.trim().toLongOrNull() }
 
         val base = SourcePinBoard.Config(maxRows = maxRows)
+        // SENTINEL_PINS_MEMORY=0: no source is drawn from an earlier pass, to set the map with the memory beside the map without it.
+        val noMemory = System.getenv("SENTINEL_PINS_MEMORY") == "0"
         val board = SourcePinBoard(
+            placer = if (noMemory) SourcePlacer(SourcePlacer.Config(rememberRssi = Int.MAX_VALUE)) else SourcePlacer(),
             config = if (listener) base.copy(listenerStampLateMs = lateEnv ?: base.listenerStampLateMs) else base.copy(wifiStampLateMs = lateEnv ?: 3_000L)
         )
         val rules = DefaultSignatureCatalog.defaultRules
@@ -137,7 +141,7 @@ class SourcePinBoardReplayTest {
                         for (r in snap.rows) {
                             rows++
                             w.write(
-                                "R,$t,${r.key},${clean(r.label)},${r.alongM},${r.lowM},${r.highM},${if (r.passed) "passed" else "live"}," +
+                                "R,$t,${r.key},${clean(r.label)},${r.alongM},${r.lowM},${r.highM},${if (r.passed) "passed" else if (r.remembered) "remembered" else "live"}," +
                                     "${r.withYouM},${r.side},${r.sidePct},${if (r.sideSure) 1 else 0},${r.offM},${clean(r.tag)},${clean(r.note)}\n"
                             )
                         }

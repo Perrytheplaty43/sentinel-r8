@@ -41,9 +41,12 @@ import kotlin.math.sqrt
  * an amount nobody has measured yet. See docs/next-feature/IDEAS.md, "What the placing engine
  * showed".
  *
- * Memory: places of earlier passes are kept only while the engine object lives, and only to say
- * whether a source is met again at the same place. Do not store them between drives for sources
- * that moved: a remembered trail of one vehicle is not something this app keeps.
+ * Memory: places of earlier passes are kept only while the engine object lives. They say whether a
+ * source is met again at the same place, and they let a source that was passed closely be drawn
+ * where it was as soon as it is heard again, before the car reaches it ([Pin.remembered]); a
+ * source that has moved or travelled with the car is never drawn from memory. Do not store
+ * places between drives for sources that moved: a remembered trail of one vehicle is not
+ * something this app keeps.
  *
  * Clock: [onFix] and [onLook] take milliseconds on one shared clock that never jumps, such as
  * time since the phone started. Nothing here changes how an alert behaves.
@@ -108,7 +111,39 @@ class SourcePlacer(private val config: Config = Config()) {
         val keepPasses: Int = 6,
         val maxSources: Int = 8_000,
         /** [pins] lists a source until the car is this far past its last hearing. */
-        val showBehindM: Double = 500.0
+        val showBehindM: Double = 500.0,
+        /**
+         * A finished pass is remembered as the place of its source when its strongest hearing was at least this
+         * strong and the source was heard from at least [rememberThroughM] of road before its place to as far
+         * after it. This is the rule the memory was measured with: on the out-and-back drive of 26 December
+         * 2026 it kept 124 of 1,705 boxes; all were heard again on the way back, in the middle case from 340 ft
+         * before the car reached them, and the place of the way out lay 37 ft from the place the way back gave.
+         */
+        val rememberRssi: Int = -70,
+        val rememberThroughM: Double = 61.0,
+        /**
+         * A remembered place is used only while the car is no further from it than [rememberReach] times the
+         * road the source was heard over on that pass, plus [rememberSlackM]. A source heard from further off
+         * than that is not where it was. On that drive the first hearing came from 0.7 of that reach in the
+         * middle case and from 1.1 of it in 9 of 10; these two numbers are a guess that leaves room above that.
+         */
+        val rememberReach: Double = 1.5,
+        val rememberSlackM: Double = 100.0,
+        /**
+         * Once the pass in progress has a hearing this strong, the source is near where that was heard: within
+         * about 160 ft, by the bands of the drive of 25 December 2026. A remembered place further than
+         * [rememberNearM] from there is given up for this pass, because the source has moved.
+         */
+        val rememberNearRssi: Int = -60,
+        val rememberNearM: Double = 100.0,
+        /**
+         * The range around a remembered place, metres along the car's direction. Fitted, not proven: it is the
+         * span that held the source for 8 of 10 remembered boxes when the recording of the out-and-back drive
+         * was replayed through this engine, on its long straight street. A drive it was not fitted on has yet
+         * to confirm it.
+         */
+        val rememberLowM: Int = -22,
+        val rememberHighM: Int = 22
     )
 
     /**
@@ -126,7 +161,9 @@ class SourcePlacer(private val config: Config = Config()) {
      * @property looks hearings on this pass
      * @property earlierPasses passes of this source before this one
      * @property fromLastPlaceM how far this pass puts it from where the pass before put it
-     * @property sinceLastMs time between the strongest hearing of the pass before and of this one
+     * @property sinceLastMs time between the strongest hearing of the pass before and of this one; for a remembered place, since the pass it is remembered from
+     * @property remembered the place is where an earlier pass put the source, not where this pass's own hearings put it: the source was passed closely before and is being heard again
+     * @property acrossM for a remembered place, metres to the right of the line the car is driving along (negative: left); otherwise 0, since a pass by itself says nothing across the road
      */
     data class Pin(
         val id: String,
@@ -147,7 +184,9 @@ class SourcePlacer(private val config: Config = Config()) {
         val movement: Movement,
         val earlierPasses: Int,
         val fromLastPlaceM: Double?,
-        val sinceLastMs: Long?
+        val sinceLastMs: Long?,
+        val remembered: Boolean = false,
+        val acrossM: Double = 0.0
     )
 
     /**
@@ -394,6 +433,23 @@ class SourcePlacer(private val config: Config = Config()) {
             far <= config.sameM -> Movement.SAME_PLACE
             else -> Movement.UNSURE
         }
+        val m = if (passed) null else remembered(s, c, car)
+        if (m != null) {
+            // Heard again and not yet passed: this pass's own hearings only say "near". Where it was says more.
+            val d = distanceM(car.lat, car.lon, m.lat, m.lon)
+            val b = bearingDeg(car.lat, car.lon, m.lat, m.lon)
+            val rel = heading?.let { normalise(b - it) }
+            val along = if (rel == null) d else d * cos(Math.toRadians(rel))
+            val across = if (rel == null) 0.0 else d * sin(Math.toRadians(rel))
+            return Pin(
+                id = id, kind = s.kind, state = State.LIVE, lat = m.lat, lon = m.lon,
+                alongM = along, lowM = along + config.rememberLowM, highM = along + config.rememberHighM,
+                distanceM = d, bearingDeg = b, relativeDeg = rel, roadM = c.rawOdo,
+                places = c.bins.size, looks = c.looks, strongestRssi = c.strongest, movement = movement,
+                earlierPasses = earlier, fromLastPlaceM = fromLast, sinceLastMs = c.lastAtMs - m.atMs,
+                remembered = true, acrossM = across
+            )
+        }
         return Pin(
             id = id, kind = s.kind, state = if (passed) State.PASSED else State.LIVE, lat = lat, lon = lon,
             alongM = bestOdo - odo, lowM = c.rawOdo + r.lowM - odo, highM = c.rawOdo + r.highM - odo,
@@ -402,6 +458,42 @@ class SourcePlacer(private val config: Config = Config()) {
             places = c.bins.size, looks = c.looks, strongestRssi = c.strongest, movement = movement,
             earlierPasses = earlier, fromLastPlaceM = fromLast, sinceLastMs = sinceLast
         )
+    }
+
+    private class Memory(val lat: Double, val lon: Double, val atMs: Long)
+
+    /** Whether a finished pass is good enough to remember its place by; see [Config.rememberRssi]. */
+    private fun memorable(p: Pass): Boolean {
+        if (p.withCar || p.lat.isNaN() || p.strongestRssi < config.rememberRssi) return false
+        val place = p.roadM + p.middleM
+        return place - p.fromRoadM >= config.rememberThroughM && p.toRoadM - place >= config.rememberThroughM
+    }
+
+    /**
+     * Where earlier passes put this source, if it may be drawn there now; null otherwise. The place is that of
+     * the latest pass good enough to remember, averaged with every other such pass that agrees with it. It is
+     * not used for a source that has moved or travelled with the car, nor while the car is further from it than
+     * the source could be heard from before, nor once the pass in progress has itself come close to the source
+     * somewhere else.
+     */
+    private fun remembered(s: Source, c: Live, car: Fix): Memory? {
+        if (s.mover || c.withCar) return null
+        var last: Pass? = null
+        for (p in s.past) if (memorable(p)) last = p
+        if (last == null) return null
+        var lat = 0.0
+        var lon = 0.0
+        var n = 0
+        for (p in s.past) {
+            if (memorable(p) && distanceM(p.lat, p.lon, last.lat, last.lon) <= config.sameM) { lat += p.lat; lon += p.lon; n++ }
+        }
+        lat /= n
+        lon /= n
+        val place = last.roadM + last.middleM
+        val reach = max(place - last.fromRoadM, last.toRoadM - place)
+        if (distanceM(car.lat, car.lon, lat, lon) > reach * config.rememberReach + config.rememberSlackM) return null
+        if (c.strongest >= config.rememberNearRssi && !c.lat.isNaN() && distanceM(c.lat, c.lon, lat, lon) > config.rememberNearM) return null
+        return Memory(lat, lon, last.atMs)
     }
 
     /** Metres driven at a moment, between two fixes or up to [Config.maxFixGapMs] after the last one. */

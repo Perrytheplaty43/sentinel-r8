@@ -539,6 +539,48 @@ class SourcePinBoardTest {
     }
 
     @Test
+    fun anAlertPassedBeforeIsShownWhereItWasAndSaysThatItIsFromMemory() {
+        val board = SourcePinBoard()
+        val source = "00:11:22:33:44:90"
+        val alert = listOf(SourcePinBoard.Alert(source, true, "Patrol router (router)"))
+        fun level(alongM: Double) = (-45.0 - (hypot(alongM, 20.0) - 20.0) / 6.0).roundToInt()
+        var t = 0L
+        var at = 0.0
+        fun drive(toM: Double) {
+            val step = if (toM >= at) 6.5 else -6.5
+            while (abs(toM - at) > 3.3) {
+                t += 500L; at += step
+                if (t % 1000L == 0L) {
+                    val p = SourcePlacer.moved(40.0, -100.0, 90.0, at)
+                    board.onFix(t, p[0], p[1], 13.0, if (step > 0) 90.0 else 270.0, 3.0)
+                }
+                // A listening box in the car hears the source, standing at 400 m, out to 250 m.
+                if (abs(400.0 - at) <= 250.0) board.onListenerWifi(source, "", level(400.0 - at), t, t)
+            }
+        }
+        drive(1200.0)
+        val passed = board.snapshot(t, alert).rows.single()
+        assertTrue(passed.passed)
+        assertFalse(passed.remembered)
+        assertEquals("", SourcePinBoard.memoryWords(passed))
+        // Back the same road, to 200 m short of it: the box has just begun to hear it again, faintly.
+        drive(600.0)
+        val row = board.snapshot(t, alert).rows.single()
+        assertTrue("drawn where it was", row.remembered)
+        assertEquals("200 m ahead", 200.0, row.alongM.toDouble(), 15.0)
+        assertFalse(row.passed)
+        assertTrue(row.note, row.note.startsWith("seen here"))
+        assertTrue(SourcePinBoard.memoryWords(row), SourcePinBoard.memoryWords(row).startsWith("FROM MEMORY: seen here"))
+        assertEquals("the range of a remembered place, not the wide one of a source only just heard", 22, row.highM - row.alongM)
+        assertEquals(-22, row.lowM - row.alongM)
+        assertEquals("on the road the car drove: no side", 0, row.side)
+        assertTrue(SourcePinBoard.whereWords(row), SourcePinBoard.whereWords(row).endsWith("ft ahead"))
+        // The same place seen from a side road: its straight distance and its side, since it is not ahead.
+        val side = row.copy(alongM = 30, side = -1, sideSure = true, offM = 90, awayM = 95)
+        assertEquals("310 ft, LEFT", SourcePinBoard.whereWords(side))
+    }
+
+    @Test
     fun whenTheTwoEndsHearAlikeTheBoardSaysSoAndGivesNoGuess() {
         val board = SourcePinBoard()
         val (t, last) = driveWithAReceiverAtEachEnd(board, aheadDb = -3, behindDb = -3)

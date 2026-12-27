@@ -1972,7 +1972,7 @@ same two passes, so an error that both passes share does not show in this figure
 
 ### 65. A source met before is drawn ahead from memory
 
-**Status: measured on the out-and-back drive of 26 December 2026. Two marks passed, the place mark failed narrowly. Not built.**
+**Status: measured on the out-and-back drive of 26 December 2026 (two marks passed, the place mark failed narrowly), then built into the experimental map the same day. Replayed on that drive; not yet driven.**
 
 - **What:** Idea 62 showed that for a source met for the first time no level says how far ahead it is; the place
   comes as the car passes it. It left three ways open. One was a receiver at each end of the car (idea 64: real,
@@ -2018,6 +2018,57 @@ about a source met for the first time, or one that moves: a patrol car on the ro
 standing. On this drive nothing remembered had moved, but the drive was a quarter of an hour long; over days
 some will have. And the memory here lasted one drive: keeping places from one day to the next means storing
 them on the phone, which is the owner's decision.
+
+**Built (26 December 2026), at the owner's word, as a crude version that lasts one drive.**
+
+- *The rule (`SourcePlacer`).* A finished pass is remembered when it was close by the rule above (`rememberRssi`,
+  `rememberThroughM`). When the source is heard again, and until the car is 300 m past its last hearing, the
+  pin is the remembered place, not the place this pass's own hearings give: `Pin.remembered`, with the straight
+  distance, the direction, and how far the place lies across the car's path (`Pin.acrossM`). Several
+  remembered passes that agree are averaged. After the pass the pin is the pass's own place, as before.
+- *When memory is not used.* Never for a source that has moved or travelled with the car. Not while the car is
+  further from the remembered place than the source could be heard from on that pass (one and a half times that
+  reach plus 100 m; these two numbers are a guess with room above what the drive showed). Not once this pass
+  has a hearing as strong as a source close by (-60) more than 100 m from the remembered place. In each case the
+  source is drawn as any source just heard.
+- *On the screen.* The row says "FROM MEMORY: seen here 9 min ago". That wording is deliberate: it is where the
+  source was. Its range is 72 ft either way. A place that lies off to one side, as when the road turns before
+  it, is given as its straight distance and its side ("310 ft, LEFT") and drawn there on the map, since "ahead"
+  would be wrong. The grey dots of sources that are not alerts are drawn from memory the same way. The
+  recording marks such rows `remembered`.
+- *Nothing is stored.* The memory lives in the engine object and ends with the app's run, as before.
+
+**Replayed (26 December 2026).** The recording of the out-and-back drive went through the engine twice, with the
+memory and with it switched off (`SENTINEL_PINS_MEMORY=0`), a row written each second for each of the 124
+remembered boxes while it was heard on the way back. This is the drive the rule was made from and its range
+fitted on, so it shows that the build does what was measured, and no more.
+
+| On the long straight street, against the place the return pass gives | With the memory | Without |
+|---|---|---|
+| At the first row for a box | 37 ft off in the middle case | 378 ft |
+| 200 ft short of it | 38 ft | 238 ft |
+| 100 ft short of it | 37 ft | 150 ft |
+| The range shown holds the true place, at those three points | 80, 80 and 71 of 100 boxes | |
+
+- 122 of the 124 were drawn from memory from their first row. No box had its memory given up before the car
+  reached it. Sixteen had it given up between 650 and 1,500 ft *after* the pass, when the rear receiver still
+  heard them faintly from further than they had been heard before; the row then shows the pass's own place,
+  which is the same place.
+- The range was first taken from the earlier measurement (33 ft short to 92 ft beyond) and held the truth for
+  only 70 of 100 boxes: the engine's places do not lean the way that measurement's did. It was made even, 72 ft
+  either way, to hold 8 of 10 on this drive. That is a fit, to be checked on a drive it was not fitted on.
+- In the streets near the start, with six corners in half a mile, the distance "ahead" read 83 ft off at the
+  first row and 38 ft at 100 ft short. Much of that is the measure and not the place: the truth here is feet
+  along the road, the row gives the part of the way that lies straight ahead, and the two differ when the road
+  turns in between. Whether the place drawn to the side is right in those cases was not graded.
+- Unit tests: a source passed closely is drawn 140 m ahead when next heard, where the engine without the memory
+  draws it at the car; memory is not used from further off than the source was heard before, nor against a
+  strong hearing elsewhere, nor for a weak first pass, nor for a source that has moved. The three tests that
+  need the memory fail with it switched off. Whole suite: 757 run, 0 failed, 6 skipped.
+
+**Still open.** It has not been driven. A second out-and-back drive would be its first test on data it was not
+made from; its marks are to be written before that drive. Nothing here was tested on a source that had moved in
+between, because none had. Keeping places from one day to the next is not built and is the owner's decision.
 
 ## An outside audit of the live-feed work (26 December 2026)
 

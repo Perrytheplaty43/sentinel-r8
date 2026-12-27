@@ -4,6 +4,7 @@ import com.sentinelr8.engine.location.SourcePlacer.Kind
 import com.sentinelr8.engine.location.SourcePlacer.Movement
 import com.sentinelr8.engine.location.SourcePlacer.State
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -227,6 +228,99 @@ class SourcePlacerTest {
         assertNull(placer2.onLook("old", Kind.WIFI, -70, 20_000L))
         assertEquals(3, placer2.passesOf("v").size)
         assertTrue(placer2.passesOf("v").take(2).all { it.closed } && !placer2.passesOf("v").last().closed)
+    }
+
+    @Test
+    fun aSourcePassedCloselyIsDrawnWhereItWasAsSoonAsItIsHeardAgain() {
+        val d = Drive()
+        d.source("a", alongM = 500.0, sideM = 10.0, kind = Kind.WIFI)
+        d.go(1200.0)
+        val first = d.placer.pinOf("a")!!
+        assertEquals(State.PASSED, first.state)
+        assertFalse("nothing to remember on a first pass", first.remembered)
+        // Back the same road. The source is heard again from about 160 m; stop 140 m short of it.
+        d.heading = 270.0
+        d.go(560.0)
+        val back = d.placer.pinOf("a")!!
+        assertTrue("heard again before the car has reached it: drawn where it was", back.remembered)
+        assertEquals("140 m ahead, where this pass's own few hearings would say it is at the car", 140.0, back.alongM, 12.0)
+        assertEquals(140.0, back.distanceM, 12.0)
+        assertTrue("straight ahead", abs(back.relativeDeg!!) < 8.0)
+        assertTrue("the remembered place lies on the road the car drove", abs(back.acrossM) < 8.0)
+        assertEquals("the range of a remembered place", -22.0, back.lowM - back.alongM, 0.01)
+        assertEquals(22.0, back.highM - back.alongM, 0.01)
+        assertEquals(State.LIVE, back.state)
+        assertTrue("remembered from the pass a minute or two ago", back.sinceLastMs!! in 30_000L..300_000L)
+        // Driven past it: still the remembered place until the pass is over, now behind the car.
+        d.go(240.0)
+        val past = d.placer.pinOf("a")!!
+        assertTrue(past.remembered)
+        assertEquals(-100.0, past.alongM, 12.0)
+        // Once the pass is over (300 m beyond the last hearing, which reaches some 220 m) the place is this pass's own again, and the two passes agree.
+        d.go(500.0)
+        val done = d.placer.pinOf("a")!!
+        assertFalse(done.remembered)
+        assertEquals(State.PASSED, done.state)
+        assertEquals(Movement.SAME_PLACE, done.movement)
+        assertEquals(0.0, done.acrossM, 0.0)
+    }
+
+    /** East along a straight road to [toM], a fix every 20 m, hearing [id] at [level] of each place it is given one for. */
+    private class Road(val placer: SourcePlacer = SourcePlacer()) {
+        var t = 0L
+        var eastM = 0.0
+        init { placer.onFix(0L, 40.0, -100.0, 20.0) }
+        fun to(targetM: Double, hear: (Double) -> Unit = {}) {
+            val step = if (targetM >= eastM) 20.0 else -20.0
+            while (abs(targetM - eastM) > 1.0) {
+                eastM += step
+                t += 1000L
+                val p = SourcePlacer.moved(40.0, -100.0, 90.0, eastM)
+                placer.onFix(t, p[0], p[1], 20.0)
+                hear(eastM)
+            }
+        }
+        /** A pass of a source standing at 500 m: heard from [reachM] either side of it, [top] at its strongest. */
+        fun pass(id: String, top: Int = -55, reachM: Double = 150.0): (Double) -> Unit = { at ->
+            val off = abs(at - 500.0)
+            if (off <= reachM) placer.onLook(id, Kind.WIFI, top - (off / 6.0).toInt(), t)
+        }
+    }
+
+    @Test
+    fun aRememberedPlaceIsNotUsedWhereTheSourceCouldNotBeHeardBeforeNorAgainstAStrongHearingElsewhere() {
+        val r = Road()
+        r.to(1500.0) { at -> r.pass("far")(at); r.pass("strong")(at); r.pass("weak")(at); r.pass("faint first", top = -80)(at) }
+        // Coming back. At 900 m the place of "far" is 400 m off: further than one and a half times the 150 m it was heard from, plus 100 m.
+        r.to(900.0)
+        val far = r.placer.onLook("far", Kind.WIFI, -88, r.t)!!
+        assertFalse("heard from where it could not be heard before: it is not where it was", far.remembered)
+        assertTrue("so it is drawn at the car, as any source just heard", abs(far.alongM) < 30.0)
+        // At 700 m the place is 200 m ahead and within reach.
+        r.to(700.0)
+        val weak = r.placer.onLook("weak", Kind.WIFI, -88, r.t)!!
+        assertTrue(weak.remembered)
+        assertEquals(200.0, weak.alongM, 8.0)
+        assertTrue("once the car is near enough, the memory is used for the other one too", r.placer.onLook("far", Kind.WIFI, -88, r.t)!!.remembered)
+        // A hearing as strong as a source beside the car, 200 m from the remembered place: the source has moved.
+        val strong = r.placer.onLook("strong", Kind.WIFI, -50, r.t)!!
+        assertFalse(strong.remembered)
+        assertTrue(abs(strong.alongM) < 30.0)
+        // A pass that never came close leaves nothing to remember.
+        assertFalse(r.placer.onLook("faint first", Kind.WIFI, -88, r.t)!!.remembered)
+    }
+
+    @Test
+    fun aSourceThatHasMovedIsNeverDrawnFromMemory() {
+        val r = Road()
+        r.to(2500.0) { at -> r.pass("v", top = -55)(at) }
+        // Met again two kilometres on: no standing source does that.
+        assertEquals(Movement.MOVED, r.placer.onLook("v", Kind.WIFI, -70, r.t)!!.movement)
+        // Back near where it was first passed: its first place is not offered again.
+        r.to(700.0)
+        val again = r.placer.onLook("v", Kind.WIFI, -88, r.t)!!
+        assertFalse(again.remembered)
+        assertEquals(Movement.MOVED, again.movement)
     }
 
     @Test

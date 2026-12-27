@@ -145,11 +145,15 @@ fun SourcePinsReadout(modifier: Modifier = Modifier) {
         }
         else -> {
             title = r.label
-            big = SourcePinBoard.where(r.alongM)
+            big = SourcePinBoard.whereWords(r)
             lines = listOfNotNull(
                 // Ahead or behind by the phone against the rear receiver, when both heard it: first, it is the newest thing the map knows.
                 SourcePinBoard.endsWords(r).takeIf { it.isNotEmpty() },
+                // Drawn where an earlier pass put it: say so, because it is where the source was, not where it was just heard.
+                SourcePinBoard.memoryWords(r).takeIf { it.isNotEmpty() },
                 when {
+                    r.remembered && r.side != 0 -> "${if (r.side < 0) "left" else "right"} of straight ahead"
+                    r.remembered -> "on the road you drove"
                     r.side != 0 && r.sideSure -> "${if (r.side < 0) "LEFT" else "RIGHT"}?  ${r.sidePct}%"
                     r.side != 0 -> "side ?  leans ${if (r.side < 0) "left" else "right"} ${r.sidePct}%"
                     else -> "side ?"
@@ -224,6 +228,8 @@ private fun PinRows(snap: SourcePinBoard.Snapshot, compact: Boolean) {
             )
         } else {
             val side = when {
+                r.remembered && r.side != 0 -> "${if (r.side < 0) "left" else "right"} of straight ahead"
+                r.remembered -> "on the road you drove"
                 r.side != 0 && r.sideSure -> "${if (r.side < 0) "LEFT" else "RIGHT"}? ${r.sidePct}%"
                 r.side != 0 -> "side ? (leans ${if (r.side < 0) "left" else "right"} ${r.sidePct}%)"
                 else -> "side ?"
@@ -234,8 +240,8 @@ private fun PinRows(snap: SourcePinBoard.Snapshot, compact: Boolean) {
                 else -> "off-road distance ?"
             }
             PinRow(
-                SourcePinBoard.where(r.alongM), AlertColor, r.label,
-                "$ends$tag${if (r.passed) "passed" else "coming up"}  $side  $off  range ${SourcePinBoard.range(r.lowM, r.highM)}  ${r.note}"
+                SourcePinBoard.whereWords(r), AlertColor, r.label,
+                "$ends$tag${if (r.passed) "passed" else if (r.remembered) "FROM MEMORY" else "coming up"}  $side  $off  range ${SourcePinBoard.range(r.lowM, r.highM)}  ${r.note}"
             )
         }
     }

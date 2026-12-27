@@ -137,7 +137,9 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
          */
         val endsThroughM: Double = 60.0,
         /** A hearing is judged against a pass only if it was made no more than this long before the pass's first or after its last hearing. */
-        val endsPassSlackMs: Long = 2_000L
+        val endsPassSlackMs: Long = 2_000L,
+        /** A remembered place this far or more off the line the car is driving along is drawn on its side of the road; nearer than that it is on the road, as far as anyone can tell. */
+        val rememberAcrossM: Double = 15.0
     )
 
     /** A source the app is showing as an alert right now. */
@@ -164,7 +166,18 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         /** The hearings of the phone that guess rests on, the age of the newest in seconds, and their average difference in dB. */
         val endsHearings: Int = 0,
         val endsAgeS: Int = 0,
-        val endsDiffDb: Int = 0
+        val endsDiffDb: Int = 0,
+        /**
+         * The place is where an earlier pass put this source, not where the hearings of this pass put it
+         * ([SourcePlacer.Pin.remembered]). Then [side] and [offM] are not guesses either: they are where that
+         * place lies from the line the car is driving along.
+         */
+        val remembered: Boolean = false,
+        /**
+         * For a remembered place, metres from the car in a straight line. When the road bends between the car
+         * and the place, [alongM] alone reads short, since it is only the part of the way that lies straight ahead.
+         */
+        val awayM: Int = 0
     )
 
     /**
@@ -576,7 +589,12 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             nearby++
             if (pin.id in used || dots.size >= config.maxDots) continue
             val bluetooth = pin.kind == SourcePlacer.Kind.BLUETOOTH
-            val a = across(pin.id, bluetooth)
+            if (pin.remembered && abs(pin.acrossM) >= config.rememberAcrossM) {
+                // Drawn where it was: that place has a true position across the car's path, which no guess of the side should replace.
+                dots += Dot(pin.alongM.toFloat(), pin.lowM.toFloat(), pin.highM.toFloat(), bluetooth, abs(pin.acrossM).toFloat(), if (pin.acrossM < 0) -1 else 1, true)
+                continue
+            }
+            val a = if (pin.remembered) null else across(pin.id, bluetooth)
             dots += Dot(pin.alongM.toFloat(), pin.lowM.toFloat(), pin.highM.toFloat(), bluetooth, a?.offM?.toFloat() ?: 0f, a?.side ?: 0, a?.sure ?: false)
         }
         return Snapshot(
@@ -660,7 +678,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             minutes == 1 -> "1 min ago"
             else -> "$minutes min ago"
         }
-        val note = when (pin.movement) {
+        val note = if (pin.remembered) "seen here ${ago.ifEmpty { "before" }}" else when (pin.movement) {
             SourcePlacer.Movement.FIRST_PASS -> "first time"
             SourcePlacer.Movement.SAME_PLACE -> "same place as $ago"
             SourcePlacer.Movement.UNSURE -> "${feet(pin.fromLastPlaceM?.roundToInt() ?: 0)} ft from where it was $ago"
@@ -671,7 +689,15 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
         // where. Until the level has fallen from its top, the range covers where such sources truly were.
         var low = pin.lowM
         var high = pin.highM
-        if (p != null && p.dense && steady == 0 && p.looks.isNotEmpty() && pin.state == SourcePlacer.State.LIVE && pin.movement != SourcePlacer.Movement.WITH_CAR) {
+        if (pin.remembered && steady == 0 && abs(pin.acrossM) >= config.rememberAcrossM) {
+            // A remembered place has a true position across the car's path as well. It is not a guess of the side.
+            side = if (pin.acrossM < 0) -1 else 1
+            sidePct = 0
+            sideSure = true
+            off = abs(pin.acrossM).roundToInt()
+        }
+        // A remembered place has its own range; the widening below is for a place this pass has yet to find.
+        if (!pin.remembered && p != null && p.dense && steady == 0 && p.looks.isNotEmpty() && pin.state == SourcePlacer.State.LIVE && pin.movement != SourcePlacer.Movement.WITH_CAR) {
             val from = p.looks.last().atMs - config.approachRecentMs
             var recent = -200
             for (h in p.looks) if (h.atMs >= from && h.rssi > recent) recent = h.rssi
@@ -688,11 +714,23 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             ends = if (g == null) 0 else if (g.ahead) 1 else -1,
             endsHearings = g?.hearings ?: 0,
             endsAgeS = if (g == null) 0 else ((nowMs - g.lastAtMs) / 1000L).toInt().coerceAtLeast(0),
-            endsDiffDb = g?.diffDb?.roundToInt() ?: 0
+            endsDiffDb = g?.diffDb?.roundToInt() ?: 0,
+            remembered = pin.remembered && steady == 0,
+            awayM = if (pin.remembered && steady == 0) pin.distanceM.roundToInt() else 0
         )
     }
 
     companion object {
+        /** What a row drawn from memory says of itself, for the screen: "FROM MEMORY: seen here 6 min ago". Empty for any other row. */
+        fun memoryWords(r: Row): String = if (r.remembered) "FROM MEMORY: ${r.note}" else ""
+
+        /**
+         * Where a row's source is, in the fewest words. A remembered place that lies off to one side, as when the
+         * road turns before it, is given by its straight distance and its side, because "ahead" would be wrong.
+         */
+        fun whereWords(r: Row): String =
+            if (r.remembered && r.side != 0 && r.sideSure) "${feet(r.awayM)} ft, ${if (r.side < 0) "LEFT" else "RIGHT"}" else where(r.alongM)
+
         /** Shown beside an alert whose box also sends a network for the public. */
         const val BUS_TAG = "LIKELY A BUS (open passenger Wi-Fi)"
 

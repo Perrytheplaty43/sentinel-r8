@@ -205,7 +205,7 @@ object DevPins {
         for (r in snap.rows) {
             DriveProbe.note(
                 "ROW",
-                "${r.key},${clean(r.label)},${r.alongM},${r.lowM},${r.highM},${if (r.passed) "passed" else "live"},${r.withYouM},${r.side},${r.sidePct},${r.offM},${clean(r.tag)},${clean(r.note)}"
+                "${r.key},${clean(r.label)},${r.alongM},${r.lowM},${r.highM},${if (r.passed) "passed" else if (r.remembered) "remembered" else "live"},${r.withYouM},${r.side},${r.sidePct},${r.offM},${clean(r.tag)},${clean(r.note)}"
             )
             // The guess of ahead or behind as it was shown: box, +1 ahead or -1 behind, hearings, age in seconds, average difference.
             if (r.ends != 0) DriveProbe.note("EHINT", "${r.key},${r.ends},${r.endsHearings},${r.endsAgeS},${r.endsDiffDb}")
