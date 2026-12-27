@@ -2591,6 +2591,38 @@ evening, whichever build is on the phone. Passes, counted passes, pairs and real
 | The class -80 to -85 | 8 pairs in 10 within 200 ft; needs 30 pairs | 185 ft: passes narrowly |
 | Idea 69: turn-rounds found by the rule on the drive | Every real one found; none found at a corner | One false one |
 
+**The route drawn for it (26 December 2026, before the drive).** A horseshoe of four streets from the usual
+start, 2.5 miles one way, driven out and back the same way: 4.9 miles and one turn-round, at the far end. Of each
+way, 1.2 miles are on two streets that none of the three graded drives used (the shorter one was driven for a
+third of its length on an earlier night drive with the receiver); the rest is the first road and the west arm of
+the T. Earlier recordings by the phone alone heard about 210 and about 110 different sources per mile on the two
+new streets. Three right-angled corners are each taken in both directions, besides those near the start.
+
+How the marks are read on it. The first is counted on the two new streets only, and needs its 30 boxes there;
+the figure for the roads driven before is given beside it and is not the mark. The second and third are counted
+over the whole recording, as written, with the figure for the two new streets alone beside them. For the fourth,
+the real turn-round is the one at the far end and "a corner" is every right-angled corner of the route. What the
+route cannot do: with one real turn-round, "every real one found" rests on a single case.
+
+### 70. Timed replies, asked for the moment the rear receiver hears a source
+
+- **What:** Idea 9 again (the phone times a router's automatic reply and so gets a true distance), with the one thing it lacked: the rear receiver's live feed names a source and its channel within a fraction of a second of first hearing it, where the phone learns of it from a scan result that is seconds old.
+- **From:** Idea 9's "bring back" line.
+- **What it would add to the place of a source:** a true distance while the source is still ahead, which nothing else here gives (idea 62), and the distance off the road at the closest point (idea 52 found no sign of it in the level).
+- **Counted before anything was built (26 December 2026; the five recordings with the receiver's readings, 164 miles; a count, no marks):** how long a source stays within asking range after the receiver first hears it so, and how much of that time is left when the phone itself learns of the source. "Within asking range" is -84 or better on the phone's scale, the weakest level at which a reply came standing still.
+
+| | Alert-class sources | All other sources |
+|---|---|---|
+| Meetings (three readings or more) | 152 | 40,968 |
+| Ever within asking range | 39 of 100 | 47 of 100 |
+| Of those: within asking range for 3 s or more, and for 10 s or more | 42 and 19 of 100 | 42 and 16 of 100 |
+| Of those: the phone itself never reports the source during the meeting | 76 of 100 | 65 of 100 |
+| Of those: 3 s or more of that time still left when the phone learns of it | 8 of 100 | 12 of 100 |
+
+- **What the count says:** the receiver's hearing gives about five times as many sources with three seconds in which to ask (42 against 8 of 100). But 61 of 100 alert-class meetings never come within asking range, so the ceiling is about one alert-class meeting in six with three seconds to ask in, and about 7 in 100 with ten. Whether a router answers a prompt request from a moving car is not known: on 23 December routers that were still in reach answered 29 of 100 requests, against 2 of 100 over all.
+- **Fate:** Not built, and not put to the owner as a request. It transmits to a source that the phone itself has not yet heard, which is more than the one exception to "receive only", so it is the owner's decision; and its ceiling is modest.
+- **Bring back:** the owner's yes; then a road test on ordinary routers with marks written first (replies per request at 20 mph or more, readings per meeting, and the spread of the timed distance against the place a close pass gives).
+
 ## An outside audit of the live-feed work (26 December 2026)
 
 After the first two drives on the live feed were graded, the owner had the whole of this work attacked by a

@@ -35,6 +35,16 @@ Written 23 December 2026 for the session that takes this work further. Read
   corners. Its four marks are in IDEAS.md ("Marks for the next drive"), among them the first mark for passes
   not heard on both sides, which is what would bring alert sources in. Private scripts: `alert_census.py`,
   `weak_pass.py`, `feeds_all.py`, `grade3.py`, `turn_course.py`, `offroad_pilot.py`.
+  **Ready for that drive:** a route is drawn and sent to the owner as a picture (a horseshoe of four streets
+  driven out and back, 4.9 miles, 1.2 miles each way on streets the three graded drives did not use, three
+  right-angled corners taken both ways, one turn-round; private `analysis/route2/route4.py`, `draw4.py`). How
+  the marks are read on it is in IDEAS.md under the marks. The phone build with the three changes is built in
+  the phone-build folder and NOT installed; the phone still runs the build with the turn-round rule and the
+  105 ft range. The drive is graded by replay whichever build is on the phone.
+  **Looked at and left:** timing a source's reply the moment the rear receiver hears it (idea 70). Counted on
+  the recordings before building anything: about one alert-class meeting in six stays within asking range for
+  three seconds. It transmits more than the one exception allows, so it is the owner's decision; not built,
+  not put to the owner as a request. Private script: `ask_window.py`.
 - **Before that: "ahead or behind" from a receiver at each end of the car (idea 64, 26 December 2026).** The owner
   said where the router sat: at the very back under the rear window on the afternoon drive, on a back seat of
   another car on the night drives. Tested on the afternoon drive by a rule committed first: for a source 100 to
