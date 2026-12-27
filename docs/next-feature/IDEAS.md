@@ -2728,7 +2728,7 @@ Private scripts: `horseshoe.py` (the feed and the drive's facts), `horseshoe_gra
 
 ### 72. A source that stays strong over more road than a standing one can is travelling with the car
 
-**Status: method and marks written 26 December 2026 (night), before anything was computed.**
+**Status: measured 26 December 2026 (night) against marks written first. Safe, and almost silent: not built.**
 
 - **What:** The engine takes every source to be standing. One that travels with the car, such as a vehicle
   just behind or just ahead, is drawn as a place that was passed and falls further behind with every foot
@@ -2777,6 +2777,51 @@ Private scripts: `horseshoe.py` (the feed and the drive's facts), `horseshoe_gra
   any one top level, 8 in 10 standing sources span a factor of four or more in that length, so a source at
   half the usual length cannot be told from a standing one. If so, this half of the audit's idea is dead,
   for a physical reason.
+
+- **Measured the same night. Three marks passed, one failed, one could not be graded. Not built.**
+  The fit, on the two night drives: 480 boxes known to stand. Their longest strong runs were 386 ft at -60 or
+  better (31 boxes had a run at that level), 578 ft at -65 (82 boxes) and 788 ft at -70 (204 boxes), which
+  sets the limits at 656, 820 and 1,148 ft.
+
+| Question | Result | Verdict |
+|---|---|---|
+| False labels on the four evening drives of 26 December (18.7 miles) | 618 boxes known to stand; none carries the label. Their longest strong runs: 581, 674 and 777 ft against limits of 656, 820 and 1,148 | **Passed**; the margin at -60 is thin |
+| How soon: the limit at -60 | 656 ft | **Passed** (my guess 700) |
+| The patrol car that overtook on the afternoon drive of 25 December | In range over 2.5 miles of road, strongest reading -62. No run at -60, 251 ft at -65, 499 ft at -70: never labelled | **Failed**, as guessed |
+| The standing sources of the owner's notes on that drive | None labelled; the longest strong run among them was 766 ft at -70 | **Passed** |
+| Boxes that ride in the car | None on the receiver's readings on any evening drive | Not graded |
+
+- **Written down.** Over every recording with the receiver the rule speaks once: on the way out of the
+  afternoon drive (22 miles, 10,389 boxes) for one box that was heard over 7.6 miles of road in 8 minutes, a
+  real traveller, 856 ft after its strong run began; it is not alert class. On the four evening drives it
+  speaks for none of about 2,000 boxes each, on the two night drives for none of 29,858 and 13,202. No
+  alert-class box carries it anywhere. The present rule, taken in outline (a mile of road with the level
+  inside 8 dB), labels none of the 188 alert-class boxes of the night drives either.
+- **What this means.** The rule is safe and almost never speaks. The physical reason: a vehicle that travels
+  with the car is heard through two car bodies, so it is seldom strong, and a traveller that is not strong
+  looks for its first mile exactly like a standing source a long way off. The one real case on record, a
+  patrol car that sat behind and then overtook, was at -70 or better over less than half the ground the
+  rule needs.
+- **The side count: a source coming the other way cannot be told from the width of its pass.** For boxes
+  known to stand (six recordings), the ground over which the level is within 10 dB of its top:
+
+| Top level about | Passes | Middle | 8 in 10 between | Passes no longer than half the middle |
+|---|---|---|---|---|
+| -55 | 283 | 143 ft | 46 and 384 ft | 17 in 100 |
+| -60 | 262 | 168 ft | 55 and 350 ft | 18 in 100 |
+| -65 | 521 | 195 ft | 77 and 443 ft | 16 in 100 |
+| -70 | 749 | 244 ft | 101 and 535 ft | 15 in 100 |
+| -75 | 766 | 382 ft | 174 and 786 ft | 12 in 100 |
+| -80 | 465 | 514 ft | 273 and 1,016 ft | 9 in 100 |
+
+  Standing sources differ among themselves by a factor of four to eight (3.7 at -80, a little under my guess
+  of four), far more than the factor of two that oncoming speed makes, and about one standing pass in six is
+  already as short as an oncoming one would be. Dead, for that reason.
+- **Fate:** Not built; the "with you" label stays as it is. **What would bring it back:** a measurement
+  showing that a vehicle travelling close to the car is heard at -70 or better for 1,150 ft at a stretch,
+  which would take a receiver the car's own body does not shade, or a staged follower that turns out
+  stronger than the patrol car was.
+- Private scripts: `rides.py` (the fit), `rides_judge.py`, `rides_sea.py`, `rides_more.py`.
 
 ## An outside audit of the live-feed work (26 December 2026)
 

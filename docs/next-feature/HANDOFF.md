@@ -21,6 +21,20 @@ Written 23 December 2026 for the session that takes this work further. Read
   later day's drive over roads already driven with the receiver, and any ordinary drive over them will do).
   **The replay test** now also takes `SENTINEL_PINS_REMEMBER_RSSI` and writes an `N` row for each turn-round
   the engine finds.
+  **Then measured and closed the same night (idea 72): telling a source that travels with the car, or comes
+  the other way, from its level.** A rule that calls a source a traveller when it stays strong over more
+  ground than any standing source does (656 ft at -60, up to 1,148 ft at -70) labelled none of 618 standing
+  boxes, and nothing else either: one box in 190 miles of recordings, not alert class, and not the patrol
+  car that overtook on 25 December. A traveller is heard through two car bodies and is seldom strong. A
+  source coming the other way cannot be told from the width of its pass: standing sources differ among
+  themselves by a factor of four to eight. Not built.
+  **What is left that could still improve where an alert source is placed:** two things, both the owner's
+  decisions. Places kept from one drive to the next (idea 71): the only way to know a standing alert source
+  before it is reached on an ordinary day; its evidence (13 meetings, all at the same spot) is too thin, and
+  only a drive on a later day over roads already driven with the receiver can add to it. Timed replies
+  asked the moment the receiver hears a source (idea 70): a true distance for about one alert meeting in
+  six at best, and it transmits more than the one exception allows. Everything else has been measured out:
+  see the fates in IDEAS.md of ideas 52, 62, 63, 64, 65 to 69 and 72.
 - **Before that (26 December 2026, late evening): three changes to the engine (ideas 67, 68, 69), on the phone
   since the same evening.** All measured on recordings in hand, against marks committed first; no drive was
   asked for.
