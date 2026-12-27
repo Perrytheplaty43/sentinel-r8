@@ -754,8 +754,11 @@ the owner reported", has the findings and the numbered list of what was built.
 
 ## Limits that still apply
 
-- Receive only. The existing Wi-Fi ranging on a router that has already raised an alert is the
-  one exception.
+- Receive only, with the exceptions the owner has allowed and no others: the app's own Wi-Fi ranging on
+  a router that has already raised an alert; and, at the owner's word of 26 December 2026, a timed reply
+  asked of a source the rules match the moment the rear receiver hears it (idea 74). The test switch that
+  asks ordinary routers as well is off at every start of the app and is set only by the owner's own tap,
+  at a standstill; never set it for them.
 - It is about the road ahead of the driver, never about identifying, following or finding a
   person. Other people's devices in the recordings are test signals only.
 - Ask the owner before installing anything on the phone, changing stored settings, pushing, or
