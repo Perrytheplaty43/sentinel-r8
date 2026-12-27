@@ -2207,6 +2207,33 @@ return pass gives. At least 30 remembered boxes with a close return pass are nee
 Written down, not marked: the place at first sight within 60 ft (55 and 66 of 100 so far; the fixes do not
 change it), and whether the phone's own rows agree with the replay.
 
+**The route for that drive, and how its shape is read (written before the drive).** The owner asked for a
+route on other roads. It was picked from the street data on the laptop and from how many sources earlier
+drives heard per mile on each street near the start. It has the shape of a T. The stem is the usual way out,
+about a mile of road already used. The bar is a new road that crosses it: driven from the crossing to one
+end, back along its whole length to the other end, and back to the crossing; then home by the stem. 4.1
+miles, two turn-rounds, 2.2 miles of driving on road no test of this idea has used. On the one stretch of
+the new road that earlier drives touched (0.3 mile) the phone heard about as many sources per mile as on
+the road driven twice on 26 December; the rest of it is judged only by how built-up the street data shows
+it to be, and its last quarter mile looks thinner.
+
+How the marks above are read on this shape, fixed now and not to be moved:
+
+- A box on the bar is remembered from its first pass and judged against the place its next pass gives: for
+  the first arm the way out along it and the way back, for the second arm the long run and the last leg.
+- The range mark counts the boxes of the bar only. If fewer than 30 of them have a close second pass, it is
+  not graded, and that is said.
+- The turn-round mark counts every remembered box of the drive, and both turn-rounds. Two turn-rounds in one
+  drive have never been replayed, so this can fail in a way the replays could not show.
+
+One more mark, for something never graded: a remembered source drawn to the side of the car. When the car
+runs along the bar and crosses the stem, the sources it passed on the stem on the way out lie to its right,
+and on the last leg to its left.
+
+| Question | Pass mark | My guess beforehand |
+|---|---|---|
+| Is a remembered source drawn on the correct side, at the right distance? Counted over the rows of the replay that are drawn from memory with a side, written while the car is on the bar, for boxes first passed on the stem on the way out, where the true place lies more than 100 ft to the side of the car's line of travel. The true place is the one the box's pass on the way home gives | The side is right in at least 90 of 100 such rows, and the straight-line distance drawn is within 105 ft of the true one in at least 70 of 100. Needs at least 30 such rows from at least 8 boxes; with fewer it is not graded, and that is said | 95 and 60. The side follows from the map unless the place is badly wrong or a sign is turned. The distance carries the error of the place, and my guesses so far have all been too kind |
+
 ### 66. A place kept from earlier drives, averaged over several passes
 
 **Status: measured 26 December 2026 against marks written first. Both marks failed. It answers the question of what keeping places would add; nothing is built or stored.**

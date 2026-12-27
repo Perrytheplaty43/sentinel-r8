@@ -47,7 +47,9 @@ Written 23 December 2026 for the session that takes this work further. Read
 - **After that drive: two fixes built, replayed and ON THE PHONE since the evening of 26 December 2026, not yet
   driven; idea 66 measured.** The marks for the first drive with the fixes are in IDEAS.md under idea 65
   ("Marks for its first drive, written before that drive"); the range mark counts only on a road other than
-  the one driven twice that day. Do not move them. (1) `SourcePlacer.findTurn`/`splitAt`: a turn-round ends every pass in progress; a pass from before
+  the one driven twice that day. Do not move them. A T-shaped route on other roads was drawn for the owner
+  (the picture is private); how the marks are read on that shape, and one more mark for a remembered source
+  drawn to the side, are written under the same heading. (1) `SourcePlacer.findTurn`/`splitAt`: a turn-round ends every pass in progress; a pass from before
   the turn with nothing heard since is drawn by its place. On the two drives no remembered box is left out any
   more and nothing ahead is drawn behind on straight road. (2) The range of a remembered place is 32 m either
   way, fitted on both drives of one route (80 of 100 over both; 91 and 67). One pass's place is what it is: at
