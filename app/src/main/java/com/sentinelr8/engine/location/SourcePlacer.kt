@@ -42,7 +42,7 @@ import kotlin.math.sqrt
  * showed".
  *
  * Memory: places of earlier passes are kept only while the engine object lives. They say whether a
- * source is met again at the same place, and they let a source that was passed closely be drawn
+ * source is met again at the same place, and they let a source that was passed with a clear rise and fall be drawn
  * where it was as soon as it is heard again, before the car reaches it ([Pin.remembered]); a
  * source that has moved or travelled with the car is never drawn from memory. Do not store
  * places between drives for sources that moved: a remembered trail of one vehicle is not
@@ -118,8 +118,16 @@ class SourcePlacer(private val config: Config = Config()) {
          * after it. This is the rule the memory was measured with: on the out-and-back drive of 26 December
          * 2026 it kept 124 of 1,705 boxes; all were heard again on the way back, in the middle case from 340 ft
          * before the car reached them, and the place of the way out lay 37 ft from the place the way back gave.
+         *
+         * The level was -70 at first. Passes down to -80 were measured on the three drives of that evening against
+         * marks written first: their place lay within 115 ft of the place the next pass gave for 8 pairs in 10, no
+         * wider than for stronger passes on that road, and none in a hundred had gone elsewhere. That about doubles
+         * what is remembered. A place kept from a pass of [rememberStrongRssi] or better keeps the tighter range
+         * ([rememberLowM]); one kept only from weaker passes gets [rememberWeakLowM] to [rememberWeakHighM].
+         * Passes weaker than -80 are wider (8 in 10 within 176 ft) and have no mark of their own yet.
          */
-        val rememberRssi: Int = -70,
+        val rememberRssi: Int = -80,
+        val rememberStrongRssi: Int = -70,
         val rememberThroughM: Double = 61.0,
         /**
          * A remembered place is used only while the car is no further from it than [rememberReach] times the
@@ -158,7 +166,33 @@ class SourcePlacer(private val config: Config = Config()) {
          * at -65 or stronger, 57 ft weaker) but not the width that holds 8 of 10, so there is one range.
          */
         val rememberLowM: Int = -32,
-        val rememberHighM: Int = 32
+        val rememberHighM: Int = 32,
+        /**
+         * The range around a place remembered only from passes weaker than [rememberStrongRssi]: 40 m either way
+         * held the place the next pass gave for 80 of 100 such pairs over the three drives of 26 December 2026,
+         * where 32 m held 72.
+         */
+        val rememberWeakLowM: Int = -40,
+        val rememberWeakHighM: Int = 40,
+        /**
+         * The course the phone reports with a fix is kept for the turn-round rule when the car is doing at least
+         * this; below it a phone's course is a guess, and the last one kept stands. Over 726 miles of recorded
+         * drives the rule, working out direction from positions, found 68 turn-rounds where there were none: at a
+         * slow, sharp bend the position stands still for a moment while the metres driven go on. With the reported
+         * course it found 28, and 36 of the 37 real ones. It sees a real one about 30 ft later; [roundBehindM]
+         * covers those metres.
+         */
+        val courseMinSpeedMps: Double = 2.0,
+        /**
+         * A place is a point on the ground. When metres driven put a source more than [roundBehindM] behind the car
+         * while that point lies more than [roundAwayM] off and within [roundDeg] of the car's nose, the car has come
+         * round to it, and the source is drawn by where the point is. This covers the seconds after a turn-round
+         * before [turnMinM] can see it, in which such a source was drawn up to 800 ft behind while 600 ft ahead,
+         * and a way back that never crosses the road driven before.
+         */
+        val roundBehindM: Double = 30.0,
+        val roundAwayM: Double = 30.0,
+        val roundDeg: Double = 60.0
     )
 
     /**
@@ -238,7 +272,7 @@ class SourcePlacer(private val config: Config = Config()) {
     /** Typical place of the source relative to where the hearings put it, and the range that held it in 8 cases of 10. Metres along the road, positive ahead. */
     data class Range(val middleM: Int, val lowM: Int, val highM: Int)
 
-    private class Fix(var tMs: Long, var odo: Double, var lat: Double, var lon: Double)
+    private class Fix(var tMs: Long, var odo: Double, var lat: Double, var lon: Double, var course: Double = Double.NaN)
     private class Bin(var rssi: Int, var odo: Double)
 
     private class Live(val firstAtMs: Long, odo: Double) {
@@ -268,6 +302,9 @@ class SourcePlacer(private val config: Config = Config()) {
     private var odo = 0.0
     private var lastSpeed = 0.0
 
+    /** The course last reported by the phone while the car was moving; NaN until there has been one. */
+    private var keptCourse = Double.NaN
+
     /** Metres driven at the point where the car last turned round; null if it has not. */
     private var turnOdo: Double? = null
     private val sources = object : LinkedHashMap<String, Source>(256, 0.75f, true) {
@@ -288,9 +325,12 @@ class SourcePlacer(private val config: Config = Config()) {
     internal val trackSize: Int @Synchronized get() = track.size
     internal val sourceCount: Int @Synchronized get() = sources.size
 
-    /** A position fix of the car. Fixes that are not later than the one before are ignored. */
+    /**
+     * A position fix of the car. Fixes that are not later than the one before are ignored. [courseDeg] is the
+     * direction of travel the phone reports with the fix, if it reports one; see [Config.courseMinSpeedMps].
+     */
     @Synchronized
-    fun onFix(tMs: Long, lat: Double, lon: Double, speedMps: Double) {
+    fun onFix(tMs: Long, lat: Double, lon: Double, speedMps: Double, courseDeg: Double? = null) {
         val v = if (speedMps >= config.minSpeedMps) speedMps else 0.0
         val last = track.lastOrNull()
         if (last != null) {
@@ -299,12 +339,13 @@ class SourcePlacer(private val config: Config = Config()) {
             odo += if (dt <= config.maxFixGapMs) (v + lastSpeed) / 2.0 * dt / 1000.0 else distanceM(last.lat, last.lon, lat, lon)
         }
         lastSpeed = v
+        if (courseDeg != null && !courseDeg.isNaN() && speedMps >= config.courseMinSpeedMps) keptCourse = courseDeg
         val n = track.size
         if (last != null && n >= 2 && odo - track[n - 2].odo < STILL_M) {
             // Standing: keep only the first and the latest fix of the stop, however long it lasts.
-            last.tMs = tMs; last.odo = odo; last.lat = lat; last.lon = lon
+            last.tMs = tMs; last.odo = odo; last.lat = lat; last.lon = lon; last.course = keptCourse
         } else {
-            track.addLast(Fix(tMs, odo, lat, lon))
+            track.addLast(Fix(tMs, odo, lat, lon, keptCourse))
         }
         while (track.size > 2 && odo - track[1].odo > config.trackKeepM && tMs - track[1].tMs > config.trackKeepMs) track.removeFirst()
         findTurn()
@@ -408,6 +449,7 @@ class SourcePlacer(private val config: Config = Config()) {
         sources.clear()
         odo = 0.0
         lastSpeed = 0.0
+        keptCourse = Double.NaN
         turnOdo = null
     }
 
@@ -473,7 +515,9 @@ class SourcePlacer(private val config: Config = Config()) {
             val across = if (rel == null) 0.0 else d * sin(Math.toRadians(rel))
             return Pin(
                 id = id, kind = s.kind, state = State.LIVE, lat = m.lat, lon = m.lon,
-                alongM = along, lowM = along + config.rememberLowM, highM = along + config.rememberHighM,
+                alongM = along,
+                lowM = along + if (m.strong) config.rememberLowM else config.rememberWeakLowM,
+                highM = along + if (m.strong) config.rememberHighM else config.rememberWeakHighM,
                 distanceM = d, bearingDeg = b, relativeDeg = rel, roadM = c.rawOdo,
                 places = c.bins.size, looks = c.looks, strongestRssi = c.strongest, movement = movement,
                 earlierPasses = earlier, fromLastPlaceM = fromLast, sinceLastMs = c.lastAtMs - m.atMs,
@@ -481,8 +525,10 @@ class SourcePlacer(private val config: Config = Config()) {
             )
         }
         val turn = turnOdo
-        if (turn != null && c.highOdo <= turn && odo > turn) {
-            // Heard before the car turned round and not since. Metres driven no longer say where it is; the place itself does.
+        val turned = turn != null && c.highOdo <= turn && odo > turn
+        if (turned || cameRound(car, heading, bestOdo, lat, lon, bearing)) {
+            // Heard before the car turned round and not since, or the car has come round to it some other way.
+            // Metres driven no longer say where it is; the place itself does.
             val d = distanceM(car.lat, car.lon, lat, lon)
             val rel = heading?.let { normalise(bearing - it) }
             val along = if (rel == null) d else d * cos(Math.toRadians(rel))
@@ -505,7 +551,18 @@ class SourcePlacer(private val config: Config = Config()) {
         )
     }
 
-    private class Memory(val lat: Double, val lon: Double, val atMs: Long)
+    /**
+     * Whether the car has come round to a place that metres driven put behind it: the place lies ahead of the nose,
+     * by the road just driven and by the phone's reported course alike. See [Config.roundBehindM].
+     */
+    private fun cameRound(car: Fix, heading: Double?, placeOdo: Double, lat: Double, lon: Double, bearing: Double): Boolean {
+        if (heading == null || placeOdo - odo >= -config.roundBehindM) return false
+        if (distanceM(car.lat, car.lon, lat, lon) <= config.roundAwayM) return false
+        if (abs(normalise(bearing - heading)) > config.roundDeg) return false
+        return car.course.isNaN() || abs(normalise(bearing - car.course)) <= config.roundDeg
+    }
+
+    private class Memory(val lat: Double, val lon: Double, val atMs: Long, val strong: Boolean)
 
     /** Whether a finished pass is good enough to remember its place by; see [Config.rememberRssi]. */
     private fun memorable(p: Pass): Boolean {
@@ -516,21 +573,28 @@ class SourcePlacer(private val config: Config = Config()) {
 
     /**
      * Where earlier passes put this source, if it may be drawn there now; null otherwise. The place is that of
-     * the latest pass good enough to remember, averaged with every other such pass that agrees with it. It is
-     * not used for a source that has moved or travelled with the car, nor while the car is further from it than
-     * the source could be heard from before, nor once the pass in progress has itself come close to the source
-     * somewhere else.
+     * the latest pass good enough to remember, averaged with every other such pass that agrees with it; where
+     * any of those was a strong pass ([Config.rememberStrongRssi]) only the strong ones give the place, since a
+     * range was measured for each kind and not for a mix. It is not used for a source that has moved or
+     * travelled with the car, nor while the car is further from it than the source could be heard from before,
+     * nor once the pass in progress has itself come close to the source somewhere else.
      */
     private fun remembered(s: Source, c: Live, car: Fix): Memory? {
         if (s.mover || c.withCar) return null
         var last: Pass? = null
         for (p in s.past) if (memorable(p)) last = p
         if (last == null) return null
+        var strong = false
+        for (p in s.past) {
+            if (memorable(p) && p.strongestRssi >= config.rememberStrongRssi && distanceM(p.lat, p.lon, last.lat, last.lon) <= config.sameM) strong = true
+        }
         var lat = 0.0
         var lon = 0.0
         var n = 0
         for (p in s.past) {
-            if (memorable(p) && distanceM(p.lat, p.lon, last.lat, last.lon) <= config.sameM) { lat += p.lat; lon += p.lon; n++ }
+            if (!memorable(p) || distanceM(p.lat, p.lon, last.lat, last.lon) > config.sameM) continue
+            if (strong && p.strongestRssi < config.rememberStrongRssi) continue
+            lat += p.lat; lon += p.lon; n++
         }
         lat /= n
         lon /= n
@@ -538,7 +602,7 @@ class SourcePlacer(private val config: Config = Config()) {
         val reach = max(place - last.fromRoadM, last.toRoadM - place)
         if (distanceM(car.lat, car.lon, lat, lon) > reach * config.rememberReach + config.rememberSlackM) return null
         if (c.strongest >= config.rememberNearRssi && !c.lat.isNaN() && distanceM(c.lat, c.lon, lat, lon) > config.rememberNearM) return null
-        return Memory(lat, lon, last.atMs)
+        return Memory(lat, lon, last.atMs, strong)
     }
 
     /** Looks for a turn-round at the latest fix, and ends there every pass that was in progress; see [Config.turnMinM]. */
@@ -571,9 +635,14 @@ class SourcePlacer(private val config: Config = Config()) {
         }
     }
 
-    /** Direction of travel at a point of the kept road, over the [Config.headingOverM] before it, twice over for steadiness; null near its start. */
+    /**
+     * Direction of travel at a point of the kept road: the course the phone reported there, or, where it has never
+     * reported one, worked out over the [Config.headingOverM] before the point, twice over for steadiness; null near
+     * the start of the road.
+     */
     private fun directionAt(i: Int): Double? {
         val at = track[i]
+        if (!at.course.isNaN()) return at.course
         for (j in i - 1 downTo 0) {
             val p = track[j]
             if (at.odo - p.odo >= 2.0 * config.headingOverM) return bearingDeg(p.lat, p.lon, at.lat, at.lon)

@@ -290,7 +290,7 @@ class SourcePlacerTest {
     @Test
     fun aRememberedPlaceIsNotUsedWhereTheSourceCouldNotBeHeardBeforeNorAgainstAStrongHearingElsewhere() {
         val r = Road()
-        r.to(1500.0) { at -> r.pass("far")(at); r.pass("strong")(at); r.pass("weak")(at); r.pass("faint first", top = -80)(at) }
+        r.to(1500.0) { at -> r.pass("far")(at); r.pass("strong")(at); r.pass("weak")(at); r.pass("faint first", top = -84)(at) }
         // Coming back. At 900 m the place of "far" is 400 m off: further than one and a half times the 150 m it was heard from, plus 100 m.
         r.to(900.0)
         val far = r.placer.onLook("far", Kind.WIFI, -88, r.t)!!
@@ -351,6 +351,113 @@ class SourcePlacerTest {
         assertEquals(2, d.placer.passesOf("far").size)
         assertTrue(again.remembered)
         assertEquals("the car is at 420 m: 170 m ahead", 170.0, again.alongM, 12.0)
+    }
+
+    @Test
+    fun aPassThatWasNotCloseIsRememberedTooWithAWiderRange() {
+        val r = Road()
+        r.to(1500.0) { at -> r.pass("fair", top = -76)(at); r.pass("close", top = -55)(at); r.pass("both", top = -55)(at) }
+        r.to(700.0)
+        // Passed at -76: not close, but a clear rise and fall. Its place is kept, with the range measured for such a pass.
+        val fair = r.placer.onLook("fair", Kind.WIFI, -88, r.t)!!
+        assertTrue("a pass of -76 is remembered", fair.remembered)
+        assertEquals(200.0, fair.alongM, 8.0)
+        assertEquals("40 m either way for a place kept from a weaker pass", -40.0, fair.lowM - fair.alongM, 0.01)
+        assertEquals(40.0, fair.highM - fair.alongM, 0.01)
+        // Passed at -55: the range it always had.
+        val close = r.placer.onLook("close", Kind.WIFI, -88, r.t)!!
+        assertTrue(close.remembered)
+        assertEquals(-32.0, close.lowM - close.alongM, 0.01)
+        assertEquals(32.0, close.highM - close.alongM, 0.01)
+        // A second pass of "both" on the way back, this time weak and placed 40 m off; then a third hearing on a later lap.
+        r.to(200.0) { at -> val off = abs(at - 540.0); if (off <= 150.0) r.placer.onLook("both", Kind.WIFI, -76 - (off / 6.0).toInt(), r.t) }
+        r.to(-400.0)
+        r.to(300.0)
+        val both = r.placer.onLook("both", Kind.WIFI, -88, r.t)!!
+        assertTrue(both.remembered)
+        assertEquals("a close pass and a weaker one that agree: the close one gives the place, 200 m ahead, not 220", 200.0, both.alongM, 8.0)
+        assertEquals("and its range", 32.0, both.highM - both.alongM, 0.01)
+    }
+
+    @Test
+    fun aPlaceAheadOfTheNoseIsDrawnAheadWhateverTheMetresDrivenSay() {
+        // East for 400 m past a source at 200 m, then round by a road 60 m to the north and back west: too far from the first
+        // road for the turn-round rule, which wants the car within 25 m of where it drove before.
+        val placer = SourcePlacer()
+        var t = 0L
+        var lat = 40.0
+        var lon = -100.0
+        fun leg(heading: Double, metres: Int, hear: (Int) -> Unit = {}) {
+            for (m in 20..metres step 20) {
+                val p = SourcePlacer.moved(lat, lon, heading, 20.0)
+                lat = p[0]; lon = p[1]; t += 1000L
+                placer.onFix(t, lat, lon, 20.0, heading)
+                hear(m)
+            }
+        }
+        placer.onFix(0L, lat, lon, 20.0, 90.0)
+        leg(90.0, 400) { m -> val off = abs(m - 200); if (off <= 120) placer.onLook("a", Kind.WIFI, -55 - off / 6, t) }
+        val east = placer.pinOf("a")!!
+        assertEquals("200 m behind on the way east", -200.0, east.alongM, 25.0)
+        leg(0.0, 60)
+        leg(270.0, 60)
+        // 520 m driven; by metres driven the source is 320 m behind. On the ground it is 140 m ahead and 60 m to the left.
+        val back = placer.pinOf("a")!!
+        assertEquals("the turn-round rule has not cut the pass", 1, placer.passesOf("a").size)
+        assertFalse(back.remembered)
+        assertEquals("drawn by its place: ahead", 140.0, back.alongM, 25.0)
+        assertTrue("to the front left", back.relativeDeg!! in -40.0..-10.0)
+        assertTrue("with its range round that place", back.lowM < back.alongM && back.alongM < back.highM)
+        // Once the car is past it the place is behind again, and metres driven and the place agree on that.
+        leg(270.0, 300)
+        assertTrue(placer.pinOf("a")!!.alongM < -100.0)
+    }
+
+    @Test
+    fun aSlowBendWhereThePositionStandsStillIsNotATurnRoundWhenThePhoneReportsItsCourse() {
+        // East, then a slow right-angled bend to the south. For five seconds in the bend the position does not move
+        // while the speed says 4 m/s; then it jumps to where the car is. Worked out from positions, the direction of
+        // travel swings right round; the course the phone reports does not.
+        fun drive(withCourse: Boolean): SourcePlacer {
+            val placer = SourcePlacer()
+            var t = 0L
+            var lat = 40.0
+            var lon = -100.0
+            fun fix(speed: Double, course: Double) { t += 1000L; placer.onFix(t, lat, lon, speed, if (withCourse) course else null) }
+            fun move(heading: Double, metres: Double) { val p = SourcePlacer.moved(lat, lon, heading, metres); lat = p[0]; lon = p[1] }
+            placer.onFix(0L, lat, lon, 15.0, if (withCourse) 90.0 else null)
+            for (i in 1..20) { move(90.0, 15.0); fix(15.0, 90.0); placer.onLook("a", Kind.WIFI, -60, t) }
+            // Into the bend: the true car creeps on, the reported position falls back towards where it was 40 m ago and stays.
+            move(270.0, 30.0)
+            for (i in 1..12) { fix(4.0, 135.0); placer.onLook("a", Kind.WIFI, -60, t) }
+            // Out of it: the position catches up, south of the bend.
+            move(90.0, 30.0); move(180.0, 48.0)
+            for (i in 1..10) { move(180.0, 15.0); fix(15.0, 180.0); placer.onLook("a", Kind.WIFI, -60, t) }
+            return placer
+        }
+        assertEquals("from positions alone the stall reads as a turn-round and cuts the pass in two", 2, drive(withCourse = false).passesOf("a").size)
+        assertEquals("with the reported course it is one pass", 1, drive(withCourse = true).passesOf("a").size)
+    }
+
+    @Test
+    fun aRealTurnRoundIsStillFoundFromTheReportedCourse() {
+        val placer = SourcePlacer()
+        var t = 0L
+        var lat = 40.0
+        var lon = -100.0
+        fun leg(heading: Double, metres: Int, speed: Double = 20.0) {
+            for (m in 1..(metres / speed.toInt())) {
+                val p = SourcePlacer.moved(lat, lon, heading, speed)
+                lat = p[0]; lon = p[1]; t += 1000L
+                placer.onFix(t, lat, lon, speed, heading)
+                placer.onLook("a", Kind.WIFI, -60, t)
+            }
+        }
+        placer.onFix(0L, lat, lon, 20.0, 90.0)
+        leg(90.0, 400)
+        assertEquals(1, placer.passesOf("a").size)
+        leg(270.0, 100)
+        assertEquals("back along the same road: the pass is cut at the turn", 2, placer.passesOf("a").size)
     }
 
     @Test

@@ -5,7 +5,37 @@ Written 23 December 2026 for the session that takes this work further. Read
 
 ## Where things stand
 
-- **Newest of all: "ahead or behind" from a receiver at each end of the car (idea 64, 26 December 2026).** The owner
+- **Newest of all (26 December 2026, late evening): three changes to the engine, built and replayed, NOT on the
+  phone (ideas 67, 68, 69).** All measured on recordings in hand, against marks committed first; no drive was
+  asked for.
+  (1) *Memory for passes that were not close* (`SourcePlacer.Config.rememberRssi` is -80, was -70;
+  `rememberStrongRssi`, `rememberWeakLowM/HighM`). A pass of -70 to -80 gives a place the next pass confirms
+  within 115 ft for 8 pairs in 10, and all three marks passed. Such a place gets a range of 131 ft; a place
+  from a pass of -70 or better keeps 105 ft; where both kinds agree the stronger gives the place. Boxes drawn
+  from memory about double (126, 138, 166 on the three drives become 269, 286, 339). The build's two marks
+  passed.
+  (2) *The place decides* (`SourcePlacer.cameRound`, `Config.roundBehindM/roundAwayM/roundDeg`): a source that
+  metres driven put behind while its place lies ahead of the nose is drawn by its place. Its first mark
+  FAILED (33 rows still over 1,000 ft out at one turn-round, 36 before), because the mark called a source
+  "ahead" while the car was still pointing away from it in a slow loop. Every one of the 153 rows the rule
+  changes that has a truth is nearer to it. It stays in; the mark stands as failed.
+  (3) *The turn-round rule reads the phone's reported course* (`SourcePlacer.onFix(..., courseDeg)`,
+  `Config.courseMinSpeedMps`; `SourcePinBoard.onFix` hands it on). Over 726 miles: 28 false turn-rounds where
+  the rule had 68, 36 of 37 real ones still found, but it sees a turn about 30 ft later, so its wait mark
+  FAILED. Built in all the same.
+  Tests: four new ones in `SourcePlacerTest`; the two for (1) and (2) fail when the engine is set back to its
+  old limits, and the one for (3) shows the old fault in its own first half. Whole suite 763, none failed.
+  The replay test takes `SENTINEL_PINS_ROUND=0` to switch (2) off.
+  **What this did not do:** it adds little for the sources the app alerts on. Of 153 passes of alert-class
+  sources on five recordings, 15 were remembered before and 20 are now; 57 are left out because they were
+  not heard on both sides of their place, 41 for having fewer than five readings, 35 for being weaker than
+  -80. A first look at "how far off the road from the shape of a pass" (idea 52) with the only truth on hand
+  found nothing (ten boxes).
+  **Next:** the owner's yes to install; then any drive with a new road driven both ways and some slow
+  corners. Its four marks are in IDEAS.md ("Marks for the next drive"), among them the first mark for passes
+  not heard on both sides, which is what would bring alert sources in. Private scripts: `alert_census.py`,
+  `weak_pass.py`, `feeds_all.py`, `grade3.py`, `turn_course.py`, `offroad_pilot.py`.
+- **Before that: "ahead or behind" from a receiver at each end of the car (idea 64, 26 December 2026).** The owner
   said where the router sat: at the very back under the rear window on the afternoon drive, on a back seat of
   another car on the night drives. Tested on the afternoon drive by a rule committed first: for a source 100 to
   500 ft ahead the phone reads 4.5 dB stronger against the router than for one behind, at low speed too, so it
@@ -523,11 +553,12 @@ the owner reported", has the findings and the numbered list of what was built.
    vehicle moving with the car has no place on the road; the engine should say "travelling
    with you, about so far" and show no pin. The mark is a level that stays within about 8 dB
    while the car covers 1,500 ft or more. Not built: one known example (the bus), and the
-   limits should come from more.
-   f. **Count a box's networks together.** The engine's box key joins addresses that differ
-   in the last digit. Vehicle routers also send a second network whose address differs in
-   the first byte; joining those gave the bus 24 readings on the phone where the engine used
-   9.
+   limits should come from more. A census of 26 December 2026 found nine alert-class
+   stretches of that kind on five recordings, but at -90 and weaker, where a far-off standing
+   source reads the same; so the level alone will not settle it.
+   f. **Count a box's networks together: done.** `SourcePlacer.boxKey` drops the first byte
+   and the last digit of an address, so a box's second network and its other band share one
+   name (measured on 700 passes: better, not worse).
    e. **Measure the range table again against the router's peaks.** The table was fitted on
    laps driven one way with late stamps; against the router it holds in 73 of 100, not 80.
    Side and distance off the road stay open after that. One listener on a straight road cannot

@@ -933,6 +933,17 @@ both editions (691 and 695 tests, none failed).
   so one pass gives two or three points of the shape. It may need several passes laid over one
   another, which only helps for a source that stands still. Bluetooth is heard far more often
   and is the better candidate; the test has no Bluetooth transmitter.
+- **A first look with a truth (26 December 2026): no sign of it.** The rear receiver gives some 15
+  readings before the strongest point of a pass, so the shape is there to read. The one truth on
+  hand is the crossing of the T-shaped route: a box passed on both roads has a place on each, and
+  its place along one road says how far it is off the other. Ten boxes, 49 passes, from 3 ft to
+  450 ft off the road. The rank correlation of the true distance with the road length heard within
+  6 dB of the strongest is +0.16, within 10 dB +0.06, with the drop in level 100 ft and 200 ft
+  either side -0.09 and +0.07, with the strongest level itself -0.06. Boxes within 60 ft of the
+  road were heard within 6 dB over 164 ft in the middle case; boxes 120 to 250 ft off, over 230
+  ft; boxes 60 to 120 ft off, over 131 ft. No mark was written, and ten boxes at one crossing is
+  thin. But nothing in it says a pass's shape tells distance off the road in built-up streets,
+  where walls shape a pass more than distance does. A drive is not asked for on its account.
 
 ### 53. A rising signal pushes the live pin ahead
 
@@ -2360,7 +2371,7 @@ keeping one per direction of travel is what the numbers point to.
 
 ### 67. A source that was not passed closely: can its place be kept, and how wide is its honest range?
 
-**Status: measured on 26 December 2026 against marks written first. All three marks passed for both classes. Being built into the experimental map; marks for that are below.**
+**Status: measured on 26 December 2026 against marks written first; all three marks passed for both classes. Built into the engine the same evening; the two marks for the build passed. Not on the phone. The test of its range is the next drive.**
 
 - **Why:** On the T-shaped drive the phone raised five alerts and none was drawn from memory, because the
   rule for what is remembered asks for a close pass (strongest level -70 or better, heard for 200 ft on
@@ -2465,9 +2476,23 @@ road to it).
 This is a check that the engine does what the measurement says, on the drives the range was set on. It is
 not a test of the range; the next drive is.
 
+**The build, graded (26 December 2026).** Each recording was replayed through the engine before and after,
+with every box named in the feed, so that all of them have rows.
+
+| Question | First road, two drives | The T | Verdict |
+|---|---|---|---|
+| Newly remembered boxes: inside 131 ft | 87 of 100 (158 boxes); middle 41 ft off | 78 of 100 (78 boxes); middle 60 ft off | **Passed** on both. I said 78 and 72 |
+| Boxes already remembered: inside 105 ft, before and after | 80 and 80 of 100 (204 boxes) | 78 and 77 of 100 (112 boxes) | **Passed** |
+
+Written down: boxes drawn from memory at some moment rose from 126, 138 and 166 on the three drives to 269,
+286 and 339. For a newly remembered box, the first row of its second pass (the source then some 270 to 310
+ft ahead) was within 60 ft of the truth for 1, 0 and 2 of 100 before, drawn at the car as any source just
+heard; after, for 56, 54 and 45 of 100, and the middle error fell from about 270 ft to 54, 56 and 78 ft. On
+the T the newly remembered boxes are drawn 38 ft short in the middle case, which was not looked into.
+
 ### 68. Where a place lies ahead of the car and the metres driven say it is behind, the place decides
 
-**Status: marks written on 26 December 2026 before it was built.**
+**Status: built on 26 December 2026. Its first mark failed, on a mark that was written wrongly; the second passed. Every row the rule changes is nearer the truth. Not on the phone.**
 
 - **Why:** The turn-round mark failed on the T by a wait of ten seconds: until the turn-round rule can see
   that the car has turned, a source passed before the turn is drawn further and further behind, by metres
@@ -2486,9 +2511,40 @@ not a test of the range; the next drive is.
 | In the 30 seconds after each real turn-round: rows more than 1,000 ft from the truth | None after the change, at all four | The present engine has such rows at three of the four; none after |
 | Is anything else made worse? Rows outside those 30 seconds | The share within 105 ft of the truth falls by no more than 1 in 100, and the number over 1,000 ft out does not rise | No change outside them |
 
+**Graded (26 December 2026). The first mark failed; the second passed.** The replays hold the three changes
+of this evening together (ideas 67, 68 and 69).
+
+| Question | Result |
+|---|---|
+| Rows over 1,000 ft out in the 30 s after a real turn-round | **Failed.** Three of the four turn-rounds had none before and have none after. The west end of the T had 36 such rows in 4 boxes and still has 33. My guess that three of the four had such rows was wrong: one had |
+| Anything else made worse? | **Passed.** Within 105 ft of the truth: 34.0, 26.4 and 30.4 of 100 rows before; 42.9, 33.4 and 36.1 after. Over 1,000 ft out: 31, 41 and 102 rows before; 31, 41 and 80 after |
+
+**Why it failed, and what the mark got wrong.** At the west end of the T the car did not turn on the spot.
+It slowed to 5 mph, swung off the road and came round in a loop that took 17 seconds. For the first nine of
+them it still pointed away from the sources it had just passed; then it swept round through a half circle in
+six seconds. My mark called a source "ahead" from the moment the road left to drive to it began to shrink,
+which is the turning point. For a car pointing the other way that is not where the source is. The rule
+cannot fire while the place lies behind the nose, and should not.
+
+After the fact, not marks:
+- **The truth taken against the car's nose** (the phone's reported course), for boxes whose next pass lies
+  within 1,000 ft of road, in the same 30 seconds. Rows more than 300 ft out, before and after: 29 and 17 of
+  100 at the turn-round of the first drive, 26 and 15 at that of the second, none either way at the east end
+  of the T, 26 and 13 at its west end. Over 1,000 ft out: 5 rows before and 1 after, all at the west end of
+  the T. So the wrong rows after a turn-round are about halved by the three changes together.
+- **What this rule alone changes.** Each drive was replayed a third time with only this rule switched off.
+  It changes 72, 149 and 2 rows on the three drives, in 14, 40 and 2 boxes. For 153 of them a truth against
+  the nose is known: all 153 are nearer to it with the rule, none further. A typical one: drawn 318 ft
+  behind without the rule and 134 ft ahead with it, truly 161 ft ahead. About half of the changed rows lie
+  in the 30 seconds after a turn-round; the rest are in the home streets, where the car comes back to places
+  it passed without turning round.
+
+The rule stays in the build on that: it makes the rows it touches better and none worse. Its mark stands as
+failed.
+
 ### 69. The turn-round rule takes the car's direction from the phone's reported course
 
-**Status: marks written on 26 December 2026 before anything was computed.**
+**Status: measured on 26 December 2026 against marks written first: two passed, the wait mark failed. Built into the engine. Not on the phone.**
 
 - **Why:** On the T the rule found a turn-round where there was none: at a slow, sharp bend the phone's
   position stood still for a moment while the metres driven went on, and the direction worked out from
@@ -2507,6 +2563,33 @@ not a test of the range; the next drive is.
 | Does it still find the real ones? Of the real turn-rounds the present form finds | At least 95 of 100 | All but one of about 40 |
 | Fewer false ones? | At most half as many as the present form. Needs six in the present form, or it is not graded | 10 now, 2 after |
 | No longer a wait? Road driven between the turning point and the moment the rule sees it, middle case | Not longer than now | 60 ft against 75 ft now |
+
+**Graded (26 December 2026). Two marks passed, the third failed.** There are 27 recordings with a track of
+200 fixes or more, not 22 as written above; all 27 were used, 726 miles.
+
+| Question | Result | Against my guess |
+|---|---|---|
+| Does it still find the real ones? | **Passed:** 36 of the 37 the present form finds, 97 of 100. The one it misses is 250 ft into a recording, leaving a parking place | I said all but one of about 40 |
+| Fewer false ones? | **Passed:** 28, where the present form finds 68 | I said 10 now and 2 after. Both forms find far more false ones than I thought; the present one finds nearly two false for every real one |
+| No longer a wait? | **Failed:** 99 ft in the middle case, against 71 ft | I said shorter. The reported course lags a slow turn by about a second |
+
+It is built in all the same. A false turn-round cuts every pass in progress and loses those places, and 40
+fewer of them in 726 miles is worth one more second of wait; idea 68 draws a source rightly in that second
+where its place has come in front of the car. The 28 false ones that remain were not looked into.
+
+### Marks for the next drive, written before it (26 December 2026)
+
+The next drive should have a road not driven before with the rear receiver, driven both ways, and several
+right-angled corners taken slowly. It is graded from its recording by replay through the engine of this
+evening, whichever build is on the phone. Passes, counted passes, pairs and real turn-rounds are as in idea
+67.
+
+| Question | Pass mark | My guess |
+|---|---|---|
+| Idea 67 on a new road: newly remembered boxes (first passed at -70 to -80), per box as in the build's check | Inside 131 ft for at least 70 of 100; needs 30 boxes | 76 |
+| A pass not heard on both sides: pairs whose first pass has five readings or more and -80 or better but was not heard for 200 ft on both sides of its place, leaving out hearings cut in two by a turn-round | The two places within 131 ft along the road for at least 70 of 100 pairs, and no more than 5 in 100 over 500 ft apart; needs 30 pairs | 80, and 1 in 100. Seen on this evening's drives after the fact; this is its first mark |
+| The class -80 to -85 | 8 pairs in 10 within 200 ft; needs 30 pairs | 185 ft: passes narrowly |
+| Idea 69: turn-rounds found by the rule on the drive | Every real one found; none found at a corner | One false one |
 
 ## An outside audit of the live-feed work (26 December 2026)
 

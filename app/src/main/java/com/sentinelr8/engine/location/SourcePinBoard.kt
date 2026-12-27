@@ -302,7 +302,7 @@ class SourcePinBoard(private val placer: SourcePlacer = SourcePlacer(), private 
             if (lastMovingMs != 0L && tMs - lastMovingMs > config.forgetAfterMs) clearPlaces()
             lastMovingMs = tMs
         }
-        placer.onFix(tMs, lat, lon, speedMps)
+        placer.onFix(tMs, lat, lon, speedMps, bearingDeg)
         if (!this.lat.isNaN() && tMs > lastFixMs && tMs - lastFixMs <= 5_000L && speedMps >= 1.0) {
             odoM += SourcePlacer.distanceM(this.lat, this.lon, lat, lon)
         }
